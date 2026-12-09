@@ -106,17 +106,6 @@
   }
 }
 
-/* Cross pressed: a quick press-in (assumed; the footage is too coarse). */
-.ps-press {
-  animation: ps-press 160ms var(--ps-ease);
-}
-@keyframes ps-press {
-  40% {
-    transform: scale(0.975);
-    filter: brightness(1.25);
-  }
-}
-
 /* ---------- Settings rows ---------- */
 .ps-row {
   display: flex;
@@ -285,7 +274,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ps-hl:focus::before,
-  .ps-press,
   .ps-tick,
   .ps-enter > *,
   .ps-scrim,

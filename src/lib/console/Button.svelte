@@ -2,16 +2,32 @@
   import "./console.css";
 
   // A button, as the console's "OK": rounded and translucent; highlighted,
-  // it turns white with dark text. Cross (Enter) or a click presses it.
+  // it turns white with dark text. Cross (Enter) or a click presses it, and
+  // it dips as it is pressed. Buttons are the only items that press in:
+  // fields and rows do not.
   let {
     label,
     wide = false,
     disabled = false,
     onclick,
   }: { label: string; wide?: boolean; disabled?: boolean; onclick?: () => void } = $props();
+
+  let pressing = $state(false);
 </script>
 
-<button type="button" class:wide data-nav {disabled} {onclick}>{label}</button>
+<button
+  type="button"
+  class:wide
+  class:pressing
+  data-nav
+  {disabled}
+  onclick={() => {
+    pressing = false;
+    requestAnimationFrame(() => (pressing = true));
+    setTimeout(() => (pressing = false), 200);
+    onclick?.();
+  }}>{label}</button
+>
 
 <style>
   button {
@@ -42,7 +58,7 @@
       transform 260ms var(--ps-spring),
       box-shadow 260ms var(--ps-ease);
   }
-  button:global(.ps-press) {
+  button.pressing {
     animation: dip 170ms var(--ps-ease);
   }
   @keyframes dip {

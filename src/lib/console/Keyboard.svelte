@@ -293,14 +293,6 @@
       background 90ms var(--ps-ease) 20ms,
       color 90ms var(--ps-ease) 20ms;
   }
-  .key:global(.ps-press) {
-    animation: key-press 150ms var(--ps-ease);
-  }
-  @keyframes key-press {
-    40% {
-      transform: scale(0.9);
-    }
-  }
   .key.current {
     color: #fff;
     font-weight: 700;

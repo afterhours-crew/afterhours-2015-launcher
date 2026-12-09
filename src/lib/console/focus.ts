@@ -149,14 +149,10 @@ function nudge(el: HTMLElement, dir: string) {
   );
 }
 
-/** Selecting an item: a quick press-in and the select sound. */
+/** Selecting an item plays the select sound; nothing presses in. */
 function pressed(event: MouseEvent) {
   const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-nav]");
   if (!el || !items().includes(el)) return;
-  el.classList.remove("ps-press");
-  void el.offsetWidth;
-  el.classList.add("ps-press");
-  setTimeout(() => el.classList.remove("ps-press"), 200);
   if (!el.hasAttribute("data-nav-quiet")) play("select");
 }
 
