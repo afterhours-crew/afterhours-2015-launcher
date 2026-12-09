@@ -62,3 +62,37 @@ first run (H10). The rules, which apply to every screen:
   Play says why.
 
 `app-icon-1024.png` is the source for the generated `src-tauri/icons`.
+
+## Console home (branch `feature/console-dashboard`)
+
+The window opens on a console-style home built for several games, from the
+"Afterhours launcher, console-dashboard style" canvas (boards E, F and G on
+its Many games page). Need for Speed (2015) is the only real game; the
+browser preview's `?sample` adds three example games, one per other state,
+so the rail and the library can be checked with several.
+
+- **Two levels.** Home (`#/home`), Library (`#/library`) and Settings belong
+  to the launcher and use `TopBar`: Games and Library on the left; the update
+  notice, Settings, the driver and the time on the right. Every other view is
+  a tab of the selected game's hub and keeps `Header`, with a back button and
+  the game's name in place of the wordmark. Settings is no longer a game tab.
+- **The rail.** One tile per game (`GameRail`), the selected one larger with
+  its name and world beside it, then the Library tile. Arrow keys, Home and
+  End move along it as one tab stop; pressing the selected tile opens its
+  hub. A tile that needs attention carries a dot; its state is in the tile's
+  accessible name, never colour alone.
+- **The hero.** The selected game's state line (sentence case, a word plus a
+  dot), its name, one sentence and one button. A ready game's button is the
+  launch bar's Play, with the same label, reason and spinner. A game that is
+  not found sends the player to Settings; example games never start anything.
+- **Right now.** Four cards from the session and the active save: server,
+  REP level, bank, last session. Each opens the tab it summarizes.
+- **Backdrop.** The selected game's art, shaded from the left where the title
+  sits, with a glow in the game's colour (`tint`). A game without art is a
+  tinted floor.
+- **Library.** Every game as a square tile with its name and state, filtered
+  by state (All, Ready, Needs an update, Not found, Coming). Picking one
+  selects it on the rail.
+
+Game records and their words live in `src/lib/state/games.ts` and are
+tested in `games.test.ts`.

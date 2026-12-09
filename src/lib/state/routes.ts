@@ -4,7 +4,17 @@
 
 import type { Feature } from "./capabilities";
 
-export const VIEWS = ["garage", "profile", "world", "map", "server", "logs", "settings"] as const;
+export const VIEWS = [
+  "home",
+  "library",
+  "garage",
+  "profile",
+  "world",
+  "map",
+  "server",
+  "logs",
+  "settings",
+] as const;
 export type View = (typeof VIEWS)[number];
 
 /** Views with sub-views; the first one is where the view opens. */
@@ -36,6 +46,10 @@ export interface NavItem {
   upcoming?: boolean;
 }
 
+/** The console home and the library sit above any one game, with Settings. */
+export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>(["home", "library", "settings"]);
+
+/** The selected game's tabs in its hub. Settings belongs to the launcher. */
 export const NAV: NavItem[] = [
   { id: "garage", label: "Garage" },
   { id: "profile", label: "Profile" },
@@ -48,7 +62,7 @@ export const NAV: NavItem[] = [
 
 /** The tabs, each marked as coming while `ready` says its feature is not there. */
 export function navItems(ready: (feature: Feature) => boolean): NavItem[] {
-  return NAV.map((item) =>
+  return NAV.filter((item) => !LAUNCHER_VIEWS.has(item.id)).map((item) =>
     item.feature && !ready(item.feature) ? { ...item, upcoming: true } : item,
   );
 }
@@ -67,7 +81,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   about: "About",
 };
 
-export const HOME: Route = { view: "garage", section: null, firstRun: false };
+export const HOME: Route = { view: "home", section: null, firstRun: false };
 
 function isView(text: string | undefined): text is View {
   return (VIEWS as readonly string[]).includes(text ?? "");
@@ -84,7 +98,7 @@ export function sectionFor(view: View, wanted: string | null | undefined): Secti
   return sections.find((s) => s === wanted) ?? sections[0]!;
 }
 
-/** `#/settings/updates` → settings, updates. Anything unknown is the garage. */
+/** `#/settings/updates` → settings, updates. Anything unknown is the console home. */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts[0] === "first-run") return { ...HOME, firstRun: true };

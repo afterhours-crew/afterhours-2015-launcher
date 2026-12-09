@@ -8,15 +8,19 @@
   import LaunchBar from "$lib/components/LaunchBar.svelte";
   import PillButton from "$lib/components/PillButton.svelte";
   import Stage from "$lib/components/Stage.svelte";
+  import TopBar from "$lib/components/TopBar.svelte";
   import { toastIn } from "$lib/motion";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { hasCapability } from "$lib/state/capabilities";
+  import { consoleState } from "$lib/state/console.svelte";
+  import { NFS16, gameList, gameState } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
   import { sampleMode } from "$lib/state/preview";
   import { preparationLine } from "$lib/state/preparation";
   import { driverName, headerLine } from "$lib/state/profile";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
+  import { LAUNCHER_VIEWS } from "$lib/state/routes";
   import { entryAddress, inUseEntry } from "$lib/state/serverpicker";
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
@@ -24,6 +28,8 @@
   import { serverChangeNotice } from "$lib/state/updates";
   import FirstRun from "$lib/views/FirstRun.svelte";
   import Garage from "$lib/views/Garage.svelte";
+  import Home from "$lib/views/Home.svelte";
+  import Library from "$lib/views/Library.svelte";
   import Logs from "$lib/views/Logs.svelte";
   import MapView from "$lib/views/Map.svelte";
   import Profile from "$lib/views/Profile.svelte";
@@ -85,6 +91,20 @@
     }),
   );
 
+  // The console home's games. Need for Speed is the only real one; the
+  // sample preview adds examples so the rail and library show several.
+  let gameChosen = $derived(session.settings.game_dir !== null || !inTauri);
+  let games = $derived(
+    gameList(sampleMode).map((game) => ({
+      ...game,
+      state: gameState(game, { gameChosen, updating: updater.holdsPlay }),
+    })),
+  );
+  let selected = $derived(games[Math.min(consoleState.picked, games.length - 1)]!);
+  // Home, Library and Settings belong to the launcher; every other view is a
+  // tab of Need for Speed's hub.
+  let launcherView = $derived(LAUNCHER_VIEWS.has(view));
+
   function onPlay(action: PlayAction) {
     switch (action) {
       case "stop":
@@ -103,24 +123,44 @@
 </script>
 
 <div class="window">
-  <Backdrop dim={firstRun || view !== "garage"} radial={firstRun} />
-  <Header
-    {view}
-    onNavigate={(v) => router.go(v)}
-    driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
-    subline={headerLine(profile)}
-    avatar={session.settings.avatar}
-    online={isLive(session.status?.state)}
-    showNav={!firstRun}
-  >
-    {#snippet play()}
-      {#if !firstRun && view !== "garage"}<HeaderPlay
-          pill={model.pill}
-          {onPlay}
-          caption={view !== "server"}
-        />{/if}
-    {/snippet}
-  </Header>
+  {#if !firstRun && view === "home"}
+    <Backdrop side art={selected.art} tint={selected.tint} />
+  {:else}
+    <Backdrop dim={firstRun || view !== "garage"} radial={firstRun} />
+  {/if}
+  {#if !firstRun && launcherView}
+    <TopBar
+      {view}
+      onNavigate={(v) => router.go(v)}
+      driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
+      avatar={session.settings.avatar}
+      online={isLive(session.status?.state)}
+      updateReady={updater.canInstall}
+    >
+      {#snippet play()}
+        {#if view !== "home"}<HeaderPlay pill={model.pill} {onPlay} />{/if}
+      {/snippet}
+    </TopBar>
+  {:else}
+    <Header
+      {view}
+      onNavigate={(v) => router.go(v)}
+      driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
+      subline={headerLine(profile)}
+      avatar={session.settings.avatar}
+      online={isLive(session.status?.state)}
+      showNav={!firstRun}
+      game={firstRun ? null : NFS16.name}
+    >
+      {#snippet play()}
+        {#if !firstRun && view !== "garage"}<HeaderPlay
+            pill={model.pill}
+            {onPlay}
+            caption={view !== "server"}
+          />{/if}
+      {/snippet}
+    </Header>
+  {/if}
 
   {#if !inTauri}
     <p class="banner" in:toastIn>
@@ -164,7 +204,7 @@
   {/if}
 
   {#if firstRun}
-    <FirstRun {platform} onDone={() => router.go("garage")} />
+    <FirstRun {platform} onDone={() => router.go("home")} />
     <p class="legal">
       Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
     </p>
@@ -172,7 +212,11 @@
     <!-- Changing view: the old one fades out, the new one rises 8px as its
          panels fade in (Stage, staggerIn). -->
     <Stage key={view} rise={8}>
-      {#if view === "garage"}
+      {#if view === "home"}
+        <Home {games} {model} {onPlay} />
+      {:else if view === "library"}
+        <Library {games} />
+      {:else if view === "garage"}
         <Garage />
       {:else if view === "profile"}
         <Profile />

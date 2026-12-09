@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME, NAV, VIEWS, formatRoute, parseRoute, sectionFor } from "./routes";
+import { HOME, NAV, VIEWS, formatRoute, navItems, parseRoute, sectionFor } from "./routes";
 
 describe("routes", () => {
   it("parses every view and their sections", () => {
@@ -67,6 +67,29 @@ describe("routes", () => {
       "Server",
       "Logs",
       "Settings",
+    ]);
+  });
+});
+
+describe("console home", () => {
+  it("opens on the games home", () => {
+    expect(HOME).toEqual({ view: "home", section: null, firstRun: false });
+  });
+
+  it("round-trips the home and the library", () => {
+    for (const hash of ["#/home", "#/library"]) {
+      expect(formatRoute(parseRoute(hash))).toBe(hash);
+    }
+  });
+
+  it("keeps Settings out of a game's tabs: it belongs to the launcher", () => {
+    expect(navItems(() => true).map((n) => n.id)).toEqual([
+      "garage",
+      "profile",
+      "world",
+      "map",
+      "server",
+      "logs",
     ]);
   });
 });

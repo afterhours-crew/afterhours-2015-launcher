@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
   import { initials } from "$lib/state/launchbar";
   import { featureReady } from "$lib/state/capabilities";
   import { navItems, type NavItem, type View } from "$lib/state/routes";
@@ -16,6 +17,7 @@
     avatar = null,
     online = false,
     showNav = true,
+    game = null,
     play,
   }: {
     view: View;
@@ -26,6 +28,8 @@
     avatar?: string | null;
     online?: boolean;
     showNav?: boolean;
+    /** Inside a game's hub: its name, after a way back to the games home. */
+    game?: string | null;
     /** The compact Play, left of the profile pill, on views without the launch bar. */
     play?: Snippet;
   } = $props();
@@ -38,10 +42,24 @@
 </script>
 
 <header data-tauri-drag-region>
-  <button type="button" class="brand" onclick={() => onNavigate("garage")} aria-label="Garage">
-    <Mark />
-    <span class="wordmark">Afterhours</span>
-  </button>
+  {#if game}
+    <div class="brand">
+      <button
+        type="button"
+        class="back"
+        aria-label="Back to games"
+        title="Back to games"
+        onclick={() => onNavigate("home")}
+        ><IconArrowLeft size={18} stroke={1.8} aria-hidden="true" /></button
+      >
+      <span class="game">{game}</span>
+    </div>
+  {:else}
+    <button type="button" class="brand" onclick={() => onNavigate("home")} aria-label="Games">
+      <Mark />
+      <span class="wordmark">Afterhours</span>
+    </button>
+  {/if}
   {#if showNav}
     <NavPills current={view} {items} {onNavigate} />
   {:else}
@@ -88,6 +106,24 @@
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  .back {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .back:hover {
+    background: var(--hover);
+  }
+  .game {
+    font-weight: 700;
+    font-size: 18px;
   }
   .wordmark {
     font-weight: 700;
