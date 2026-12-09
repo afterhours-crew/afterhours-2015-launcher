@@ -10,15 +10,15 @@
   kbd {
     display: inline-grid;
     place-items: center;
-    min-width: 20px;
-    height: 16px;
-    padding: 0 5px;
+    min-width: 18px;
+    height: 13px;
+    padding: 0 4px;
     box-sizing: border-box;
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.6);
     color: #1d1e21;
     font-family: var(--font-ui);
-    font-size: 9px;
+    font-size: 8px;
     font-weight: 800;
     line-height: 1;
     letter-spacing: 0.02em;

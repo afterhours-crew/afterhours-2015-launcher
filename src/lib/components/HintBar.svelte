@@ -23,9 +23,9 @@
   footer {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 30px;
-    padding: 10px 68px 40px;
-    font-size: 12px;
+    gap: 10px 34px;
+    padding: 10px 67px 33px;
+    font-size: 11px;
     color: var(--ink);
   }
   .hint {
@@ -34,7 +34,7 @@
     gap: 8px;
     min-height: 24px;
     color: var(--ink);
-    font-size: 12px;
+    font-size: 11px;
   }
   button.hint:hover {
     text-decoration: underline;

@@ -113,10 +113,10 @@
 </div>
 
 <style>
-  /* Measured from the console design's game page, at a 1280 × 800 window:
-     band 274 px from the window's top (the top row takes 70), tile 167 px at
-     the margin, name and numbers on the band, menu under the tile, the
-     section beside it from x 354. */
+  /* Measured from the console design's game page (reference image 4) at
+     1280 × 720: band to y 246, tile 167 px at (67, 135), name caps from y 161
+     at x 294, numbers from x 828, menu ring 167 × 41 at y 333 with items
+     every 46 px, section header at x 355 with its underline at y 298. */
   .page {
     flex: 1 1 auto;
     min-height: 0;
@@ -129,8 +129,8 @@
   }
   .cover {
     position: absolute;
-    left: 68px;
-    top: 79px;
+    left: 67px;
+    top: 82px;
     z-index: 1;
     width: 167px;
     height: 167px;
@@ -156,37 +156,38 @@
   }
   .name {
     position: absolute;
-    left: 292px;
-    top: 98px;
-    right: 470px;
+    left: 294px;
+    top: 101px;
+    right: 480px;
   }
   h1 {
     margin: 0;
-    font-size: 36px;
+    font-size: 35px;
     line-height: 1.1;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .name p {
-    margin: 8px 0 0;
-    font-size: 15px;
+    margin: 9px 0 0;
+    font-size: 14px;
   }
   .numbers {
     position: absolute;
-    right: 68px;
+    left: 828px;
     top: 104px;
     margin: 0;
     display: flex;
-    gap: 48px;
+    gap: 62px;
   }
   dt {
     font-size: 12px;
     white-space: nowrap;
   }
   dd {
-    margin: 6px 0 0;
+    margin: 3px 0 0;
+    line-height: 1;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -205,13 +206,13 @@
     display: grid;
     grid-template-columns: 167px minmax(0, 1fr);
     column-gap: 119px;
-    padding: 0 68px;
+    padding: 0 68px 0 67px;
   }
   nav {
-    padding-top: 96px;
+    padding-top: 76px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
     overflow: auto;
   }
   .item {
@@ -220,8 +221,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 44px;
-    padding: 0 14px 0 16px;
+    height: 41px;
+    padding: 0 14px 0 14px;
     border-radius: 6px;
     border: 2px solid transparent;
     color: var(--ink);
@@ -250,14 +251,14 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding-top: 41px;
+    padding-top: 16px;
   }
   .heading {
     width: 380px;
     max-width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 2px;
   }
   h2 {
     margin: 0;

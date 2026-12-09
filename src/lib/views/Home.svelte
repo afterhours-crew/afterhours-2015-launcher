@@ -101,29 +101,32 @@
     display: flex;
     flex-direction: column;
   }
+  /* Measured from the concept at 1280 × 720: title caps from y 440, labels
+     from 498, values 517 to 538; columns 68 px apart. */
   .info {
-    padding: 38px 68px 0;
+    padding: 26px 68px 0;
   }
   h1 {
     margin: 0;
     font-size: 36px;
     line-height: 1.1;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: -0.005em;
   }
   .stats {
-    margin: 30px 0 0;
+    margin: 22px 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 14px 70px;
+    gap: 14px 68px;
   }
   .stat {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
   }
   dt {
-    font-size: 12px;
+    font-size: 11px;
+    line-height: 16px;
     color: var(--ink);
   }
   dd {
@@ -131,7 +134,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 24px;
+    font-size: 29px;
+    line-height: 1.1;
     font-weight: 400;
   }
   .dot {

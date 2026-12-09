@@ -29,8 +29,8 @@
   } = $props();
 
   /** An unselected tile's side and the gap between tiles. */
-  const SIDE = 168;
-  const GAP = 10;
+  const SIDE = 167;
+  const GAP = 11;
 
   let tiles: HTMLButtonElement[] = $state([]);
   let count = $derived(games.length + 1);
@@ -106,22 +106,22 @@
 <style>
   .rail {
     /* Room for the selected tile's ring; the row runs off both edges. */
-    padding: 46px 0 0;
+    padding: 32px 0 0;
     overflow: hidden;
   }
   .track {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding-left: 68px;
+    gap: 11px;
+    padding-left: 69px;
     height: 214px;
     transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .tile {
     position: relative;
     flex: 0 0 auto;
-    width: 168px;
-    height: 168px;
+    width: 167px;
+    height: 167px;
     border-radius: 10px;
     display: grid;
     place-items: center;
@@ -136,8 +136,10 @@
       outline-color 160ms ease-out;
   }
   .tile.on {
-    width: 198px;
-    height: 198px;
+    width: 196px;
+    height: 196px;
+    /* 16 px to the tile before, 19 px to the one after, as measured. */
+    margin: 0 8px 0 5px;
     border-radius: 10px;
     outline-color: var(--ring);
   }

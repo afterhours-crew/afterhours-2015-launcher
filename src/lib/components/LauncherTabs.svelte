@@ -48,18 +48,25 @@
 <style>
   /* The concept's tab row: plain labels, the current one on a soft pill,
      shoulder-key marks at both ends. */
+  /* Measured from the concept at 1280 × 720: row centred at y 142, key
+     marks 16 px from the tabs, 113 × 36 pill for "My games". */
   nav {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 56px 68px 0;
+    padding: 64px 67px 0;
+  }
+  nav > :global(kbd:first-child) {
+    margin-right: 16px;
+  }
+  nav > :global(kbd:last-child) {
+    margin-left: 18px;
   }
   .tab {
-    height: 42px;
+    height: 36px;
     padding: 0 28px;
     border-radius: var(--radius-pill);
     color: var(--ink);
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 400;
     transition: background 160ms ease-out;
   }
@@ -67,7 +74,6 @@
     background: var(--hover);
   }
   .tab[aria-current="page"] {
-    background: rgba(255, 255, 255, 0.14);
-    font-weight: 500;
+    background: rgba(255, 255, 255, 0.16);
   }
 </style>

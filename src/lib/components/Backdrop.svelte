@@ -66,11 +66,11 @@
   /* A game's page (the console design's game page): the art fills a band
      across the top, behind the top row; the page below is slate. */
   .band {
-    background-color: #262a33;
+    background-color: #282b33;
   }
   .band .photo {
     bottom: auto;
-    height: 274px;
+    height: 246px;
   }
   .band .photo::after {
     content: "";

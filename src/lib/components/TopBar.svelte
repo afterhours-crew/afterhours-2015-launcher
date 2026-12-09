@@ -36,7 +36,7 @@
 
 <header data-tauri-drag-region>
   <button type="button" class="brand" onclick={() => onNavigate("home")} aria-label="Games">
-    <span class="badge"><Mark height={12} /></span>
+    <span class="badge"><Mark height={11} /></span>
     <span class="name">Afterhours</span>
   </button>
 
@@ -47,7 +47,7 @@
       aria-label="About this build"
       title="About"
       onclick={() => onNavigate("settings", "about")}
-      ><IconInfoCircleFilled size={26} aria-hidden="true" /></button
+      ><IconInfoCircleFilled size={21} aria-hidden="true" /></button
     >
     <button
       type="button"
@@ -56,7 +56,7 @@
       title={updateReady ? "Update ready" : "Updates"}
       onclick={() => onNavigate("settings", "updates")}
     >
-      <IconDownload size={24} stroke={2.2} aria-hidden="true" />
+      <IconDownload size={19} stroke={2.4} aria-hidden="true" />
       {#if updateReady}<span class="ping" aria-hidden="true"></span>{/if}
     </button>
     <button
@@ -66,15 +66,16 @@
       aria-current={view === "settings" ? "page" : undefined}
       title="Settings"
       onclick={() => onNavigate("settings")}
-      ><IconSettingsFilled size={24} aria-hidden="true" /></button
+      ><IconSettingsFilled size={19} aria-hidden="true" /></button
     >
   </div>
 
   <div class="right">
     {#if play}{@render play()}{/if}
     <span class="time">{time}</span>
-    <WindowControls />
   </div>
+  <!-- The window's own buttons sit in the corner, off the design's row. -->
+  <div class="window"><WindowControls /></div>
 </header>
 
 <style>
@@ -83,7 +84,7 @@
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    padding: 26px 68px 0;
+    padding: 26px 70px 0 67px;
     min-height: 44px;
   }
   .brand {
@@ -93,8 +94,8 @@
     gap: 12px;
   }
   .badge {
-    width: 34px;
-    height: 34px;
+    width: 31px;
+    height: 31px;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -104,17 +105,17 @@
     fill: var(--on-ink);
   }
   .name {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
   }
   .icons {
     display: flex;
-    gap: 18px;
+    gap: 15px;
   }
   .icon {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -133,6 +134,18 @@
     border-radius: 50%;
     background: var(--play);
   }
+  .window {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    transform: scale(0.8);
+    transform-origin: top right;
+    opacity: 0.75;
+  }
+  .window:hover,
+  .window:focus-within {
+    opacity: 1;
+  }
   .right {
     justify-self: end;
     display: flex;
@@ -140,7 +153,7 @@
     gap: 18px;
   }
   .time {
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
