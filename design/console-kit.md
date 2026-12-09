@@ -79,6 +79,9 @@ each transition, and edge brightness of a resting highlight sampled every
 | Background               | Slow floating light particles (Power Options screen)                                                                       | Drifting particles, 14–26 s loops                                                                                      |
 | Sound                    | "Short, sharp cues" on moves (press coverage of the PS5 menus)                                                             | Synthesised: tick on move, rising pair on select, falling pair on back, soft click on switches; off switch on the page |
 
-Microinteractions the footage cannot show at 30 fps (press feedback, the
-check mark drawing, the switch knob's overshoot) are the kit's own and
-marked _assumed_.
+Microinteractions the footage cannot show at 30 fps are the kit's own and
+_assumed_: the press-in on Cross, the check mark drawing itself, the switch
+knob stretching and overshooting, the dropdown growing out of the current
+value, the dialog's scale-in, a typed character popping in, the slider knob
+growing while it is adjusted, and a short nudge plus a dull knock when there
+is nothing further in that direction.
