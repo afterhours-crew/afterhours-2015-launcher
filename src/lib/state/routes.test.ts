@@ -34,7 +34,7 @@ describe("routes", () => {
     expect(parseRoute("#/logs/cars").section).toBe("sessions");
     // A section of another view does not carry over.
     expect(parseRoute("#/profile/updates").section).toBe("overview");
-    expect(parseRoute("#/map/cars").section).toBeNull();
+    expect(parseRoute("#/world/cars").section).toBeNull();
     expect(sectionFor("server", "about")).toBeNull();
     expect(parseRoute("#/logs/connections").section).toBe("connections");
   });
@@ -45,7 +45,8 @@ describe("routes", () => {
   });
 
   it("sends anything unknown home", () => {
-    for (const hash of ["", "#", "#/", "#/servers", "#/mods", "garbage"]) {
+    // The Map screen was removed (2026-12-09); an old link to it goes home.
+    for (const hash of ["", "#", "#/", "#/servers", "#/mods", "#/map", "garbage"]) {
       expect(parseRoute(hash)).toEqual(HOME);
     }
   });
@@ -53,7 +54,7 @@ describe("routes", () => {
   it("round-trips", () => {
     for (const hash of [
       "#/garage",
-      "#/map",
+      "#/world",
       "#/logs/sessions",
       "#/logs/viewer",
       "#/profile/overview",
@@ -70,7 +71,6 @@ describe("routes", () => {
       "Overview",
       "Driver",
       "World",
-      "Map",
       "Server",
       "Logs",
       "Game files",

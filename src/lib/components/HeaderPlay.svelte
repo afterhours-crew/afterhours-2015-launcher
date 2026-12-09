@@ -23,13 +23,12 @@
 
 <div class="header-play">
   {#if caption && pill.caption}
-    <span class="caption" title={pill.caption}>{pill.caption}</span>
+    <span class="caption">{pill.caption}</span>
   {/if}
   <button
     type="button"
     class="pill-play {pill.kind}"
     disabled={pill.disabled}
-    title={pill.title}
     aria-label={pill.title}
     onclick={() => pill.action && onPlay(pill.action)}
   >

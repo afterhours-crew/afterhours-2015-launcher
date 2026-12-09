@@ -21,6 +21,7 @@
 
 <style>
   .notice {
+    flex-shrink: 0;
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -29,7 +30,7 @@
     border-radius: var(--ps-radius);
     background: rgba(255, 255, 255, 0.05);
     color: var(--ps-soft);
-    font-size: 15px;
+    font-size: var(--ps-note-font);
     line-height: 1.45;
     animation: ps-rise 220ms var(--ps-ease);
   }

@@ -202,7 +202,8 @@ a {
 :root {
   --page-wide: 1232px;
   /* The console design's selection ring: the selected tile and menu item. */
-  --ring: #3f63de;
+  /* The console's selection ring: white, never blue (PS5). */
+  --ring: rgba(255, 255, 255, 0.92);
 }
 
 /* Motion: short, ease-out, no bounce (timing in src/lib/state/motion.ts).

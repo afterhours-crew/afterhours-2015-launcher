@@ -45,18 +45,19 @@
       type="button"
       class="icon"
       aria-label="About this build"
-      title="About"
       onclick={() => onNavigate("settings", "about")}
-      ><IconInfoCircleFilled size={21} aria-hidden="true" /></button
+      ><IconInfoCircleFilled size={21} aria-hidden="true" /><span class="tip" aria-hidden="true"
+        >About</span
+      ></button
     >
     <button
       type="button"
       class="icon"
       aria-label={updateReady ? "Update ready" : "Updates"}
-      title={updateReady ? "Update ready" : "Updates"}
       onclick={() => onNavigate("settings", "updates")}
     >
       <IconDownload size={19} stroke={2.4} aria-hidden="true" />
+      <span class="tip" aria-hidden="true">{updateReady ? "Update Ready" : "Updates"}</span>
       {#if updateReady}<span class="ping" aria-hidden="true"></span>{/if}
     </button>
     <button
@@ -64,9 +65,10 @@
       class="icon"
       aria-label="Settings"
       aria-current={view === "settings" ? "page" : undefined}
-      title="Settings"
       onclick={() => onNavigate("settings")}
-      ><IconSettingsFilled size={19} aria-hidden="true" /></button
+      ><IconSettingsFilled size={19} aria-hidden="true" /><span class="tip" aria-hidden="true"
+        >Settings</span
+      ></button
     >
   </div>
 
@@ -124,6 +126,31 @@
   .icon:hover,
   .icon[aria-current="page"] {
     background: var(--hover);
+  }
+  /* The console names a top-row icon in a small label under it while it
+     is pointed at, in place of a tooltip. */
+  .tip {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    padding: 4px 9px;
+    border-radius: 5px;
+    background: rgba(28, 30, 35, 0.95);
+    color: var(--ps-text, #f2f2f3);
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, -4px);
+    pointer-events: none;
+    transition:
+      opacity 120ms ease-out,
+      transform 160ms ease-out;
+  }
+  .icon:hover .tip,
+  .icon:focus-visible .tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+    transition-delay: 250ms;
   }
   .ping {
     position: absolute;

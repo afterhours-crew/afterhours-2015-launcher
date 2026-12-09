@@ -9,6 +9,7 @@
     label,
     wide = false,
     primary = false,
+    small = false,
     disabled = false,
     onclick,
   }: {
@@ -16,6 +17,8 @@
     wide?: boolean;
     /** Where the highlight lands when its screen opens. */
     primary?: boolean;
+    /** The small size, inside notifications and cards. */
+    small?: boolean;
     disabled?: boolean;
     onclick?: () => void;
   } = $props();
@@ -26,6 +29,7 @@
 <button
   type="button"
   class:wide
+  class:small
   class:pressing
   data-nav
   data-nav-default={primary || undefined}
@@ -42,16 +46,24 @@
   button {
     position: relative;
     min-width: 160px;
-    height: 48px;
+    flex-shrink: 0;
+    height: var(--ps-button-height);
     padding: 0 28px;
     border-radius: 12px;
     background: rgba(255, 255, 255, 0.12);
     color: var(--ps-text);
-    font-size: 17px;
+    font-size: var(--ps-button-font);
     font-weight: 500;
     transition:
       transform 160ms var(--ps-ease),
       box-shadow 160ms var(--ps-ease);
+  }
+  button.small {
+    min-width: 0;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
   }
   button.wide {
     min-width: 260px;

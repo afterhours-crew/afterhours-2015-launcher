@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "$lib/console/console.css";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
   import { STATE_WORDS, railStep, type Game, type GameState } from "$lib/state/games";
 
@@ -69,7 +70,6 @@
         tabindex={on ? 0 : -1}
         aria-pressed={on}
         aria-label="{game.name}, {STATE_WORDS[game.state]}"
-        title={on ? "Open" : game.name}
         style="--tint: {game.tint}"
         onclick={() => press(index)}
         onkeydown={(e) => keydown(e, index)}
@@ -94,7 +94,6 @@
       tabindex={selected === addIndex ? 0 : -1}
       aria-pressed={selected === addIndex}
       aria-label="Add a game"
-      title="Add a game"
       onclick={() => press(addIndex)}
       onkeydown={(e) => keydown(e, addIndex)}
     >
@@ -140,18 +139,50 @@
     /* 16 px to the tile before, 19 px to the one after, as measured. */
     margin: 0 8px 0 5px;
     border-radius: 10px;
-    outline-color: var(--ring);
+  }
+  /* The selected tile's ring: white, with a brighter light travelling
+     round it, as the console's selection (one lap every 4 s). */
+  .tile.on::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 15px;
+    padding: 3px;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ps-angle),
+      rgba(255, 255, 255, 0.78) 0deg,
+      rgba(255, 255, 255, 0.78) 200deg,
+      #fff 265deg,
+      rgba(255, 255, 255, 0.78) 330deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    animation:
+      ps-fade 150ms var(--ps-ease) 50ms both,
+      ps-ring-lap 4s linear infinite;
+  }
+  @keyframes ps-ring-lap {
+    to {
+      --ps-angle: 360deg;
+    }
   }
   .tile:focus-visible {
     outline-color: var(--ink);
   }
   .tile.has-icon {
-    overflow: hidden;
     background: #000;
   }
   img {
     width: 100%;
     height: 100%;
+    border-radius: inherit;
     object-fit: cover;
   }
   .short {

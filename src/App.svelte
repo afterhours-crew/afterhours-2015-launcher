@@ -8,11 +8,11 @@
   import HeaderPlay from "$lib/components/HeaderPlay.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
   import LauncherTabs from "$lib/components/LauncherTabs.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
   import Stage from "$lib/components/Stage.svelte";
   import TopBar from "$lib/components/TopBar.svelte";
-  import { toastIn } from "$lib/motion";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import Button from "$lib/console/Button.svelte";
+  import Notification from "$lib/console/Notification.svelte";
   import { hasCapability } from "$lib/state/capabilities";
   import { NFS16, addedGames, gameState } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
@@ -33,7 +33,6 @@
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
   import Logs from "$lib/views/Logs.svelte";
-  import MapView from "$lib/views/Map.svelte";
   import Profile from "$lib/views/Profile.svelte";
   import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
@@ -202,8 +201,8 @@
   {:else if launcherView}
     <Backdrop dim />
   {:else}
-    <!-- A game's page: its art in a band across the top, slate below. -->
-    <Backdrop band art={pageGame?.art ?? null} />
+    <!-- A game's page: its art fills the window under a dark glass. -->
+    <Backdrop glass art={pageGame?.art ?? null} />
   {/if}
   {#if !setup && view !== "kit"}
     <TopBar
@@ -218,45 +217,49 @@
   {/if}
 
   {#if !inTauri}
-    <p class="banner" in:toastIn>
+    <!-- Browser preview only: a small note in the corner. -->
+    <p class="preview" role="note">
       {#if sampleMode}
-        Sample data · browser preview only. Nothing here comes from a real save or session.
+        Sample data · browser preview
       {:else}
-        Browser preview: the desktop window is needed to run anything. Use <code
-          >pnpm tauri dev</code
-        >. Add <code>?sample</code> to the address to look at the screens with made-up records.
+        Browser preview · run <code>pnpm tauri dev</code> for the window, or add
+        <code>?sample</code>
       {/if}
     </p>
   {/if}
-  {#if session.error}
-    <p class="banner warn" in:toastIn>{session.error}</p>
-  {/if}
-  {#if session.closeBlocked}
-    <div class="banner warn row" in:toastIn>
-      <span
-        >A session is running. Stop it before closing the launcher: closing now would end your game.</span
-      >
-      <PillButton variant="text" onclick={() => (session.closeBlocked = false)}>OK</PillButton>
-    </div>
-  {/if}
-  {#if session.closing}
-    <p class="banner" role="status" in:toastIn>
-      Stopping your server before the launcher closes. This takes a few seconds.
-    </p>
-  {/if}
-  {#if session.switching && view !== "server"}
-    <p class="banner" role="status" in:toastIn>{session.switching}</p>
-  {/if}
   {#if session.closeAsk}<div class="prompt-layer"><ClosePrompt /></div>{/if}
-  {#if !setup && notice}
-    <div class="banner row" in:toastIn>
-      <span>{notice}</span>
-      <PillButton variant="text" onclick={() => (noticeDismissed = true)}>OK</PillButton>
-    </div>
-  {/if}
-  {#if !setup && updater.bannerVisible}
-    <div in:toastIn><UpdateBanner /></div>
-  {/if}
+  <!-- What the launcher has to say, as console notifications at the top
+       right, newest on top. -->
+  <div class="ps-notifications" aria-live="polite">
+    {#if !setup && updater.bannerVisible}<UpdateBanner />{/if}
+    {#if session.closeBlocked}
+      <Notification title="A session is running" kind="warn">
+        Stop it before closing the launcher: closing now would end your game.
+        {#snippet actions()}
+          <Button label="OK" small onclick={() => (session.closeBlocked = false)} />
+        {/snippet}
+      </Notification>
+    {/if}
+    {#if session.error}
+      <Notification title="Something went wrong" kind="warn">{session.error}</Notification>
+    {/if}
+    {#if session.closing}
+      <Notification title="Closing" kind="busy">
+        Stopping your server before the launcher closes. This takes a few seconds.
+      </Notification>
+    {/if}
+    {#if session.switching && view !== "server"}
+      <Notification title="Switching servers" kind="busy">{session.switching}</Notification>
+    {/if}
+    {#if !setup && notice}
+      <Notification title="Server updated">
+        {notice}
+        {#snippet actions()}
+          <Button label="OK" small onclick={() => (noticeDismissed = true)} />
+        {/snippet}
+      </Notification>
+    {/if}
+  </div>
 
   {#if view === "kit"}
     <Kit />
@@ -305,8 +308,6 @@
           <Profile />
         {:else if view === "world"}
           <World />
-        {:else if view === "map"}
-          <MapView />
         {:else if view === "server"}
           <Server />
         {:else if view === "logs"}
@@ -333,32 +334,30 @@
     position: relative;
     z-index: 1;
   }
+  /* Layers over the page keep their own place. */
+  .window > .preview,
+  .window > .ps-notifications {
+    position: absolute;
+    z-index: 30;
+  }
   /* The close prompt covers the window instead of taking a place in it. */
   .window > .prompt-layer {
     position: fixed;
     inset: 0;
     z-index: 20;
   }
-  .banner {
-    margin: 12px var(--space-6) 0;
-    padding: 10px 16px;
-    border-radius: var(--radius-row);
-    background: var(--graphite);
-    border: 1px solid var(--graphite-edge);
-    color: var(--ink-soft);
-    font-size: 14px;
-  }
-  .banner.row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 4px 6px 4px 14px;
-  }
-  .banner.warn {
-    background: var(--warn-soft);
-    border-color: var(--warn-edge);
-    color: var(--warn-ink);
+  .preview {
+    position: absolute;
+    z-index: 30;
+    right: 16px;
+    bottom: 12px;
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: var(--ps-radius);
+    background: rgba(0, 0, 0, 0.45);
+    color: var(--ps-soft);
+    font-size: 11px;
+    pointer-events: none;
   }
   code {
     font-family: var(--font-mono);

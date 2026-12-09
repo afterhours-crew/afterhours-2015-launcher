@@ -4,7 +4,7 @@
   import Button from "$lib/console/Button.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
-  import OptionList from "$lib/console/OptionList.svelte";
+  import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { driverName } from "$lib/state/profile";
   import { session } from "$lib/state/session.svelte";
 
@@ -62,8 +62,8 @@
     >
   </span>
 </div>
-<OptionList
-  options={COLOURS}
+<ColorPicker
+  options={COLOURS.map((c) => ({ ...c, color: `var(--${c.value})` }))}
   bind:value={() => draft, (next) => ((picked = next), (done = false))}
   label="Picture colour"
 />

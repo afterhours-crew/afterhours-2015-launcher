@@ -17,12 +17,12 @@ describe("coming in a future update", () => {
     expect(listSentence([])).toBe("");
   });
 
-  it("marks the Map tab, and only it, as coming until the server can draw the map", () => {
+  it("marks no section of a game's page as coming: none waits on a server feature", () => {
     const coming = (ready: boolean) =>
       navItems(() => ready)
         .filter((item) => item.upcoming)
         .map((item) => item.id);
-    expect(coming(false)).toEqual(["map"]);
+    expect(coming(false)).toEqual([]);
     expect(coming(true)).toEqual([]);
   });
 });

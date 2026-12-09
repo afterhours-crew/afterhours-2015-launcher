@@ -18,6 +18,38 @@
   /* Highlight arrival: the box fades in after a short delay (measured). */
   --ps-arrive-delay: 50ms;
   --ps-arrive: 150ms;
+  /* Row sizes. Full size on the launcher's own screens; a game's page sets
+     the compact sizes (.ps-compact) so more of a section fits. */
+  --ps-row-height: 64px;
+  --ps-row-pad: 10px 18px;
+  --ps-row-font: 20px;
+  --ps-value-font: 15px;
+  --ps-desc-font: 14px;
+  --ps-section-font: 14px;
+  --ps-info-height: 52px;
+  --ps-info-pad: 14px 18px;
+  --ps-info-font: 17px;
+  --ps-note-font: 15px;
+  --ps-button-height: 48px;
+  --ps-button-font: 17px;
+  --ps-tab-font: 16px;
+  --ps-section-gap: 22px 18px 6px;
+}
+.ps-compact {
+  --ps-row-height: 44px;
+  --ps-row-pad: 7px 14px;
+  --ps-row-font: 15px;
+  --ps-value-font: 13px;
+  --ps-desc-font: 12.5px;
+  --ps-section-font: 12px;
+  --ps-info-height: 40px;
+  --ps-info-pad: 9px 14px;
+  --ps-info-font: 14px;
+  --ps-note-font: 13px;
+  --ps-button-height: 38px;
+  --ps-button-font: 14px;
+  --ps-tab-font: 14px;
+  --ps-section-gap: 16px 14px 4px;
 }
 
 /* The angle of the light that travels round a highlight's border. */
@@ -106,19 +138,36 @@
   }
 }
 
+/* ---------- Notifications ----------
+   The column notification cards stack in, at the top right under the top
+   row, newest on top. */
+.ps-notifications {
+  position: absolute;
+  z-index: 40;
+  top: 62px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
 /* ---------- Settings rows ---------- */
 .ps-row {
   display: flex;
   align-items: center;
   gap: 16px;
   width: 100%;
-  min-height: 64px;
-  padding: 10px 18px;
+  /* Never squeezed by a column that runs out of room: a row grows with its
+     description and the column scrolls instead. */
+  flex-shrink: 0;
+  min-height: var(--ps-row-height);
+  padding: var(--ps-row-pad);
   box-sizing: border-box;
   border-radius: var(--ps-radius);
   color: var(--ps-text);
   text-align: left;
-  font-size: 20px;
+  font-size: var(--ps-row-font);
   font-weight: 400;
   background: transparent;
 }
@@ -142,7 +191,7 @@
 }
 .ps-row .ps-value {
   flex: 0 0 auto;
-  font-size: 15px;
+  font-size: var(--ps-value-font);
   color: var(--ps-soft);
 }
 .ps-row:disabled {
@@ -162,7 +211,7 @@
 .ps-reveal > span {
   min-height: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ps-desc-font);
   line-height: 1.4;
   color: var(--ps-soft);
 }
@@ -180,8 +229,9 @@
 
 /* A small heading over a group of rows ("Registered networks"). */
 .ps-section {
-  margin: 22px 18px 6px;
-  font-size: 14px;
+  flex-shrink: 0;
+  margin: var(--ps-section-gap);
+  font-size: var(--ps-section-font);
   color: var(--ps-soft);
 }
 

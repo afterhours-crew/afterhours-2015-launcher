@@ -6,6 +6,7 @@
   import { api, inTauri, pickFolder, preflightFromResult } from "$lib/api/tauri";
   import type { Preflight } from "$lib/api/types";
   import Button from "$lib/console/Button.svelte";
+  import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { highlight, navScope } from "$lib/console/focus";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
@@ -273,20 +274,15 @@
             <span class="me" style="background: var(--{avatar})" aria-hidden="true"
               >{initials(name)}</span
             >
-            <div role="radiogroup" aria-label="Picture colour" class="swatches" data-nav-group>
-              {#each colors as color (color.id)}
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={avatar === color.id}
-                  aria-label={color.label}
-                  class="swatch ps-hl"
-                  data-nav
-                  style="background: var(--{color.id})"
-                  onclick={() => (avatar = color.id)}
-                ></button>
-              {/each}
-            </div>
+            <ColorPicker
+              options={colors.map((c) => ({
+                value: c.id,
+                label: c.label,
+                color: `var(--${c.id})`,
+              }))}
+              bind:value={avatar}
+              label="Picture colour"
+            />
           </div>
           <TextField label="Driver Name" bind:value={name} maxLength={16} />
           <p class="hint">Your server names your new driver with this the first time you play.</p>
@@ -476,21 +472,6 @@
     font-weight: 700;
     font-size: 30px;
   }
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .swatch {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-  }
-  .swatch[aria-checked="true"] {
-    box-shadow:
-      0 0 0 3px var(--graphite),
-      0 0 0 5px var(--ink);
-  }
   .ready {
     display: flex;
     align-items: center;
@@ -557,10 +538,6 @@
     margin: 6px 18px 0;
     font-size: 13px;
     color: var(--ps-dim);
-  }
-  .swatch:focus {
-    outline: 2px solid #fff;
-    outline-offset: 3px;
   }
   footer {
     display: flex;

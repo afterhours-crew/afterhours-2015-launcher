@@ -35,20 +35,21 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 24px;
-    min-height: 52px;
-    padding: 14px 18px;
+    flex-shrink: 0;
+    min-height: var(--ps-info-height);
+    padding: var(--ps-info-pad);
     box-sizing: border-box;
     border-bottom: 1px solid var(--ps-line);
     margin: 0 0;
   }
   .label {
     flex: 0 0 auto;
-    font-size: 17px;
+    font-size: var(--ps-info-font);
     color: var(--ps-text);
   }
   .value {
     min-width: 0;
-    font-size: 15px;
+    font-size: var(--ps-value-font);
     color: var(--ps-soft);
     text-align: right;
     overflow-wrap: anywhere;

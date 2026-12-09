@@ -82,7 +82,7 @@
     padding: 0 14px;
     border-radius: var(--ps-radius);
     color: var(--ps-dim);
-    font-size: 16px;
+    font-size: var(--ps-tab-font);
     white-space: nowrap;
   }
   .tab[aria-selected="true"] {

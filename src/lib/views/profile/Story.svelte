@@ -33,7 +33,7 @@
   // Profile › Story (canvas row K), in the console kit. One stop per intro
   // objective, then Prologue complete, the square save mark. Green is
   // played, dashed peach is set in the launcher, the archive mark is
-  // complete in an older save; your car in blue is where the save is. Each
+  // complete in an older save; your car in white is where the save is. Each
   // stop is an item the highlight moves over; Cross on one only previews:
   // the server answers with the exact change, Apply asks again in a dialog,
   // then asks the server to make that change. Cancel (or Circle) goes back.
@@ -867,15 +867,15 @@
     border-color: var(--ps-soft);
     color: var(--ps-text);
   }
-  /* Where the save is: your car, a blue pill on the track (canvas M3). */
+  /* Where the save is: your car, a white pill on the track. */
   .here .marker {
     width: 44px;
     height: 30px;
     margin-top: -1px;
     border: 0;
     border-radius: 999px;
-    background: var(--speed);
-    color: #08182b;
+    background: #f2f2f3;
+    color: #121318;
   }
   /* Prologue complete: the square mark where the prologue is kept. */
   .end .marker {

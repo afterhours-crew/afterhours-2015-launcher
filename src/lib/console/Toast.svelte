@@ -61,7 +61,7 @@
     width: 36px;
     height: 36px;
     border-radius: 6px;
-    background: var(--ps-blue);
+    background: rgba(255, 255, 255, 0.14);
   }
   .words {
     display: flex;
