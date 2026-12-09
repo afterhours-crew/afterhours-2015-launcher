@@ -13,6 +13,7 @@
 
 <div class="ps-panel toast" role="status">
   <span class="mark" aria-hidden="true"></span>
+  <span class="time" aria-hidden="true"></span>
   <span class="words">
     <span class="title">{title}</span>
     <span class="text">{text}</span>
@@ -31,12 +32,28 @@
     display: flex;
     gap: 12px;
     border-radius: 8px;
-    animation: slide 260ms var(--ps-ease);
+    animation: slide 420ms var(--ps-spring);
+    overflow: hidden;
   }
   @keyframes slide {
     from {
       opacity: 0;
-      transform: translateX(24px);
+      transform: translateX(60px);
+    }
+  }
+  .time {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.5);
+    transform-origin: left;
+    animation: left 4s linear both;
+  }
+  @keyframes left {
+    to {
+      transform: scaleX(0);
     }
   }
   .mark {

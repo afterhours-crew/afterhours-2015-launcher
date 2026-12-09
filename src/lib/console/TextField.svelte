@@ -24,7 +24,13 @@
   );
 </script>
 
-<button type="button" class="ps-row" data-nav aria-haspopup="dialog" onclick={() => (open = true)}>
+<button
+  type="button"
+  class="ps-row ps-hl"
+  data-nav
+  aria-haspopup="dialog"
+  onclick={() => (open = true)}
+>
   <span class="ps-label">{label}</span>
   <span class="ps-value" class:empty={!value}>{shown}</span>
 </button>

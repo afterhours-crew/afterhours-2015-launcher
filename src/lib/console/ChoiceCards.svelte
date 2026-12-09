@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { Snippet } from "svelte";
-  import IconCheck from "@tabler/icons-svelte/icons/check";
+  import Tick from "./Tick.svelte";
   import "./console.css";
 
   // Large cards for one choice among a few, as the console's "Power Options
@@ -26,23 +26,25 @@
   {#each options as option (option.value)}
     <button
       type="button"
-      class="card"
+      class="card ps-hl"
       data-nav
       role="radio"
       aria-checked={value === option.value}
       onfocus={() => (lit = option.value)}
       onclick={() => (value = option.value)}
     >
-      {#if value === option.value}<span class="tick"><IconCheck size={22} stroke={2} /></span>{/if}
+      {#if value === option.value}<span class="tick"><Tick size={22} /></span>{/if}
       <span class="art" aria-hidden="true">{@render icon(option.value)}</span>
       <span class="name">{option.label}</span>
     </button>
   {/each}
 </div>
 {#if detail}
-  <ul class="details">
-    {#each detail.details as line (line)}<li>{line}</li>{/each}
-  </ul>
+  {#key detail.value}
+    <ul class="details">
+      {#each detail.details as line (line)}<li>{line}</li>{/each}
+    </ul>
+  {/key}
 {/if}
 
 <style>
@@ -55,8 +57,8 @@
     position: relative;
     height: 170px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.04);
+    background-color: rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
     color: var(--ps-soft);
     display: flex;
     flex-direction: column;
@@ -64,14 +66,16 @@
     justify-content: flex-end;
     gap: 14px;
     padding-bottom: 18px;
-    transition:
-      background 120ms var(--ps-ease),
-      border-color 120ms var(--ps-ease);
   }
   .card:focus {
     color: var(--ps-text);
-    border-color: var(--ps-focus-line);
-    background: rgba(255, 255, 255, 0.09);
+    background-color: rgba(255, 255, 255, 0.09);
+  }
+  .art {
+    transition: transform 260ms var(--ps-spring);
+  }
+  .card:focus .art {
+    transform: translateY(-4px) scale(1.08);
   }
   .tick {
     position: absolute;
@@ -79,13 +83,12 @@
     left: 12px;
     color: var(--ps-text);
   }
-  .art {
-    color: inherit;
-  }
+
   .name {
     font-size: 17px;
   }
   .details {
+    animation: ps-rise 220ms var(--ps-ease);
     margin: 14px 0 0;
     padding-left: 20px;
     max-width: 360px;

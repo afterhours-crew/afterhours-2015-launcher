@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string">
-  import IconCheck from "@tabler/icons-svelte/icons/check";
+  import Tick from "./Tick.svelte";
   import { navScope } from "./focus";
   import "./console.css";
 
@@ -24,7 +24,7 @@
 
   let row: HTMLButtonElement | undefined = $state();
   let open = $state(false);
-  let place = $state({ left: 0, top: 0 });
+  let place = $state({ left: 0, top: 0, origin: 0 });
 
   let current = $derived(options.find((o) => o.value === value)?.label ?? "");
 
@@ -42,7 +42,8 @@
     const viewH = window.innerHeight / zoom;
     let top = (r.top + r.height / 2) / zoom - (PAD + index * ITEM + ITEM / 2);
     top = Math.min(Math.max(16, top), viewH - height - 16);
-    place = { left: r.right / zoom - WIDTH - 8, top };
+    // The list grows out of the current value's line.
+    place = { left: r.right / zoom - WIDTH - 8, top, origin: PAD + index * ITEM + ITEM / 2 };
     open = true;
   }
 
@@ -55,7 +56,7 @@
 <button
   bind:this={row}
   type="button"
-  class="ps-row"
+  class="ps-row ps-hl"
   data-nav
   aria-haspopup="listbox"
   aria-expanded={open}
@@ -63,7 +64,7 @@
 >
   <span class="ps-label">
     <span>{label}</span>
-    {#if description}<span class="ps-desc">{description}</span>{/if}
+    {#if description}<span class="ps-reveal"><span><span>{description}</span></span></span>{/if}
   </span>
   <span class="ps-value">{current}</span>
 </button>
@@ -74,13 +75,13 @@
     class="ps-panel popup"
     role="listbox"
     aria-label={label}
-    style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px"
+    style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px; transform-origin: 100% {place.origin}px"
     use:navScope={{ onBack: () => (open = false) }}
   >
     {#each options as option (option.value)}
       <button
         type="button"
-        class="item"
+        class="item ps-hl"
         data-nav
         data-nav-default={option.value === value ? "" : undefined}
         role="option"
@@ -88,7 +89,7 @@
         onclick={() => pick(option.value)}
       >
         <span class="tick" aria-hidden="true">
-          {#if option.value === value}<IconCheck size={18} stroke={2} />{/if}
+          {#if option.value === value}<Tick size={18} />{/if}
         </span>
         {option.label}
       </button>
@@ -104,7 +105,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    animation: ps-fade 120ms var(--ps-ease);
+    animation: grow 180ms var(--ps-ease);
   }
   .item {
     display: flex;
@@ -113,14 +114,15 @@
     height: 44px;
     padding: 0 12px;
     border-radius: var(--ps-radius);
-    border: 1px solid transparent;
     color: var(--ps-text);
     font-size: 17px;
     text-align: left;
   }
-  .item:focus {
-    border-color: var(--ps-focus-line);
-    background: var(--ps-focus-fill);
+  @keyframes grow {
+    from {
+      opacity: 0;
+      transform: scaleY(0.6) scaleX(0.96);
+    }
   }
   .tick {
     width: 20px;

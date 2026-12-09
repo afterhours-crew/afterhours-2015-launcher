@@ -1,5 +1,6 @@
 <script lang="ts">
   import { stepValue } from "./nav";
+  import { play } from "./sound";
   import "./console.css";
 
   // A slider row, as the console's "Volume (Speaker for Controller)": a thin
@@ -31,12 +32,14 @@
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       adjusting = !adjusting;
+      play(adjusting ? "select" : "back");
       return;
     }
     if (!adjusting) return;
     if (event.key === "Escape" || event.key === "Backspace") {
       event.preventDefault();
       adjusting = false;
+      play("back");
       return;
     }
     const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -44,7 +47,9 @@
     if (event.key === "ArrowUp" || event.key === "ArrowDown") event.preventDefault();
     if (!delta) return;
     event.preventDefault();
-    value = stepValue(value, delta, min, max, step);
+    const next = stepValue(value, delta, min, max, step);
+    play(next === value ? "edge" : "key");
+    value = next;
   }
 
   function setFrom(event: PointerEvent) {
@@ -61,7 +66,7 @@
 </script>
 
 <div
-  class="ps-row"
+  class="ps-row ps-hl"
   data-nav
   tabindex="0"
   role="slider"
@@ -75,7 +80,7 @@
   onblur={() => (adjusting = false)}
 >
   <span class="ps-label">{label}</span>
-  {#if showValue}<span class="ps-value num">{value}</span>{/if}
+  {#if showValue}{#key value}<span class="ps-value num">{value}</span>{/key}{/if}
   <span
     class="track"
     bind:this={track}
@@ -90,6 +95,7 @@
 
 <style>
   .num {
+    animation: bump 180ms var(--ps-spring);
     min-width: 28px;
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -116,6 +122,12 @@
   }
   .fill {
     background: #fff;
+    transition: width 90ms var(--ps-ease);
+  }
+  @keyframes bump {
+    40% {
+      transform: scale(1.18);
+    }
   }
   .knob {
     position: absolute;
@@ -126,7 +138,10 @@
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.25);
-    transition: box-shadow 120ms var(--ps-ease);
+    transition:
+      left 90ms var(--ps-ease),
+      transform 200ms var(--ps-spring),
+      box-shadow 160ms var(--ps-ease);
   }
   .ps-row:focus .knob {
     box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
@@ -137,6 +152,7 @@
     background: rgba(255, 255, 255, 0.1);
   }
   .ps-row.adjusting .knob {
-    box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.3);
+    transform: scale(1.35);
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.22);
   }
 </style>

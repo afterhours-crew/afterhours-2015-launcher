@@ -1,12 +1,12 @@
-/* The console kit's shared look, measured from the PS5 system UI at the
-   launcher's 1280 × 720 design (design/console-kit.md). */
+/* The console kit's shared look and motion, measured from the PS5 system UI
+   at the launcher's 1280 × 720 design (design/console-kit.md). */
 
 :root {
   --ps-text: #f2f2f3;
   --ps-soft: #a7a8ae;
   --ps-dim: rgba(255, 255, 255, 0.46);
   --ps-line: rgba(255, 255, 255, 0.12);
-  --ps-focus-line: rgba(255, 255, 255, 0.62);
+  --ps-focus-line: rgba(255, 255, 255, 0.5);
   --ps-focus-fill: rgba(255, 255, 255, 0.07);
   --ps-menu-fill: rgba(255, 255, 255, 0.17);
   --ps-panel: rgba(34, 35, 40, 0.97);
@@ -14,10 +14,19 @@
   --ps-blue: #2f6fe0;
   --ps-radius: 6px;
   --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ps-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Highlight arrival: the box fades in after a short delay (measured). */
+  --ps-arrive-delay: 50ms;
+  --ps-arrive: 150ms;
 }
 
-/* Every item the highlight can land on. The highlight is the item's own
-   box (below), not the browser's focus outline. */
+/* The angle of the light that travels round a highlight's border. */
+@property --ps-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 [data-nav] {
   outline: none;
 }
@@ -25,10 +34,91 @@
   outline: none;
 }
 
-/* A settings row: 20 px label, thin divider, the highlight a thin light
-   box with a faint fill. */
-.ps-row {
+/* ---------- The highlight ----------
+   `.ps-hl` items get the console's highlight: leaving is instant (no
+   transition on the way out); arriving fades in after a short delay; a
+   glint runs once round the border, then a softer light keeps travelling
+   round it, one lap every 4 s. */
+.ps-hl {
   position: relative;
+  border: 1px solid transparent;
+  transition: none;
+}
+.ps-hl:focus {
+  border-color: var(--ps-focus-line);
+  background-color: var(--ps-focus-fill);
+  transition:
+    border-color var(--ps-arrive) var(--ps-ease) var(--ps-arrive-delay),
+    background-color var(--ps-arrive) var(--ps-ease) var(--ps-arrive-delay);
+}
+.ps-hl::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  opacity: 0;
+  background: conic-gradient(
+    from var(--ps-angle),
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0) 200deg,
+    rgba(255, 255, 255, 0.55) 260deg,
+    rgba(255, 255, 255, 1) 290deg,
+    rgba(255, 255, 255, 0.55) 320deg,
+    rgba(255, 255, 255, 0) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.ps-hl:focus::before {
+  animation:
+    ps-glint-in 450ms var(--ps-ease) var(--ps-arrive-delay) both,
+    ps-glint-lap 4s linear 500ms infinite;
+}
+@keyframes ps-glint-in {
+  from {
+    --ps-angle: 0deg;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    --ps-angle: 360deg;
+    opacity: 0.45;
+  }
+}
+@keyframes ps-glint-lap {
+  from {
+    --ps-angle: 0deg;
+    opacity: 0.45;
+  }
+  to {
+    --ps-angle: 360deg;
+    opacity: 0.45;
+  }
+}
+
+/* Cross pressed: a quick press-in (assumed; the footage is too coarse). */
+.ps-press {
+  animation: ps-press 160ms var(--ps-ease);
+}
+@keyframes ps-press {
+  40% {
+    transform: scale(0.975);
+    filter: brightness(1.25);
+  }
+}
+
+/* ---------- Settings rows ---------- */
+.ps-row {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -36,16 +126,12 @@
   min-height: 64px;
   padding: 10px 18px;
   box-sizing: border-box;
-  border: 1px solid transparent;
   border-radius: var(--ps-radius);
   color: var(--ps-text);
   text-align: left;
   font-size: 20px;
   font-weight: 400;
   background: transparent;
-  transition:
-    background 120ms var(--ps-ease),
-    border-color 120ms var(--ps-ease);
 }
 .ps-row::after {
   content: "";
@@ -56,10 +142,6 @@
   height: 1px;
   background: var(--ps-line);
 }
-.ps-row:focus {
-  border-color: var(--ps-focus-line);
-  background: var(--ps-focus-fill);
-}
 .ps-row:focus::after {
   opacity: 0;
 }
@@ -68,12 +150,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-.ps-row .ps-desc {
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--ps-soft);
 }
 .ps-row .ps-value {
   flex: 0 0 auto;
@@ -84,6 +160,35 @@
   color: var(--ps-dim);
 }
 
+/* A row's description shows only while it is highlighted, as on the
+   console: it folds open (180 ms) and closes faster (100 ms). */
+.ps-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 100ms var(--ps-ease),
+    opacity 80ms linear;
+}
+.ps-reveal > span {
+  min-height: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ps-soft);
+}
+.ps-reveal > span > span {
+  display: block;
+  padding-top: 5px;
+}
+[data-nav]:focus .ps-reveal {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 180ms var(--ps-ease) var(--ps-arrive-delay),
+    opacity 160ms linear 110ms;
+}
+
 /* A small heading over a group of rows ("Registered networks"). */
 .ps-section {
   margin: 22px 18px 6px;
@@ -91,7 +196,55 @@
   color: var(--ps-soft);
 }
 
-/* Panels for overlays: dropdowns, the keyboard, dialogs, options. */
+/* A drawn check mark: the stroke draws itself in (assumed). */
+.ps-tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ps-draw 220ms var(--ps-ease) both;
+}
+@keyframes ps-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* ---------- Pages ----------
+   Content comes in top first: each direct child rises 8 px and fades in,
+   28 ms after the one before. */
+.ps-enter > * {
+  animation: ps-rise 260ms var(--ps-ease) both;
+}
+.ps-enter > :nth-child(2) {
+  animation-delay: 28ms;
+}
+.ps-enter > :nth-child(3) {
+  animation-delay: 56ms;
+}
+.ps-enter > :nth-child(4) {
+  animation-delay: 84ms;
+}
+.ps-enter > :nth-child(5) {
+  animation-delay: 112ms;
+}
+.ps-enter > :nth-child(6) {
+  animation-delay: 140ms;
+}
+.ps-enter > :nth-child(7) {
+  animation-delay: 168ms;
+}
+.ps-enter > :nth-child(8) {
+  animation-delay: 196ms;
+}
+.ps-enter > :nth-child(n + 9) {
+  animation-delay: 224ms;
+}
+
+/* ---------- Overlays ---------- */
 .ps-panel {
   background: var(--ps-panel);
   border: 1px solid var(--ps-panel-line);
@@ -104,8 +257,9 @@
   inset: 0;
   z-index: 50;
   background: rgba(0, 0, 0, 0.45);
-  animation: ps-fade 140ms var(--ps-ease);
+  animation: ps-fade 160ms var(--ps-ease);
 }
+
 @keyframes ps-fade {
   from {
     opacity: 0;
@@ -117,14 +271,29 @@
     transform: translateY(8px);
   }
 }
+@keyframes ps-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
 @keyframes ps-slide {
   from {
     transform: translateX(100%);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
+  .ps-hl:focus::before,
+  .ps-press,
+  .ps-tick,
+  .ps-enter > *,
   .ps-scrim,
   .ps-panel {
     animation: none !important;
+  }
+  .ps-reveal,
+  [data-nav]:focus .ps-reveal {
+    transition: none !important;
   }
 }

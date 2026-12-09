@@ -25,6 +25,7 @@
   import TextField from "$lib/console/TextField.svelte";
   import Toast from "$lib/console/Toast.svelte";
   import { navScope } from "$lib/console/focus";
+  import { setSound, soundOn } from "$lib/console/sound";
   import "$lib/console/console.css";
   import { router } from "$lib/state/router.svelte";
 
@@ -44,6 +45,23 @@
     { id: "buttons", label: "Buttons and overlays" },
   ];
   let page: Page = $state("rows");
+
+  // Floating light particles, as behind the console's Power Options screen:
+  // fixed, seeded positions so the page looks the same each time.
+  const PARTICLES = Array.from({ length: 26 }, (_, i) => {
+    const r = (n: number) => (((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1;
+    return {
+      left: r(1) * 100,
+      top: 30 + r(2) * 70,
+      size: 2 + r(3) * 5,
+      blur: r(4) * 2.5,
+      duration: 14 + r(5) * 12,
+      delay: -r(6) * 26,
+      warm: r(7) > 0.45,
+    };
+  });
+  let sounds = $state(soundOn());
+  $effect(() => setSound(sounds));
 
   // Component state, so each control visibly works.
   let remotePlay = $state(true);
@@ -95,6 +113,14 @@
 
 <div class="kit" use:navScope={{ onBack: () => router.go("home") }}>
   <div class="beam" aria-hidden="true"></div>
+  <div class="particles" aria-hidden="true">
+    {#each PARTICLES as p, i (i)}
+      <span
+        class:warm={p.warm}
+        style="left: {p.left}%; top: {p.top}%; width: {p.size}px; height: {p.size}px; filter: blur({p.blur}px); animation-duration: {p.duration}s; animation-delay: {p.delay}s"
+      ></span>
+    {/each}
+  </div>
   <header data-tauri-drag-region>
     <h1>Component Kit</h1>
     <div class="window"><WindowControls /></div>
@@ -109,142 +135,151 @@
       data-nav-first
       aria-label={PAGES.find((p) => p.id === page)?.label}
     >
-      {#if page === "rows"}
-        <div class="ps-section">Settings</div>
-        <Row label="Accessibility" chevron>
-          {#snippet icon()}<IconAccessible size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <Row label="Network" value="Connected" chevron>
-          {#snippet icon()}<IconWifi size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <Row label="Users and Accounts" chevron>
-          {#snippet icon()}<IconUser size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <Row label="System" chevron>
-          {#snippet icon()}<IconSettingsAutomation size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <Row label="Accessories" chevron>
-          {#snippet icon()}<IconDeviceGamepad2 size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <div class="ps-section">Registered networks</div>
-        <Row label="Wired LAN 1" value="Connected">
-          {#snippet icon()}<IconPlugConnected size={22} stroke={1.6} />{/snippet}
-        </Row>
-        <Row
-          label="Set Time Until Controllers Turn Off"
-          description="Rows can carry a line of explanation under their label."
-          value="Don't Turn Off"
-        />
-        <Row label="A row that cannot be chosen now" disabled />
-      {:else if page === "switches"}
-        <div class="ps-section">Switches</div>
-        <SwitchRow label="Enable Remote Play" bind:checked={remotePlay} />
-        <SwitchRow
-          label="HDR"
-          description="Switch rows flip with Cross or a click."
-          bind:checked={hdr}
-        />
-        <SwitchRow label="Auto-Update" bind:checked={autoUpdate} />
-        <div class="ps-section">Check boxes</div>
-        <CheckRow label="Trophies" bind:checked={trophies} />
-        <CheckRow label="Screenshots" bind:checked={screenshots} />
-        <CheckRow label="Video Clips" bind:checked={videos} />
-      {:else if page === "choices"}
-        <div class="ps-section">Adjust 3D Audio Profile</div>
-        <OptionList
-          label="3D audio profile"
-          bind:value={profile}
-          options={[
-            { value: "1", label: "Type 1 (Higher)" },
-            { value: "2", label: "Type 2" },
-            { value: "3", label: "Type 3 (Default)" },
-            { value: "4", label: "Type 4" },
-            { value: "5", label: "Type 5 (Lower)" },
-          ]}
-        />
-        <div class="ps-section">Power options for rest mode</div>
-        <ChoiceCards
-          label="Power options"
-          bind:value={rest}
-          options={[
-            {
-              value: "optimized",
-              label: "Optimized Experience",
-              details: [
-                "Always applies the latest updates.",
-                "Turns on remotely when you connect.",
-              ],
-            },
-            {
-              value: "low",
-              label: "Low Power Use",
-              details: ["Uses the least power.", "Updates wait until you turn it on."],
-            },
-            {
-              value: "custom",
-              label: "Custom",
-              details: ["Choose each feature yourself."],
-            },
-          ]}
-        >
-          {#snippet icon(value)}
-            {#if value === "optimized"}<IconPlugConnected size={52} stroke={1.2} />
-            {:else if value === "low"}<IconMoon size={52} stroke={1.2} />
-            {:else}<IconSettingsAutomation size={52} stroke={1.2} />{/if}
-          {/snippet}
-        </ChoiceCards>
-      {:else if page === "dropdowns"}
-        <div class="ps-section">Dropdowns</div>
-        <Select
-          label="Trigger Effect Intensity"
-          bind:value={trigger}
-          options={[
-            { value: "strong", label: "Strong (Standard)" },
-            { value: "medium", label: "Medium" },
-            { value: "weak", label: "Weak" },
-            { value: "off", label: "Off" },
-          ]}
-        />
-        <Select
-          label="Brightness of Controller Indicators"
-          bind:value={brightness}
-          options={[
-            { value: "bright", label: "Bright (Standard)" },
-            { value: "medium", label: "Medium" },
-            { value: "dim", label: "Dim" },
-          ]}
-        />
-        <div class="ps-section">Sliders · Cross to adjust, then left and right</div>
-        <Slider label="Volume (Speaker for Controller)" bind:value={volume} min={0} max={10} />
-        <Slider label="Vibration Intensity" bind:value={haptics} min={0} max={100} step={5} />
-      {:else if page === "text"}
-        <div class="ps-section">Text · Cross opens the on-screen keyboard</div>
-        <TextField label="Online ID" bind:value={name} maxLength={16} />
-        <TextField label="Password" bind:value={wifi} password placeholder="Enter password" />
-        <TextField
-          label="Redeem Code"
-          bind:value={code}
-          maxLength={12}
-          placeholder="12 characters"
-        />
-      {:else}
-        <div class="ps-section">Buttons</div>
-        <div class="buttons">
-          <Button label="OK" onclick={() => (said = "OK pressed")} />
-          <Button label="Cancel" onclick={() => (said = "Cancel pressed")} />
-          <Button label="Disabled" disabled />
+      {#key page}
+        <div class="ps-enter">
+          {#if page === "rows"}
+            <div class="ps-section">Settings</div>
+            <Row label="Accessibility" chevron>
+              {#snippet icon()}<IconAccessible size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <Row label="Network" value="Connected" chevron>
+              {#snippet icon()}<IconWifi size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <Row label="Users and Accounts" chevron>
+              {#snippet icon()}<IconUser size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <Row label="System" chevron>
+              {#snippet icon()}<IconSettingsAutomation size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <Row label="Accessories" chevron>
+              {#snippet icon()}<IconDeviceGamepad2 size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <div class="ps-section">Registered networks</div>
+            <Row label="Wired LAN 1" value="Connected">
+              {#snippet icon()}<IconPlugConnected size={22} stroke={1.6} />{/snippet}
+            </Row>
+            <Row
+              label="Set Time Until Controllers Turn Off"
+              description="Rows can carry a line of explanation under their label."
+              value="Don't Turn Off"
+            />
+            <Row label="A row that cannot be chosen now" disabled />
+          {:else if page === "switches"}
+            <div class="ps-section">Switches</div>
+            <SwitchRow
+              label="UI Sounds"
+              description="Ticks, select and back sounds as you move round the kit."
+              bind:checked={sounds}
+            />
+            <SwitchRow label="Enable Remote Play" bind:checked={remotePlay} />
+            <SwitchRow
+              label="HDR"
+              description="Switch rows flip with Cross or a click."
+              bind:checked={hdr}
+            />
+            <SwitchRow label="Auto-Update" bind:checked={autoUpdate} />
+            <div class="ps-section">Check boxes</div>
+            <CheckRow label="Trophies" bind:checked={trophies} />
+            <CheckRow label="Screenshots" bind:checked={screenshots} />
+            <CheckRow label="Video Clips" bind:checked={videos} />
+          {:else if page === "choices"}
+            <div class="ps-section">Adjust 3D Audio Profile</div>
+            <OptionList
+              label="3D audio profile"
+              bind:value={profile}
+              options={[
+                { value: "1", label: "Type 1 (Higher)" },
+                { value: "2", label: "Type 2" },
+                { value: "3", label: "Type 3 (Default)" },
+                { value: "4", label: "Type 4" },
+                { value: "5", label: "Type 5 (Lower)" },
+              ]}
+            />
+            <div class="ps-section">Power options for rest mode</div>
+            <ChoiceCards
+              label="Power options"
+              bind:value={rest}
+              options={[
+                {
+                  value: "optimized",
+                  label: "Optimized Experience",
+                  details: [
+                    "Always applies the latest updates.",
+                    "Turns on remotely when you connect.",
+                  ],
+                },
+                {
+                  value: "low",
+                  label: "Low Power Use",
+                  details: ["Uses the least power.", "Updates wait until you turn it on."],
+                },
+                {
+                  value: "custom",
+                  label: "Custom",
+                  details: ["Choose each feature yourself."],
+                },
+              ]}
+            >
+              {#snippet icon(value)}
+                {#if value === "optimized"}<IconPlugConnected size={52} stroke={1.2} />
+                {:else if value === "low"}<IconMoon size={52} stroke={1.2} />
+                {:else}<IconSettingsAutomation size={52} stroke={1.2} />{/if}
+              {/snippet}
+            </ChoiceCards>
+          {:else if page === "dropdowns"}
+            <div class="ps-section">Dropdowns</div>
+            <Select
+              label="Trigger Effect Intensity"
+              bind:value={trigger}
+              options={[
+                { value: "strong", label: "Strong (Standard)" },
+                { value: "medium", label: "Medium" },
+                { value: "weak", label: "Weak" },
+                { value: "off", label: "Off" },
+              ]}
+            />
+            <Select
+              label="Brightness of Controller Indicators"
+              bind:value={brightness}
+              options={[
+                { value: "bright", label: "Bright (Standard)" },
+                { value: "medium", label: "Medium" },
+                { value: "dim", label: "Dim" },
+              ]}
+            />
+            <div class="ps-section">Sliders · Cross to adjust, then left and right</div>
+            <Slider label="Volume (Speaker for Controller)" bind:value={volume} min={0} max={10} />
+            <Slider label="Vibration Intensity" bind:value={haptics} min={0} max={100} step={5} />
+          {:else if page === "text"}
+            <div class="ps-section">Text · Cross opens the on-screen keyboard</div>
+            <TextField label="Online ID" bind:value={name} maxLength={16} />
+            <TextField label="Password" bind:value={wifi} password placeholder="Enter password" />
+            <TextField
+              label="Redeem Code"
+              bind:value={code}
+              maxLength={12}
+              placeholder="12 characters"
+            />
+          {:else}
+            <div class="ps-section">Buttons</div>
+            <div class="buttons">
+              <Button label="OK" onclick={() => (said = "OK pressed")} />
+              <Button label="Cancel" onclick={() => (said = "Cancel pressed")} />
+              <Button label="Disabled" disabled />
+            </div>
+            <p class="said" aria-live="polite">{said}</p>
+            <div class="ps-section">Overlays</div>
+            <Row label="Show a dialog" chevron onclick={() => (dialog = true)} />
+            <Row label="Test Internet Connection" chevron onclick={() => (progress = true)} />
+            <Row label="Open Options" value="O" onclick={() => (options = true)} />
+            <Row
+              label="Show a notification"
+              value="T"
+              onclick={() => notify("Trophy unlocked", "Component Kit · Pressed every button")}
+            />
+          {/if}
         </div>
-        <p class="said" aria-live="polite">{said}</p>
-        <div class="ps-section">Overlays</div>
-        <Row label="Show a dialog" chevron onclick={() => (dialog = true)} />
-        <Row label="Test Internet Connection" chevron onclick={() => (progress = true)} />
-        <Row label="Open Options" value="O" onclick={() => (options = true)} />
-        <Row
-          label="Show a notification"
-          value="T"
-          onclick={() => notify("Trophy unlocked", "Component Kit · Pressed every button")}
-        />
-      {/if}
+      {/key}
     </section>
   </div>
 
@@ -299,6 +334,7 @@
       items={[
         { label: "Scan Networks", action: () => notify("Scanning", "Looking for networks.") },
         { label: "Wi-Fi Frequency Bands", value: "5 GHz", action: () => {} },
+        { label: "UI Sounds", value: sounds ? "On" : "Off", action: () => (sounds = !sounds) },
         { label: "Back to Afterhours", action: () => router.go("home") },
       ]}
     />
@@ -328,8 +364,9 @@
   }
   .beam {
     position: absolute;
-    inset: 0;
+    inset: -10%;
     pointer-events: none;
+    animation: drift 30s ease-in-out infinite alternate;
     background: linear-gradient(
       115deg,
       rgba(255, 255, 255, 0.06) 0%,
@@ -337,6 +374,54 @@
       rgba(255, 255, 255, 0.04) 34%,
       rgba(255, 255, 255, 0) 45%
     );
+  }
+  @keyframes drift {
+    to {
+      transform: translate(3%, 2%) rotate(1.5deg);
+    }
+  }
+  .particles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .particles span {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.55);
+    opacity: 0;
+    animation-name: float;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+  .particles span.warm {
+    background: rgba(255, 196, 120, 0.6);
+  }
+  @keyframes float {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0);
+    }
+    20% {
+      opacity: 0.8;
+    }
+    80% {
+      opacity: 0.5;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(24px, -90px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .beam,
+    .particles span {
+      animation: none;
+    }
+    .particles span {
+      opacity: 0.3;
+    }
   }
   header {
     position: relative;

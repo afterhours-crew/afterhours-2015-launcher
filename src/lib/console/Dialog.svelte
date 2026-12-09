@@ -44,7 +44,16 @@
     transform: translate(-50%, -50%);
     padding: 30px 34px 28px;
     box-sizing: border-box;
-    animation: ps-fade 140ms var(--ps-ease);
+    animation: dialog-in 220ms var(--ps-ease);
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.94);
+    }
+  }
+  .buttons {
+    animation: ps-rise 260ms var(--ps-ease) 80ms both;
   }
   h2 {
     margin: 0;

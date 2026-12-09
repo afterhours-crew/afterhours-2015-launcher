@@ -4,6 +4,7 @@
   import IconBackspace from "@tabler/icons-svelte/icons/backspace";
   import { navScope } from "./focus";
   import { keys, press, type Layout, type Typing } from "./keyboard";
+  import { play } from "./sound";
   import "./console.css";
 
   // The on-screen keyboard, as the console's: a dark panel with the text on
@@ -39,6 +40,7 @@
 
   function type(key: string) {
     typed = press(typed, key, maxLength);
+    play("key");
   }
 
   // A real keyboard types into it. Escape still closes (the focus engine).
@@ -50,6 +52,7 @@
     } else if (event.key.length === 1 && event.key !== " ") {
       event.preventDefault();
       typed = press({ ...typed, shift: false }, event.key, maxLength);
+      play("key");
     } else if (event.key === " " && !(event.target as HTMLElement)?.closest("[data-nav]")) {
       event.preventDefault();
       type("space");
@@ -67,7 +70,14 @@
   onkeydown={keydown}
 >
   <div class="field">
-    <span class="text" class:placeholder={!shown}>{shown || title}</span>
+    {#if shown}
+      <span class="text"
+        >{shown.slice(0, -1)}{#key typed.text}<span class="last">{shown.slice(-1)}</span
+          >{/key}</span
+      >
+    {:else}
+      <span class="text placeholder">{title}</span>
+    {/if}
     <span class="caret" aria-hidden="true"></span>
   </div>
   {#if password}
@@ -90,6 +100,7 @@
           <button
             type="button"
             class="key"
+            data-nav-quiet
             data-nav
             data-nav-default={r === 1 && k === 0 ? "" : undefined}
             onclick={() => type(key)}>{key}</button
@@ -101,6 +112,7 @@
       <button
         type="button"
         class="key wide"
+        data-nav-quiet
         data-nav
         aria-label="Shift"
         aria-pressed={typed.shift}
@@ -114,6 +126,7 @@
       <button
         type="button"
         class="key wide"
+        data-nav-quiet
         class:current={layout === "abc"}
         data-nav
         onclick={() => (layout = "abc")}>ABC</button
@@ -121,6 +134,7 @@
       <button
         type="button"
         class="key wide"
+        data-nav-quiet
         class:current={layout === "symbols"}
         data-nav
         onclick={() => (layout = "symbols")}>@#:</button
@@ -128,6 +142,7 @@
       <button
         type="button"
         class="key space"
+        data-nav-quiet
         data-nav
         aria-label="Space"
         onclick={() => type("space")}
@@ -135,6 +150,7 @@
       <button
         type="button"
         class="key wide"
+        data-nav-quiet
         data-nav
         aria-label="Delete"
         onclick={() => type("delete")}><IconBackspace size={18} stroke={1.8} /></button
@@ -156,7 +172,7 @@
     transform: translate(-50%, -50%);
     padding: 14px 14px 12px;
     box-sizing: border-box;
-    animation: ps-fade 140ms var(--ps-ease);
+    animation: board-in 220ms var(--ps-ease);
     outline: none;
   }
   .field {
@@ -167,6 +183,22 @@
     border-radius: var(--ps-radius);
     background: rgba(255, 255, 255, 0.06);
     font-size: 18px;
+  }
+  @keyframes board-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 14px));
+    }
+  }
+  .last {
+    display: inline-block;
+    animation: type-in 140ms var(--ps-spring);
+  }
+  @keyframes type-in {
+    from {
+      transform: translateY(6px) scale(0.7);
+      opacity: 0;
+    }
   }
   .placeholder {
     color: var(--ps-dim);
@@ -251,9 +283,23 @@
     font-size: 17px;
     border: 1px solid transparent;
   }
+  .key {
+    transition: none;
+  }
   .key:focus {
     background: #fff;
     color: #111;
+    transition:
+      background 90ms var(--ps-ease) 20ms,
+      color 90ms var(--ps-ease) 20ms;
+  }
+  .key:global(.ps-press) {
+    animation: key-press 150ms var(--ps-ease);
+  }
+  @keyframes key-press {
+    40% {
+      transform: scale(0.9);
+    }
   }
   .key.current {
     color: #fff;

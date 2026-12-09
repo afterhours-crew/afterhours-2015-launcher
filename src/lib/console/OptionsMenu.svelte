@@ -14,11 +14,11 @@
 </script>
 
 <div class="ps-scrim light" role="presentation" onclick={onClose}></div>
-<div class="panel" role="menu" aria-label="Options" use:navScope={{ onBack: onClose }}>
+<div class="panel ps-enter" role="menu" aria-label="Options" use:navScope={{ onBack: onClose }}>
   {#each items as item (item.label)}
     <button
       type="button"
-      class="item"
+      class="item ps-hl"
       data-nav
       role="menuitem"
       onclick={() => {
@@ -50,7 +50,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    animation: ps-slide 220ms var(--ps-ease);
+    animation: ps-slide 260ms var(--ps-ease);
   }
   .item {
     display: flex;
@@ -60,15 +60,11 @@
     height: 52px;
     padding: 0 16px;
     border-radius: var(--ps-radius);
-    border: 1px solid transparent;
     color: var(--ps-text);
     font-size: 18px;
     text-align: left;
   }
-  .item:focus {
-    border-color: var(--ps-focus-line);
-    background: var(--ps-focus-fill);
-  }
+
   .value {
     font-size: 14px;
     color: var(--ps-soft);

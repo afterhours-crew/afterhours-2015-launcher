@@ -12,6 +12,7 @@
 // as the console returns to the open category.
 
 import { ARROWS, nearest } from "./nav";
+import { play } from "./sound";
 
 interface Scope {
   root: HTMLElement;
@@ -51,6 +52,11 @@ export function highlight(el: HTMLElement | null | undefined): void {
   if (!el) return;
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // A row that folds open its description grows after arriving: keep all
+  // of it in view once it has.
+  setTimeout(() => {
+    if (document.activeElement === el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, 260);
   last = el;
   const group = el.closest("[data-nav-group]");
   if (group) remembered.set(group, el);
@@ -107,12 +113,20 @@ function keydown(event: KeyboardEvent) {
       others.map((el) => el.getBoundingClientRect()),
       dir,
     );
-    if (i >= 0) highlight(landing(others[i]!, active, all));
+    if (i >= 0) {
+      highlight(landing(others[i]!, active, all));
+      play("move");
+    } else {
+      // Nothing that way: a dull knock, and the highlight nudges.
+      play("edge");
+      nudge(active, dir);
+    }
     return;
   }
   if (event.key === "Escape" || (event.key === "Backspace" && !typing(event.target))) {
     if (scope.onBack) {
       event.preventDefault();
+      play("back");
       scope.onBack();
     }
     return;
@@ -120,6 +134,30 @@ function keydown(event: KeyboardEvent) {
   if (typing(event.target)) return;
   const name = { o: "options", t: "triangle" }[event.key.toLowerCase()];
   if (name) window.dispatchEvent(new CustomEvent(`console-${name}`));
+}
+
+/** A short shove of the highlighted item toward where nothing is. */
+function nudge(el: HTMLElement, dir: string) {
+  const d = { up: [0, -4], down: [0, 4], left: [-4, 0], right: [4, 0] }[dir] ?? [0, 0];
+  el.animate(
+    [
+      { transform: "translate(0, 0)" },
+      { transform: `translate(${d[0]}px, ${d[1]}px)` },
+      { transform: "translate(0, 0)" },
+    ],
+    { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+  );
+}
+
+/** Selecting an item: a quick press-in and the select sound. */
+function pressed(event: MouseEvent) {
+  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-nav]");
+  if (!el || !items().includes(el)) return;
+  el.classList.remove("ps-press");
+  void el.offsetWidth;
+  el.classList.add("ps-press");
+  setTimeout(() => el.classList.remove("ps-press"), 200);
+  if (!el.hasAttribute("data-nav-quiet")) play("select");
 }
 
 // The highlight never disappears: a click on empty space puts it back.
@@ -152,6 +190,7 @@ function install() {
   window.addEventListener("keydown", keydown);
   window.addEventListener("focusout", focusout);
   window.addEventListener("pointermove", pointermove);
+  window.addEventListener("click", pressed, true);
 }
 
 /**
@@ -161,6 +200,7 @@ function install() {
 export function navScope(node: HTMLElement, options: { onBack?: () => void } = {}) {
   install();
   node.setAttribute("data-nav-scope", "");
+  if (scopes.length > 0) play("open");
   const scope: Scope = {
     root: node,
     onBack: options.onBack,

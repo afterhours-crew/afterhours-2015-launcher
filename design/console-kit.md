@@ -60,3 +60,25 @@ marked below as _assumed_.
 | `Progress`    | Centred panel with steps and a line of text, "◯ Cancel" under it                        | Circle cancels                                                                         |
 | `Toast`       | Small card at the top right                                                             | Goes away by itself                                                                    |
 | `Hints`       | Button glyph and label, bottom right                                                    | Each hint is also a mouse button                                                       |
+
+## Motion and sound (measured)
+
+Measured by reading the pixels of "PS5 - Recommended Settings" frame by frame
+(30 fps): a per-frame change log over the whole video, contact sheets of
+each transition, and edge brightness of a resting highlight sampled every
+0.2 s.
+
+| What                     | Console                                                                                                                    | Kit                                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Highlight leaves an item | Gone within one frame (≤ 33 ms)                                                                                            | No transition on leaving                                                                                               |
+| Highlight arrives        | Box fades in over ~150 ms after a short delay; a glint runs along its border                                               | 150 ms fade after 50 ms; one 450 ms glint lap                                                                          |
+| Highlight rests          | Light keeps travelling round the border: bottom and right edges swing between luminance ~60 and ~92 over ~4 s              | Conic light round the border, 4 s a lap                                                                                |
+| Row with a description   | Description shows only while highlighted: the row grows (~150–200 ms) as the old one shrinks and the list slides (~100 ms) | Description folds open 180 ms, closes 100 ms                                                                           |
+| Page change              | Content fades out ~130 ms; background crossfades ~300 ms; title, then rows fade in top first; highlight ~200 ms later      | Out 120 ms; rows rise 8 px and fade in, 28 ms apart                                                                    |
+| Typical move             | 8–9 frames (~0.27 s) of change in the change log                                                                           | —                                                                                                                      |
+| Background               | Slow floating light particles (Power Options screen)                                                                       | Drifting particles, 14–26 s loops                                                                                      |
+| Sound                    | "Short, sharp cues" on moves (press coverage of the PS5 menus)                                                             | Synthesised: tick on move, rising pair on select, falling pair on back, soft click on switches; off switch on the page |
+
+Microinteractions the footage cannot show at 30 fps (press feedback, the
+check mark drawing, the switch knob's overshoot) are the kit's own and
+marked _assumed_.
