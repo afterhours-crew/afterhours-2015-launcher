@@ -12,12 +12,15 @@
   // top, a "Hide Password" switch for passwords, eleven keys a row, and a
   // bottom row of Shift, ABC / @#:, space, delete and Done. Arrows move over
   // the keys, Cross types; a real keyboard types straight in. Done keeps the
-  // text; Circle closes without it.
+  // text; Circle closes without it. Without a controller (`keys` off) the
+  // panel pops out the same way with only its text field: type, then Enter
+  // or Done keeps it, Escape closes without it.
   let {
     title,
     value,
     password = false,
     maxLength = Infinity,
+    keys: onScreen = true,
     onDone,
     onCancel,
   }: {
@@ -25,6 +28,8 @@
     value: string;
     password?: boolean;
     maxLength?: number;
+    /** The on-screen keys; off with a keyboard and mouse. */
+    keys?: boolean;
     onDone: (text: string) => void;
     onCancel: () => void;
   } = $props();
@@ -46,6 +51,8 @@
 
   // A real keyboard types into it. Escape still closes (the focus engine).
   function keydown(event: KeyboardEvent) {
+    // Without the keys, the text field takes the typing itself.
+    if (!onScreen) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Backspace") {
       event.preventDefault();
@@ -71,17 +78,37 @@
     use:navScope={{ onBack: onCancel }}
     onkeydown={keydown}
   >
-    <div class="field">
-      {#if shown}
-        <span class="text"
-          >{shown.slice(0, -1)}{#key typed.text}<span class="last">{shown.slice(-1)}</span
-            >{/key}</span
-        >
-      {:else}
-        <span class="text placeholder">{title}</span>
-      {/if}
-      <span class="caret" aria-hidden="true"></span>
-    </div>
+    {#if !onScreen}
+      <input
+        class="field plain"
+        data-nav
+        data-nav-default
+        type={password && hide ? "password" : "text"}
+        bind:value={typed.text}
+        placeholder={title}
+        maxlength={Number.isFinite(maxLength) ? maxLength : undefined}
+        spellcheck="false"
+        autocomplete="off"
+        onkeydown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onDone(typed.text);
+          }
+        }}
+      />
+    {:else}
+      <div class="field">
+        {#if shown}
+          <span class="text"
+            >{shown.slice(0, -1)}{#key typed.text}<span class="last">{shown.slice(-1)}</span
+              >{/key}</span
+          >
+        {:else}
+          <span class="text placeholder">{title}</span>
+        {/if}
+        <span class="caret" aria-hidden="true"></span>
+      </div>
+    {/if}
     {#if password}
       <button
         type="button"
@@ -95,77 +122,112 @@
         <span class="switch" class:on={hide} aria-hidden="true"><span></span></span>
       </button>
     {/if}
-    <div class="keys">
-      {#each rows as row, r (r)}
-        <div class="row">
-          {#each row as key, k (k)}
-            <button
-              type="button"
-              class="key"
-              data-nav-quiet
-              data-nav
-              data-nav-default={r === 1 && k === 0 ? "" : undefined}
-              onclick={() => type(key)}>{key}</button
-            >
-          {/each}
-        </div>
-      {/each}
-      <div class="row bottom">
-        <button
-          type="button"
-          class="key wide"
-          data-nav-quiet
-          data-nav
-          aria-label="Shift"
-          aria-pressed={typed.shift}
-          onclick={() => type("shift")}
-        >
-          {#if typed.shift}<IconArrowBigUpFilled size={18} />{:else}<IconArrowBigUp
-              size={18}
-              stroke={1.8}
-            />{/if}
-        </button>
-        <button
-          type="button"
-          class="key wide"
-          data-nav-quiet
-          class:current={layout === "abc"}
-          data-nav
-          onclick={() => (layout = "abc")}>ABC</button
-        >
-        <button
-          type="button"
-          class="key wide"
-          data-nav-quiet
-          class:current={layout === "symbols"}
-          data-nav
-          onclick={() => (layout = "symbols")}>@#:</button
-        >
-        <button
-          type="button"
-          class="key space"
-          data-nav-quiet
-          data-nav
-          aria-label="Space"
-          onclick={() => type("space")}
-        ></button>
-        <button
-          type="button"
-          class="key wide"
-          data-nav-quiet
-          data-nav
-          aria-label="Delete"
-          onclick={() => type("delete")}><IconBackspace size={18} stroke={1.8} /></button
-        >
+    {#if !onScreen}
+      <div class="plain-foot">
+        <span>Enter keeps it · Esc closes without it</span>
         <button type="button" class="key done" data-nav onclick={() => onDone(typed.text)}
           >Done</button
         >
       </div>
-    </div>
+    {:else}
+      <div class="keys">
+        {#each rows as row, r (r)}
+          <div class="row">
+            {#each row as key, k (k)}
+              <button
+                type="button"
+                class="key"
+                data-nav-quiet
+                data-nav
+                data-nav-default={r === 1 && k === 0 ? "" : undefined}
+                onclick={() => type(key)}>{key}</button
+              >
+            {/each}
+          </div>
+        {/each}
+        <div class="row bottom">
+          <button
+            type="button"
+            class="key wide"
+            data-nav-quiet
+            data-nav
+            aria-label="Shift"
+            aria-pressed={typed.shift}
+            onclick={() => type("shift")}
+          >
+            {#if typed.shift}<IconArrowBigUpFilled size={18} />{:else}<IconArrowBigUp
+                size={18}
+                stroke={1.8}
+              />{/if}
+          </button>
+          <button
+            type="button"
+            class="key wide"
+            data-nav-quiet
+            class:current={layout === "abc"}
+            data-nav
+            onclick={() => (layout = "abc")}>ABC</button
+          >
+          <button
+            type="button"
+            class="key wide"
+            data-nav-quiet
+            class:current={layout === "symbols"}
+            data-nav
+            onclick={() => (layout = "symbols")}>@#:</button
+          >
+          <button
+            type="button"
+            class="key space"
+            data-nav-quiet
+            data-nav
+            aria-label="Space"
+            onclick={() => type("space")}
+          ></button>
+          <button
+            type="button"
+            class="key wide"
+            data-nav-quiet
+            data-nav
+            aria-label="Delete"
+            onclick={() => type("delete")}><IconBackspace size={18} stroke={1.8} /></button
+          >
+          <button type="button" class="key done" data-nav onclick={() => onDone(typed.text)}
+            >Done</button
+          >
+        </div>
+      </div>
+    {/if}
   </div>
 </div>
 
 <style>
+  /* Without the keys: the text field itself, and Done under it. */
+  input.plain {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    outline: none;
+    color: var(--ps-text);
+    font: inherit;
+  }
+  input.plain::placeholder {
+    color: var(--ps-dim);
+  }
+  .plain-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .plain-foot span {
+    font-size: 13px;
+    color: var(--ps-soft);
+  }
+  .plain-foot .done {
+    min-width: 140px;
+  }
   .board {
     position: fixed;
     z-index: 51;
