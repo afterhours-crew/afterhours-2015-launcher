@@ -1,245 +1,359 @@
 <script lang="ts">
-  import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
   import IconCheck from "@tabler/icons-svelte/icons/check";
-  import garage from "$lib/../assets/backdrops/garage-home.jpg";
-  import { staggerIn } from "$lib/motion";
-  import { SUPPORTED, railStep, type Game } from "$lib/state/games";
+  import nfs16Cover from "$lib/../assets/covers/nfs16.jpg";
+  import Button from "$lib/console/Button.svelte";
+  import { navScope } from "$lib/console/focus";
+  import "$lib/console/console.css";
+  import { SUPPORTED, type Game } from "$lib/state/games";
   import { library } from "$lib/state/library.svelte";
   import { router } from "$lib/state/router.svelte";
 
-  // The supported games, as large covers in a row. Picking one that is not
-  // added yet starts its setup; one already added is selected on the home.
-  let selected = $state(0);
-  let covers: HTMLButtonElement[] = $state([]);
+  // Add a game, laid out as the console's game rows: each supported game as
+  // a cover in a row; the highlighted one grows, ringed, with its name and
+  // state under it. Cross on a cover opens its page (the cover, what the
+  // game is, what setup needs) with Set Up; Circle goes back to the rows.
+  // A game already added offers Go to Game instead.
+  const COVERS: Record<string, string> = { nfs16: nfs16Cover };
+  const FACTS: Record<string, string> = { nfs16: "Ghost Games · 2015 · Racing" };
 
-  function pick(game: Game, index: number) {
-    if (index !== selected) {
-      selected = index;
-      return;
-    }
-    if (library.added.has(game.id)) {
-      const added = SUPPORTED.filter((g) => library.added.has(g.id));
+  let open = $state<Game | null>(null);
+  let opener: HTMLElement | null = null;
+  let isAdded = (game: Game) => library.added.has(game.id);
+
+  function show(game: Game, from: HTMLElement) {
+    opener = from;
+    open = game;
+  }
+
+  function close() {
+    open = null;
+    const back = opener;
+    requestAnimationFrame(() => back?.isConnected && back.focus());
+  }
+
+  function go(game: Game) {
+    if (isAdded(game)) {
+      const added = SUPPORTED.filter(isAdded);
       library.picked = added.findIndex((g) => g.id === game.id);
       router.go("home");
     } else {
       router.go("setup");
     }
   }
-
-  function keydown(event: KeyboardEvent, index: number) {
-    const next = railStep(index, event.key, SUPPORTED.length);
-    if (next === null) return;
-    event.preventDefault();
-    selected = next;
-    covers[next]?.focus();
-  }
-
-  let game = $derived(SUPPORTED[selected]!);
-  let added = $derived(library.added.has(game.id));
 </script>
 
-<main use:staggerIn>
-  <div class="head" data-enter>
-    <button
-      type="button"
-      class="back"
-      aria-label="Back to games"
-      title="Back to games"
-      onclick={() => router.go("home")}
-      ><IconArrowLeft size={18} stroke={1.8} aria-hidden="true" /></button
-    >
-    <div>
-      <h1>Add a game</h1>
-      <p class="t-caption">Games Afterhours can set up and run on your own server.</p>
-    </div>
-  </div>
-
-  <div class="row">
-    <div class="covers" role="group" aria-label="Supported games" data-enter>
-      {#each SUPPORTED as g, index (g.id)}
-        {@const on = index === selected}
-        <button
-          type="button"
-          class="cover"
-          class:on
-          bind:this={covers[index]}
-          tabindex={on ? 0 : -1}
-          aria-pressed={on}
-          aria-label="{g.name}{library.added.has(g.id) ? ', added' : ''}"
-          style="--tint: {g.tint}"
-          onclick={() => pick(g, index)}
-          onkeydown={(e) => keydown(e, index)}
-        >
-          {#if g.art === "garage"}<img src={garage} alt="" />{/if}
-          <span class="shade" aria-hidden="true"></span>
-          <span class="cover-name">{g.name}</span>
-          {#if library.added.has(g.id)}<span class="added"
-              ><IconCheck size={14} stroke={2} aria-hidden="true" />Added</span
-            >{/if}
-        </button>
-      {/each}
-    </div>
-
-    <section class="detail" aria-label={game.name} data-enter>
-      <h2>{game.name}</h2>
-      <p class="body">{game.blurb}</p>
-      <ul class="needs">
-        <li>Your own copy of the game, installed</li>
-        <li>The supported game version; setup checks it</li>
-        <li>Nothing in the game folder is changed</li>
-      </ul>
-      <button type="button" class="big" onclick={() => pick(game, selected)}>
-        {added ? "Go to game" : "Set up"}
-      </button>
+<div class="add" use:navScope={{ onBack: () => (open ? close() : router.go("home")) }}>
+  {#if !open}
+    <section class="rows ps-enter" aria-label="Supported games">
+      <h2>Supported Games</h2>
+      <div class="row" data-nav-group>
+        {#each SUPPORTED as game (game.id)}
+          <div class="slot">
+            <button
+              type="button"
+              class="cover"
+              data-nav
+              aria-label="{game.name}{isAdded(game) ? ', in your games' : ''}"
+              style="--tint: {game.tint}"
+              onclick={(e) => show(game, e.currentTarget)}
+            >
+              {#if COVERS[game.id]}
+                <img src={COVERS[game.id]} alt="" />
+              {:else}
+                <span class="short">{game.short}</span>
+              {/if}
+              {#if isAdded(game)}<span class="badge" aria-hidden="true"
+                  ><IconCheck size={14} stroke={2.4} /></span
+                >{/if}
+            </button>
+            <span class="caption" aria-hidden="true">
+              <span class="name">{game.name}</span>
+              <span class="state">{isAdded(game) ? "In your games" : "Ready to set up"}</span>
+            </span>
+          </div>
+        {/each}
+      </div>
     </section>
-  </div>
-</main>
+  {:else}
+    {@const game = open}
+    <section class="page ps-enter" aria-label={game.name}>
+      {#if COVERS[game.id]}
+        <img class="wash" src={COVERS[game.id]} alt="" aria-hidden="true" />
+      {/if}
+      <div class="art">
+        {#if COVERS[game.id]}
+          <img src={COVERS[game.id]} alt="{game.name} cover" />
+        {:else}
+          <span class="short">{game.short}</span>
+        {/if}
+      </div>
+      <div class="info">
+        <h1>{game.name}</h1>
+        {#if FACTS[game.id]}<p class="facts">{FACTS[game.id]}</p>{/if}
+        <p class="blurb">{game.blurb}</p>
+        <div class="buttons">
+          <Button
+            label={isAdded(game) ? "Go to Game" : "Set Up"}
+            wide
+            primary
+            onclick={() => go(game)}
+          />
+        </div>
+        <h2>Before you start</h2>
+        <ul class="needs">
+          <li>
+            <IconCheck size={16} stroke={2} aria-hidden="true" />Your own copy of the game,
+            installed
+          </li>
+          <li>
+            <IconCheck size={16} stroke={2} aria-hidden="true" />The supported game version; setup
+            checks it
+          </li>
+          <li>
+            <IconCheck size={16} stroke={2} aria-hidden="true" />Nothing in the game folder is
+            changed
+          </li>
+        </ul>
+      </div>
+    </section>
+  {/if}
+</div>
 
 <style>
-  main {
+  .add {
+    position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
-    padding: 28px var(--space-6) var(--space-6);
+    color: var(--ps-text);
   }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+
+  /* ---------- The rows ---------- */
+  .rows {
+    padding: 22px 69px 0;
   }
-  .head p {
-    margin: 4px 0 0;
-  }
-  h1 {
-    margin: 0;
-    font-size: 32px;
-    font-weight: 800;
-  }
-  .back {
-    flex: 0 0 auto;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--ink);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.06);
-  }
-  .back:hover {
-    background: var(--hover);
+  h2 {
+    margin: 0 0 24px;
+    font-size: 16px;
+    font-weight: 500;
   }
   .row {
-    flex: 1 0 auto;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 32px 56px;
+    gap: 18px;
+    /* Room for the highlighted cover to grow and its ring. */
+    padding: 22px 14px 4px;
+    margin: -22px -14px -4px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .covers {
+  .slot {
+    flex: 0 0 auto;
+    width: 186px;
     display: flex;
-    gap: 20px;
-    align-items: center;
-    min-height: 330px;
+    flex-direction: column;
+    gap: 12px;
   }
   .cover {
     position: relative;
-    width: 200px;
-    aspect-ratio: 3 / 4;
-    border-radius: 20px;
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: linear-gradient(160deg, rgba(var(--tint), 0.6), rgba(16, 16, 22, 0.95));
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    padding: 16px;
-    text-align: left;
-    color: var(--ink);
-    transition:
-      width 160ms ease-out,
-      box-shadow 160ms ease-out;
-  }
-  .cover.on {
-    width: 240px;
-    border: 2px solid var(--ink);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+    width: 186px;
+    height: 248px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(150deg, rgba(var(--tint), 0.55), rgba(16, 16, 22, 0.95));
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    transform-origin: 50% 100%;
+    transition: transform 220ms var(--ps-ease);
   }
   .cover img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+  .short {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+  }
+  /* The highlighted cover grows a little and takes the white ring with the
+     light travelling round it, as the home's selected tile. */
+  .cover:focus {
+    transform: scale(1.05);
+  }
+  .cover::after {
+    content: "";
     position: absolute;
-    inset: 0;
+    inset: -7px;
+    border-radius: 15px;
+    padding: 3px;
+    opacity: 0;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ps-angle),
+      rgba(255, 255, 255, 0.78) 0deg,
+      rgba(255, 255, 255, 0.78) 200deg,
+      #fff 265deg,
+      rgba(255, 255, 255, 0.78) 330deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+  .cover:focus::after {
+    opacity: 1;
+    transition: opacity var(--ps-arrive) var(--ps-ease) var(--ps-arrive-delay);
+    animation: add-ring-lap 4s linear infinite;
+  }
+  @keyframes add-ring-lap {
+    to {
+      --ps-angle: 360deg;
+    }
+  }
+  .badge {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #f2f2f3;
+    color: #121318;
+  }
+  /* Name and state show under the highlighted cover only. */
+  .caption {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 4px;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 150ms var(--ps-ease),
+      transform 200ms var(--ps-ease);
+  }
+  .slot:focus-within .caption {
+    opacity: 1;
+    transform: none;
+    transition-delay: var(--ps-arrive-delay);
+  }
+  .name {
+    font-size: 15px;
+  }
+  .state {
+    font-size: 12px;
+    color: var(--ps-soft);
+  }
+
+  /* ---------- A game's page ---------- */
+  .page {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 240px minmax(0, 560px);
+    align-content: start;
+    gap: 44px;
+    padding: 26px 69px 24px;
+    overflow: hidden;
+  }
+  /* The cover again, large and soft behind the page, fading to the left. */
+  .wash {
+    position: absolute;
+    right: -6%;
+    top: -10%;
+    width: 64%;
+    height: auto;
+    opacity: 0.32;
+    filter: blur(28px) saturate(1.2);
+    pointer-events: none;
+    /* Soft on every side, so no edge of the page shows. */
+    -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent);
+    mask-image: radial-gradient(closest-side, #000 35%, transparent);
+  }
+  .art {
+    position: relative;
+    width: 240px;
+    height: 320px;
+    border-radius: 12px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: #0c0d10;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+  .art img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 46% 58%;
   }
-  .shade {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(8, 8, 11, 0.92) 100%),
-      linear-gradient(160deg, rgba(var(--tint), 0.35), rgba(0, 0, 0, 0) 60%);
-  }
-  .cover-name {
+  .info {
     position: relative;
-    font-size: 20px;
-    font-weight: 800;
-    line-height: 1.15;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
-  .added {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: var(--radius-pill);
-    background: var(--ink);
-    color: var(--on-ink);
-    font-size: 12px;
-    font-weight: 700;
+  h1 {
+    margin: 4px 0 0;
+    font-size: 34px;
+    line-height: 1.1;
+    font-weight: 600;
   }
-  .detail {
-    flex: 1 1 360px;
-    max-width: 560px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 28px;
-    font-weight: 800;
-  }
-  .body {
+  .facts {
     margin: 8px 0 0;
-    font-size: 17px;
+    font-size: 13px;
+    color: var(--ps-soft);
+  }
+  .blurb {
+    margin: 16px 0 0;
+    font-size: 16px;
     line-height: 1.5;
   }
-  .needs {
-    margin: 14px 0 0;
-    padding-left: 20px;
-    color: var(--ink-soft);
-    font-size: 15px;
-    line-height: 1.7;
+  .buttons {
+    display: flex;
+    gap: 12px;
+    margin: 24px 0 30px;
   }
-  .big {
-    margin-top: 22px;
-    height: var(--play-height);
-    min-width: var(--play-min-width);
-    padding: 0 28px;
-    border-radius: var(--radius-pill);
-    background: var(--play);
-    color: var(--on-ink);
-    font-size: 17px;
-    font-weight: 700;
+  .info h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--ps-soft);
+    font-weight: 400;
+  }
+  .needs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .needs li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--ps-line);
+    font-size: 15px;
+  }
+  .needs li :global(svg) {
+    flex: 0 0 auto;
+    color: var(--ps-soft);
   }
   @media (prefers-reduced-motion: reduce) {
-    .cover {
+    .cover,
+    .caption {
       transition: none;
+    }
+    .cover:focus::after {
+      animation: none;
     }
   }
 </style>
