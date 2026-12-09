@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { HOME, NAV, VIEWS, formatRoute, navItems, parseRoute, sectionFor } from "./routes";
+import {
+  HOME,
+  LAUNCHER_VIEWS,
+  NAV,
+  VIEWS,
+  formatRoute,
+  navItems,
+  parseRoute,
+  sectionFor,
+} from "./routes";
 
 describe("routes", () => {
   it("parses every view and their sections", () => {
@@ -56,15 +65,15 @@ describe("routes", () => {
     }
   });
 
-  it("lists the views in the designed order", () => {
+  it("lists a game's sections in the designed order", () => {
     expect(NAV.map((n) => n.label)).toEqual([
-      "Garage",
-      "Profile",
+      "Overview",
+      "Driver",
       "World",
       "Map",
       "Server",
       "Logs",
-      "Settings",
+      "Game files",
     ]);
   });
 });
@@ -84,14 +93,9 @@ describe("console home", () => {
     }
   });
 
-  it("keeps Settings out of a game's tabs: it belongs to the launcher", () => {
-    expect(navItems(() => true).map((n) => n.id)).toEqual([
-      "garage",
-      "profile",
-      "world",
-      "map",
-      "server",
-      "logs",
-    ]);
+  it("keeps Settings out of a game's sections: it belongs to the launcher", () => {
+    const ids = navItems(() => true).map((n) => n.id);
+    expect(ids).not.toContain("settings");
+    expect(ids.every((id) => !LAUNCHER_VIEWS.has(id))).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ export const VIEWS = [
   "map",
   "server",
   "logs",
+  "files",
   "settings",
 ] as const;
 export type View = (typeof VIEWS)[number];
@@ -56,20 +57,24 @@ export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
   "settings",
 ]);
 
-/** The selected game's tabs in its hub. Settings belongs to the launcher. */
+/**
+ * The sections of a game's page, in its side menu: everything that belongs to
+ * the game (its driver, world, server, logs and files). Settings belongs to
+ * the launcher.
+ */
 export const NAV: NavItem[] = [
-  { id: "garage", label: "Garage" },
-  { id: "profile", label: "Profile" },
+  { id: "garage", label: "Overview" },
+  { id: "profile", label: "Driver" },
   { id: "world", label: "World" },
   { id: "map", label: "Map", feature: "map" },
   { id: "server", label: "Server" },
   { id: "logs", label: "Logs" },
-  { id: "settings", label: "Settings" },
+  { id: "files", label: "Game files" },
 ];
 
 /** The tabs, each marked as coming while `ready` says its feature is not there. */
 export function navItems(ready: (feature: Feature) => boolean): NavItem[] {
-  return NAV.filter((item) => !LAUNCHER_VIEWS.has(item.id)).map((item) =>
+  return NAV.map((item) =>
     item.feature && !ready(item.feature) ? { ...item, upcoming: true } : item,
   );
 }

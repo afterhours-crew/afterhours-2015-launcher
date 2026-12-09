@@ -14,6 +14,7 @@
     radial = false,
     side = false,
     ambient = false,
+    band = false,
     art = "garage",
     tint = null,
   }: {
@@ -22,13 +23,15 @@
     side?: boolean;
     /** The home's abstract animation, under any art. */
     ambient?: boolean;
+    /** A game's page: its art only in a band across the top, slate below. */
+    band?: boolean;
     art?: "garage" | null;
     /** "r,g,b": a glow in the selected game's colour. */
     tint?: string | null;
   } = $props();
 </script>
 
-<div class="backdrop" aria-hidden="true">
+<div class="backdrop" class:band aria-hidden="true">
   {#if ambient}
     <div class="ambient">
       <span class="field one"></span>
@@ -59,6 +62,24 @@
   }
   .photo.shown {
     opacity: 1;
+  }
+  /* A game's page (the console design's game page): the art fills a band
+     across the top, behind the top row; the page below is slate. */
+  .band {
+    background-color: #262a33;
+  }
+  .band .photo {
+    bottom: auto;
+    height: 274px;
+  }
+  .band .photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgba(10, 11, 15, 0.45), rgba(10, 11, 15, 0.1) 60%);
+  }
+  .band .shade {
+    display: none;
   }
 
   /* Three soft colour fields, each a radial gradient (no blur filter, so the
@@ -159,6 +180,7 @@
   }
   .shade.side {
     background:
+      linear-gradient(rgba(8, 8, 11, 0.3), rgba(8, 8, 11, 0.3)),
       linear-gradient(0deg, var(--shade) 0%, rgba(14, 12, 17, 0) 40%),
       linear-gradient(90deg, rgba(8, 8, 11, 0.8) 0%, rgba(8, 8, 11, 0.4) 44%, rgba(8, 8, 11, 0) 78%);
   }

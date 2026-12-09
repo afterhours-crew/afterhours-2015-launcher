@@ -201,6 +201,8 @@ a {
    width, so the wheel works anywhere over it. */
 :root {
   --page-wide: 1232px;
+  /* The console design's selection ring: the selected tile and menu item. */
+  --ring: #3f63de;
 }
 
 /* Motion: short, ease-out, no bounce (timing in src/lib/state/motion.ts).

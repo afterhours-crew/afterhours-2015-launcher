@@ -1,0 +1,73 @@
+<script lang="ts">
+  import type { View } from "$lib/state/routes";
+  import KeyCap from "./KeyCap.svelte";
+
+  // The launcher's own sections under the top row: Games, Add a game,
+  // Settings. Q and E step through them from anywhere but a text field, the
+  // way shoulder buttons do on a console.
+  let { view, onNavigate }: { view: View; onNavigate: (view: View) => void } = $props();
+
+  const TABS: { id: View; label: string }[] = [
+    { id: "home", label: "Games" },
+    { id: "add", label: "Add a game" },
+    { id: "settings", label: "Settings" },
+  ];
+
+  let index = $derived(TABS.findIndex((t) => t.id === view));
+
+  function typing(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (key !== "q" && key !== "e") return;
+    const from = index < 0 ? 0 : index;
+    const next = key === "q" ? Math.max(0, from - 1) : Math.min(TABS.length - 1, from + 1);
+    if (next !== index) onNavigate(TABS[next]!.id);
+  }
+</script>
+
+<svelte:window onkeydown={keydown} />
+
+<nav aria-label="Launcher">
+  <KeyCap label="Q" />
+  {#each TABS as tab (tab.id)}
+    <button
+      type="button"
+      class="tab"
+      aria-current={view === tab.id ? "page" : undefined}
+      onclick={() => onNavigate(tab.id)}>{tab.label}</button
+    >
+  {/each}
+  <KeyCap label="E" />
+</nav>
+
+<style>
+  /* The concept's tab row: plain labels, the current one on a soft pill,
+     shoulder-key marks at both ends. */
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 56px 68px 0;
+  }
+  .tab {
+    height: 42px;
+    padding: 0 28px;
+    border-radius: var(--radius-pill);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 400;
+    transition: background 160ms ease-out;
+  }
+  .tab:hover {
+    background: var(--hover);
+  }
+  .tab[aria-current="page"] {
+    background: rgba(255, 255, 255, 0.14);
+    font-weight: 500;
+  }
+</style>

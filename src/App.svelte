@@ -3,9 +3,10 @@
   import { inTauri } from "$lib/api/tauri";
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
-  import Header from "$lib/components/Header.svelte";
+  import GamePage from "$lib/components/GamePage.svelte";
   import HeaderPlay from "$lib/components/HeaderPlay.svelte";
-  import LaunchBar from "$lib/components/LaunchBar.svelte";
+  import HintBar from "$lib/components/HintBar.svelte";
+  import LauncherTabs from "$lib/components/LauncherTabs.svelte";
   import PillButton from "$lib/components/PillButton.svelte";
   import Stage from "$lib/components/Stage.svelte";
   import TopBar from "$lib/components/TopBar.svelte";
@@ -17,8 +18,7 @@
   import { sampleMode } from "$lib/state/preview";
   import { library } from "$lib/state/library.svelte";
   import { preparationLine } from "$lib/state/preparation";
-  import { driverName, headerLine } from "$lib/state/profile";
-  import { current, records } from "$lib/state/records.svelte";
+  import { records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
   import { LAUNCHER_VIEWS } from "$lib/state/routes";
   import { entryAddress, inUseEntry } from "$lib/state/serverpicker";
@@ -28,6 +28,7 @@
   import { serverChangeNotice } from "$lib/state/updates";
   import AddGame from "$lib/views/AddGame.svelte";
   import Garage from "$lib/views/Garage.svelte";
+  import GameFiles from "$lib/views/GameFiles.svelte";
   import Home from "$lib/views/Home.svelte";
   import Logs from "$lib/views/Logs.svelte";
   import MapView from "$lib/views/Map.svelte";
@@ -60,8 +61,6 @@
     wasRunning = running;
   });
 
-  let profile = $derived(current(records.profile));
-
   // The launcher starts with no games: the home shows Add until a game's
   // setup has finished. A game's tabs open only for an added game.
   let games = $derived(
@@ -74,12 +73,14 @@
     })),
   );
   let selected = $derived(games[library.picked] ?? null);
+  // The game whose page is open: the selected one, else the first added.
+  let pageGame = $derived(selected ?? games[0] ?? null);
   let wanted = $derived(router.route.view);
   let view = $derived(
     LAUNCHER_VIEWS.has(wanted) || games.length > 0 || !session.loaded ? wanted : "home",
   );
   // Home, Add, Setup and Settings belong to the launcher; every other view is
-  // a tab of the added game's hub.
+  // a section of an added game's page.
   let launcherView = $derived(LAUNCHER_VIEWS.has(view));
   let setup = $derived(view === "setup");
 
@@ -112,6 +113,39 @@
     }),
   );
 
+  // Enter on the home's selected tile: Play the game, or open Add.
+  function onEnter(index: number) {
+    if (index >= games.length) router.go("add");
+    else if (model.play.action && !model.play.disabled) onPlay(model.play.action);
+  }
+
+  function play() {
+    if (model.play.action && !model.play.disabled) onPlay(model.play.action);
+  }
+
+  // The keys each screen answers to, along the bottom, as the console design
+  // shows its buttons. Those with an action are buttons for the mouse too.
+  let hints = $derived(
+    view === "home"
+      ? selected
+        ? [
+            { key: "Enter", label: model.play.label, action: play },
+            { key: "O", label: "Options", action: () => router.go("garage") },
+            { key: "Q E", label: "Sections" },
+          ]
+        : [
+            { key: "Enter", label: "Add a game", action: () => router.go("add") },
+            { key: "Q E", label: "Sections" },
+          ]
+      : launcherView
+        ? [{ key: "Q E", label: "Sections" }]
+        : [
+            { key: "Enter", label: "Select" },
+            { key: "Esc", label: "Back", action: () => router.go("home") },
+            { key: "P", label: model.play.label, action: play },
+          ],
+  );
+
   function onPlay(action: PlayAction) {
     switch (action) {
       case "stop":
@@ -136,35 +170,22 @@
     <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
   {:else if setup || view === "add"}
     <Backdrop radial tint={NFS16.tint} />
-  {:else}
-    <Backdrop dim={view !== "garage"} />
-  {/if}
-  {#if setup}
-    <!-- The setup draws its own bar: Cancel, its steps and the window buttons. -->
   {:else if launcherView}
-    <TopBar {view} onNavigate={(v) => router.go(v)} updateReady={updater.canInstall}>
+    <Backdrop dim />
+  {:else}
+    <!-- A game's page: its art in a band across the top, slate below. -->
+    <Backdrop band art={pageGame?.art ?? null} />
+  {/if}
+  {#if !setup}
+    <TopBar
+      {view}
+      onNavigate={(v, section) => router.go(v, section)}
+      updateReady={updater.canInstall}
+    >
       {#snippet play()}
         {#if view === "settings" && games.length > 0}<HeaderPlay pill={model.pill} {onPlay} />{/if}
       {/snippet}
     </TopBar>
-  {:else}
-    <Header
-      {view}
-      onNavigate={(v) => router.go(v)}
-      driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
-      subline={headerLine(profile)}
-      avatar={session.settings.avatar}
-      online={isLive(session.status?.state)}
-      game={NFS16.name}
-    >
-      {#snippet play()}
-        {#if view !== "garage"}<HeaderPlay
-            pill={model.pill}
-            {onPlay}
-            caption={view !== "server"}
-          />{/if}
-      {/snippet}
-    </Header>
   {/if}
 
   {#if !inTauri}
@@ -223,33 +244,48 @@
     <p class="legal">
       Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
     </p>
-  {:else}
+  {:else if launcherView}
+    <LauncherTabs {view} onNavigate={(v) => router.go(v)} />
     <!-- Changing view: the old one fades out, the new one rises 8px as its
          panels fade in (Stage, staggerIn). -->
     <Stage key={view} rise={8}>
       {#if view === "home"}
-        <Home {games} {model} {onPlay} />
+        <Home {games} {model} {onEnter} />
       {:else if view === "add"}
         <AddGame />
-      {:else if view === "garage"}
-        <Garage />
-      {:else if view === "profile"}
-        <Profile />
-      {:else if view === "world"}
-        <World />
-      {:else if view === "map"}
-        <MapView />
-      {:else if view === "server"}
-        <Server />
-      {:else if view === "logs"}
-        <Logs />
       {:else}
         <Settings />
       {/if}
     </Stage>
-    <!-- The full launch bar sits on the Garage home's floor only; every other
-         view runs to the window's edge and has the compact Play in the header. -->
-    {#if view === "garage"}<LaunchBar {model} {onPlay} />{/if}
+    <HintBar {hints} />
+  {:else if pageGame}
+    <GamePage
+      game={pageGame}
+      icon={library.icons[pageGame.id] ?? null}
+      {view}
+      {model}
+      {onPlay}
+      onNavigate={(v) => router.go(v)}
+    >
+      <Stage key={view} rise={8}>
+        {#if view === "garage"}
+          <Garage />
+        {:else if view === "profile"}
+          <Profile />
+        {:else if view === "world"}
+          <World />
+        {:else if view === "map"}
+          <MapView />
+        {:else if view === "server"}
+          <Server />
+        {:else if view === "logs"}
+          <Logs />
+        {:else}
+          <GameFiles />
+        {/if}
+      </Stage>
+    </GamePage>
+    <HintBar {hints} />
   {/if}
 </div>
 

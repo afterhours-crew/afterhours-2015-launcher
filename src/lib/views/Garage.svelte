@@ -5,28 +5,21 @@
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
   import IconX from "@tabler/icons-svelte/icons/x";
   import { openUrl } from "$lib/api/tauri";
-  import Clock from "$lib/components/Clock.svelte";
   import EmptyLine from "$lib/components/EmptyLine.svelte";
   import Glass from "$lib/components/Glass.svelte";
   import Mark from "$lib/components/Mark.svelte";
   import PrologueLine from "$lib/components/PrologueLine.svelte";
-  import StatChip from "$lib/components/StatChip.svelte";
-  import { formatCount, formatMoney } from "$lib/state/format";
+  import { formatCount } from "$lib/state/format";
   import { lastSession } from "$lib/state/garage";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
-  import { inUseName } from "$lib/state/serverpicker";
-  import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
   import { supportLinks } from "$lib/state/support";
 
-  // Garage home (H1). The floor holds the clock and tonight's facts from
-  // the save; the side panel says how the last session went, after the
-  // prologue's progress while it is under way (canvas K5). World
-  // settings live on World, where the server's support decides what shows.
-  // Now and then (not every open: src/lib/state/support.ts) the panel ends
+  // A game's Overview: the story's progress, how the last session went and
+  // the server's messages. The game page's band above already shows the
+  // server state, REP and bank. Now and then (not every open: src/lib/state/support.ts) the panel ends
   // with one quiet line and the Patreon link (canvas J2).
-  let profile = $derived(current(records.profile));
   let support = $derived(session.supportNudge ? supportLinks() : []);
   let sessions = $derived(current(records.sessions)?.sessions ?? null);
   let last = $derived(lastSession(session.status, sessions, new Date()));
@@ -43,22 +36,6 @@
 </script>
 
 <main use:staggerIn>
-  <section class="floor ah-on-art" aria-label="Tonight" data-enter>
-    <span class="where">{inUseName(servers.list) ?? "Your server"} · Ventura Bay</span>
-    <Clock />
-    {#if profile}
-      <div class="chips">
-        {#if profile.bank}<StatChip text={formatMoney(profile.bank.balance)} />{/if}
-        {#if profile.reputation?.level != null}<StatChip
-            text="REP {profile.reputation.level}"
-          />{/if}
-        {#if profile.cars}<StatChip
-            text="{formatCount(profile.cars.length)} {profile.cars.length === 1 ? 'car' : 'cars'}"
-          />{/if}
-      </div>
-    {/if}
-  </section>
-
   <aside data-enter>
     <Glass radius="phone" label="Last session and messages" class="side">
       <PrologueLine />
@@ -137,35 +114,10 @@
     min-height: 0;
     overflow: auto;
     align-items: flex-start;
-    justify-content: center;
-  }
-  .floor {
-    flex: 999 1 480px;
-    min-width: 0;
-    /* With the side panel, no wider than the shared page width. */
-    max-width: calc(var(--page-wide) - 360px - var(--space-5));
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    text-align: center;
-  }
-  .where {
-    font-size: 14px;
-    color: var(--ink);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 10px;
   }
   aside {
-    flex: 1 1 320px;
-    max-width: 360px;
+    flex: 1 1 auto;
+    max-width: 720px;
   }
   aside :global(.side) {
     padding: 24px;

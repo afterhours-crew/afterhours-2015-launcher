@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import IconDownload from "@tabler/icons-svelte/icons/download";
-  import IconSettings from "@tabler/icons-svelte/icons/settings";
-  import type { View } from "$lib/state/routes";
+  import IconInfoCircleFilled from "@tabler/icons-svelte/icons/info-circle-filled";
+  import IconSettingsFilled from "@tabler/icons-svelte/icons/settings-filled";
+  import type { Section, View } from "$lib/state/routes";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
-  // The launcher's own bar, above any one game: the wordmark (home) on the
-  // left; the update notice, Settings and the time on the right. The driver
-  // and their profile belong to a game, so they live in its hub (Header).
+  // The top row of every screen but a game's setup, in the console design
+  // language: the Afterhours mark and name on the left (where a console puts
+  // its user; the driver belongs to the game), three round icons in the
+  // middle (about, updates, settings), the time on the right, then the
+  // window's own buttons.
   let {
     view,
     onNavigate,
@@ -16,7 +19,7 @@
     play,
   }: {
     view: View;
-    onNavigate: (view: View) => void;
+    onNavigate: (view: View, section?: Section | null) => void;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
     /** The compact Play, on Settings once a game is added. */
@@ -28,32 +31,48 @@
     const timer = setInterval(() => (now = new Date()), 10_000);
     return () => clearInterval(timer);
   });
-  let time = $derived(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  let time = $derived(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
 </script>
 
 <header data-tauri-drag-region>
   <button type="button" class="brand" onclick={() => onNavigate("home")} aria-label="Games">
-    <Mark />
-    <span class="wordmark">Afterhours</span>
+    <span class="badge"><Mark height={12} /></span>
+    <span class="name">Afterhours</span>
   </button>
-  <div class="right">
-    {#if play}{@render play()}{/if}
-    {#if updateReady}
-      <button type="button" class="update" onclick={() => onNavigate("settings")}>
-        <IconDownload size={16} stroke={1.8} aria-hidden="true" />Update ready
-      </button>
-    {/if}
+
+  <div class="icons">
+    <button
+      type="button"
+      class="icon"
+      aria-label="About this build"
+      title="About"
+      onclick={() => onNavigate("settings", "about")}
+      ><IconInfoCircleFilled size={26} aria-hidden="true" /></button
+    >
+    <button
+      type="button"
+      class="icon"
+      aria-label={updateReady ? "Update ready" : "Updates"}
+      title={updateReady ? "Update ready" : "Updates"}
+      onclick={() => onNavigate("settings", "updates")}
+    >
+      <IconDownload size={24} stroke={2.2} aria-hidden="true" />
+      {#if updateReady}<span class="ping" aria-hidden="true"></span>{/if}
+    </button>
     <button
       type="button"
       class="icon"
       aria-label="Settings"
       aria-current={view === "settings" ? "page" : undefined}
+      title="Settings"
       onclick={() => onNavigate("settings")}
+      ><IconSettingsFilled size={24} aria-hidden="true" /></button
     >
-      <IconSettings size={20} stroke={1.6} aria-hidden="true" />
-    </button>
+  </div>
+
+  <div class="right">
+    {#if play}{@render play()}{/if}
     <span class="time">{time}</span>
-    <span class="divider" aria-hidden="true"></span>
     <WindowControls />
   </div>
 </header>
@@ -61,64 +80,68 @@
 <style>
   header {
     position: relative;
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 12px 20px;
-    padding: var(--header-top) var(--space-6) 0;
+    padding: 26px 68px 0;
+    min-height: 44px;
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .wordmark {
-    font-weight: 700;
-    font-size: 20px;
-    letter-spacing: 0.02em;
-  }
-  .right {
-    margin-left: auto;
+    justify-self: start;
     display: flex;
     align-items: center;
     gap: 12px;
-    min-width: 0;
   }
-  .update {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 14px;
-    border-radius: var(--radius-pill);
-    background: var(--upcoming-soft);
-    border: 1px solid var(--upcoming-edge);
-    color: var(--upcoming-ink);
-    font-size: 13px;
-    font-weight: 600;
+  .badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--ink);
+  }
+  .badge :global(path:first-child) {
+    fill: var(--on-ink);
+  }
+  .name {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .icons {
+    display: flex;
+    gap: 18px;
   }
   .icon {
-    width: 44px;
-    height: 44px;
+    position: relative;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     color: var(--ink);
   }
   .icon:hover,
   .icon[aria-current="page"] {
     background: var(--hover);
   }
+  .ping {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--play);
+  }
+  .right {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
   .time {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    padding-left: 6px;
-  }
-  .divider {
-    width: 1px;
-    height: 24px;
-    background: var(--graphite-outline);
   }
 </style>

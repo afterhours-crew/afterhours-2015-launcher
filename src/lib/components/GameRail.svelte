@@ -2,16 +2,20 @@
   import IconPlus from "@tabler/icons-svelte/icons/plus";
   import { STATE_WORDS, railStep, type Game, type GameState } from "$lib/state/games";
 
-  // The row of tiles at the top of the console home: one per added game,
-  // then Add. The selected tile is larger, with its name beside it. Arrow
-  // keys, Home and End move along the row (one tab stop, roving focus);
-  // pressing the selected tile opens it: a game's hub, or the supported list.
+  // The row of large tiles on the console home: one per added game, then
+  // Add. The row slides so the selected tile always stands first, at the
+  // page margin, with the one before it peeking in from the left. The
+  // selected tile is larger and ringed. Arrow keys, Home and End move along
+  // the row (one tab stop, roving focus); Enter plays the selected game, as
+  // a console's confirm button does. A click selects a tile; a click on the
+  // selected one opens it: the game's page, or the supported list.
   let {
     games,
     icons,
     selected,
     onSelect,
     onOpen,
+    onEnter,
   }: {
     games: (Game & { state: GameState })[];
     /** The games' own icons, by id; letters until one is read. */
@@ -20,13 +24,25 @@
     selected: number;
     onSelect: (index: number) => void;
     onOpen: (index: number) => void;
+    /** Enter on the selected tile: Play a game, or open the supported list. */
+    onEnter: (index: number) => void;
   } = $props();
+
+  /** An unselected tile's side and the gap between tiles. */
+  const SIDE = 168;
+  const GAP = 10;
 
   let tiles: HTMLButtonElement[] = $state([]);
   let count = $derived(games.length + 1);
   let addIndex = $derived(games.length);
+  let shift = $derived(selected * (SIDE + GAP));
 
   function keydown(event: KeyboardEvent, index: number) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      onEnter(index);
+      return;
+    }
     const next = railStep(index, event.key, count);
     if (next === null) return;
     event.preventDefault();
@@ -41,9 +57,9 @@
 </script>
 
 <div class="rail" role="group" aria-label="Your games">
-  {#each games as game, index (game.id)}
-    {@const on = index === selected}
-    <div class="slot">
+  <div class="track" style="transform: translateX(-{shift}px)">
+    {#each games as game, index (game.id)}
+      {@const on = index === selected}
       <button
         type="button"
         class="tile"
@@ -53,6 +69,7 @@
         tabindex={on ? 0 : -1}
         aria-pressed={on}
         aria-label="{game.name}, {STATE_WORDS[game.state]}"
+        title={on ? "Open" : game.name}
         style="--tint: {game.tint}"
         onclick={() => press(index)}
         onkeydown={(e) => keydown(e, index)}
@@ -68,16 +85,7 @@
             aria-hidden="true"
           ></span>{/if}
       </button>
-      {#if on}
-        <div class="label">
-          <span class="name">{game.name}</span>
-          <span class="t-caption">{game.place}</span>
-        </div>
-      {/if}
-    </div>
-  {/each}
-  {#if games.length > 0}<span class="rule" aria-hidden="true"></span>{/if}
-  <div class="slot">
+    {/each}
     <button
       type="button"
       class="tile add"
@@ -86,67 +94,59 @@
       tabindex={selected === addIndex ? 0 : -1}
       aria-pressed={selected === addIndex}
       aria-label="Add a game"
+      title="Add a game"
       onclick={() => press(addIndex)}
       onkeydown={(e) => keydown(e, addIndex)}
     >
-      <IconPlus size={selected === addIndex ? 44 : 32} stroke={1.6} aria-hidden="true" />
+      <IconPlus size={selected === addIndex ? 52 : 44} stroke={1.4} aria-hidden="true" />
     </button>
-    {#if selected === addIndex}
-      <div class="label">
-        <span class="name">Add a game</span>
-        <span class="t-caption">From the supported games</span>
-      </div>
-    {/if}
   </div>
 </div>
 
 <style>
   .rail {
-    display: flex;
-    align-items: flex-start;
-    gap: 14px;
-    min-height: 120px;
+    /* Room for the selected tile's ring; the row runs off both edges. */
+    padding: 46px 0 0;
+    overflow: hidden;
   }
-  .slot {
+  .track {
     display: flex;
-    align-items: flex-start;
-    gap: 18px;
+    align-items: center;
+    gap: 10px;
+    padding-left: 68px;
+    height: 214px;
+    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .tile {
     position: relative;
     flex: 0 0 auto;
-    width: 84px;
-    height: 84px;
-    border-radius: 18px;
+    width: 168px;
+    height: 168px;
+    border-radius: 10px;
     display: grid;
     place-items: center;
     color: var(--ink);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: linear-gradient(150deg, rgba(var(--tint), 0.4), rgba(16, 16, 22, 0.95));
+    background: linear-gradient(150deg, rgba(var(--tint), 0.55), rgba(16, 16, 22, 0.95));
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    outline: 3px solid transparent;
+    outline-offset: 4px;
     transition:
-      width 160ms ease-out,
-      height 160ms ease-out,
-      box-shadow 160ms ease-out;
+      width 220ms ease-out,
+      height 220ms ease-out,
+      outline-color 160ms ease-out;
   }
   .tile.on {
-    width: 120px;
-    height: 120px;
-    border-radius: 22px;
-    border: 2px solid var(--ink);
-    background: linear-gradient(150deg, rgba(var(--tint), 0.7), rgba(16, 16, 22, 0.95));
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    width: 198px;
+    height: 198px;
+    border-radius: 10px;
+    outline-color: var(--ring);
   }
-  /* The game's own icon sits on a quiet tile, not on its colour. */
-  .tile.has-icon,
-  .tile.has-icon.on {
-    background: var(--graphite-raised);
+  .tile:focus-visible {
+    outline-color: var(--ink);
   }
-  .tile:hover:not(.on) {
-    border-color: rgba(255, 255, 255, 0.4);
-  }
-  /* The game's icon is its own full tile, clipped to the tile's corners. */
   .tile.has-icon {
     overflow: hidden;
+    background: #000;
   }
   img {
     width: 100%;
@@ -155,24 +155,22 @@
   }
   .short {
     font-weight: 800;
-    font-size: 22px;
+    font-size: 30px;
     letter-spacing: 0.04em;
   }
   .on .short {
-    font-size: 30px;
+    font-size: 36px;
   }
   .add {
-    background: rgba(38, 39, 43, 0.85);
-  }
-  .add.on {
-    background: var(--graphite-raised);
+    background: rgba(38, 39, 43, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.12);
   }
   .badge {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 12px;
-    height: 12px;
+    top: 12px;
+    right: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     border: 2px solid var(--floor);
     background: var(--ink-faint);
@@ -180,24 +178,8 @@
   .badge.warn {
     background: var(--status-warn);
   }
-  .label {
-    padding-top: 30px;
-    width: 230px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .name {
-    font-size: 19px;
-    font-weight: 700;
-  }
-  .rule {
-    width: 1px;
-    height: 64px;
-    margin: 10px 4px 0;
-    background: rgba(255, 255, 255, 0.18);
-  }
   @media (prefers-reduced-motion: reduce) {
+    .track,
     .tile {
       transition: none;
     }
