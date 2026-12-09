@@ -275,9 +275,6 @@
       }}
       onCancel={() => router.go(games.length > 0 ? "home" : "add")}
     />
-    <p class="legal">
-      Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
-    </p>
   {:else if launcherView}
     <LauncherTabs {view} onNavigate={(v) => router.go(v)} />
     <!-- Changing view: the old one fades out, the new one rises 8px as its
@@ -370,12 +367,5 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: 14px;
-  }
-  .legal {
-    margin: 0;
-    padding: 0 var(--space-6) 18px;
-    text-align: center;
-    font-size: 14px;
-    color: var(--ink-soft);
   }
 </style>

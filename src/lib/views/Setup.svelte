@@ -2,7 +2,6 @@
   import { untrack } from "svelte";
   import IconCheck from "@tabler/icons-svelte/icons/check";
   import IconX from "@tabler/icons-svelte/icons/x";
-  import { staggerIn } from "$lib/motion";
   import { api, inTauri, pickFolder, preflightFromResult } from "$lib/api/tauri";
   import type { Preflight } from "$lib/api/types";
   import Button from "$lib/console/Button.svelte";
@@ -175,36 +174,24 @@
 </script>
 
 <div class="setup" style="--tint: {game.tint}" use:navScope={{ onBack: back }}>
-  <header data-tauri-drag-region>
-    {#if step < STEPS - 1}
-      <button
-        type="button"
-        bind:this={cancel}
-        class="round ps-hl"
-        data-nav
-        aria-label="Cancel setup"
-        title="Cancel setup"
-        onclick={onCancel}><IconX size={18} stroke={1.8} aria-hidden="true" /></button
-      >
-    {/if}
-    <span class="what">Set up {game.name}</span>
-    <span class="count t-caption">Step {step + 1} of {STEPS}</span>
-    <WindowControls />
-  </header>
-
-  <div class="progress" aria-hidden="true">
-    {#each TITLES as title, i (title)}
-      <span class:on={i <= step}></span>
-    {/each}
+  <!-- How far along: one thin bar across the top of the screen. -->
+  <div
+    class="progress"
+    role="progressbar"
+    aria-label="Setup progress"
+    aria-valuemin={1}
+    aria-valuemax={STEPS}
+    aria-valuenow={step + 1}
+  >
+    <span style="width: {((step + 1) / STEPS) * 100}%"></span>
   </div>
 
-  {#key step}
-    <main use:staggerIn>
-      <section class="intro" data-enter>
-        <span class="step-n">{step + 1}</span>
-        <span class="title-row">
-          <h1 id="step-title">{TITLES[step]}</h1>
-        </span>
+  <!-- The step over the game's art, on the left. -->
+  <div class="hero" data-tauri-drag-region>
+    {#key step}
+      <div class="intro ps-enter">
+        <span class="step-n">Step {step + 1} of {STEPS}</span>
+        <h1 id="step-title">{TITLES[step]}</h1>
         <p class="lead">
           {#if step === 0}
             {found
@@ -214,9 +201,32 @@
             {LEADS[step]}
           {/if}
         </p>
-      </section>
+      </div>
+    {/key}
+    <p class="legal">
+      Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
+    </p>
+  </div>
 
-      <section class="panel" aria-labelledby="step-title" data-enter>
+  <!-- The step itself, in a side panel from the top of the screen to the
+       bottom, its buttons at the foot. -->
+  <aside class="panel ps-compact" aria-labelledby="step-title">
+    <header data-tauri-drag-region>
+      {#if step < STEPS - 1}
+        <button
+          type="button"
+          bind:this={cancel}
+          class="round ps-hl"
+          data-nav
+          aria-label="Cancel setup"
+          onclick={onCancel}><IconX size={16} stroke={1.8} aria-hidden="true" /></button
+        >
+      {/if}
+      <span class="what">Set up {game.name}</span>
+      <WindowControls />
+    </header>
+    {#key step}
+      <div class="body ps-enter">
         {#if step === 0}
           {#if found}
             <InfoRow label="Found in the Usual Place" value={gameDir} mono stack />
@@ -298,28 +308,27 @@
             </span>
           </div>
         {/if}
-      </section>
-    </main>
-  {/key}
-
-  <footer>
-    {#if canGoBack}
-      <Button label="Back" onclick={() => (step = Math.max(0, step - 1))} />
-    {/if}
-    {#if step < 2}
-      <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
-    {:else if step === 2}
-      <Button
-        label="Add the Game"
-        wide
-        primary
-        disabled={saving || name.trim().length === 0}
-        onclick={finish}
-      />
-    {:else}
-      <Button label="Go to Games" wide primary onclick={onDone} />
-    {/if}
-  </footer>
+      </div>
+    {/key}
+    <footer>
+      {#if canGoBack}
+        <Button label="Back" onclick={() => (step = Math.max(0, step - 1))} />
+      {/if}
+      {#if step < 2}
+        <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
+      {:else if step === 2}
+        <Button
+          label="Add the Game"
+          wide
+          primary
+          disabled={saving || name.trim().length === 0}
+          onclick={finish}
+        />
+      {:else}
+        <Button label="Go to Games" wide primary onclick={onDone} />
+      {/if}
+    </footer>
+  </aside>
 </div>
 
 <style>
@@ -327,110 +336,112 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: var(--header-top) var(--space-6) 0;
-  }
-  .what {
-    font-size: 17px;
-    font-weight: 700;
-  }
-  .count {
-    margin-left: auto;
-  }
-  .round {
-    flex: 0 0 auto;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--ink);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.06);
-  }
-  .round:hover {
-    background: var(--hover);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 440px;
   }
   .progress {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-    padding: 18px var(--space-6) 0;
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.1);
   }
   .progress span {
-    height: 4px;
-    border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.14);
-    transition: background 300ms ease-out;
+    display: block;
+    height: 100%;
+    background: #f2f2f3;
+    transition: width 420ms var(--ps-ease);
   }
-  .progress span.on {
-    background: var(--ink);
-  }
-  main {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
+  .hero {
+    position: relative;
+    min-width: 0;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 40px 64px;
-    padding: 24px 72px;
+    flex-direction: column;
+    justify-content: center;
+    padding: 48px 64px 24px 72px;
   }
   .intro {
-    flex: 1 1 340px;
-    max-width: 460px;
+    max-width: 520px;
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
   .step-n {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: rgba(var(--tint), 0.3);
-    border: 1px solid rgba(var(--tint), 0.7);
-    font-weight: 800;
-    font-size: 18px;
-  }
-  .title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: var(--ps-soft);
   }
   h1 {
     margin: 0;
-    font-size: 48px;
+    font-size: 44px;
     line-height: 1.05;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: -0.01em;
   }
   .lead {
     margin: 0;
-    font-size: 18px;
+    font-size: 17px;
     line-height: 1.5;
-    color: var(--ink);
+    color: var(--ps-text);
   }
+  .legal {
+    position: absolute;
+    left: 72px;
+    bottom: 22px;
+    margin: 0;
+    font-size: 11px;
+    color: var(--ps-dim);
+  }
+  /* The console's side panel: dark, from the top of the screen to the
+     bottom, a shade lighter towards its foot. */
   .panel {
-    flex: 1 1 420px;
-    max-width: 560px;
-    box-sizing: border-box;
-    padding: 28px;
-    border-radius: 22px;
-    background: rgba(29, 30, 33, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: var(--shadow-float);
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    background: linear-gradient(rgba(22, 25, 30, 0.94), rgba(35, 39, 42, 0.94));
+    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.35);
+    animation: ps-panel-in 360ms var(--ps-ease);
+  }
+  @keyframes ps-panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(40px);
+    }
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 10px 12px 20px;
+    border-bottom: 1px solid var(--ps-line);
+  }
+  .what {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .round {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ps-text);
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px 6px 14px;
   }
   .bar {
     height: 6px;
@@ -457,20 +468,25 @@
   }
   .picture {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 24px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px 14px 0;
+  }
+  .picture :global(.picker) {
+    align-self: stretch;
+    margin: 0 -18px;
   }
   .me {
-    width: 88px;
-    height: 88px;
+    width: 72px;
+    height: 72px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--on-ink);
     font-weight: 700;
-    font-size: 30px;
+    font-size: 24px;
   }
   .ready {
     display: flex;
@@ -539,12 +555,16 @@
     font-size: 13px;
     color: var(--ps-dim);
   }
+  /* The forward button on top, Back under it. */
   footer {
     display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 12px;
-    padding: 0 72px 32px;
+    flex-direction: column-reverse;
+    gap: 8px;
+    padding: 14px 20px 22px;
+    border-top: 1px solid var(--ps-line);
+  }
+  footer :global(button) {
+    width: 100%;
   }
   @media (prefers-reduced-motion: reduce) {
     .fill.indeterminate,
