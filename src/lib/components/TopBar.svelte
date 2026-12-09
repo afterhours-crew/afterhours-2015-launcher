@@ -15,11 +15,14 @@
     view,
     onNavigate,
     updateReady = false,
+    bare = false,
   }: {
     view: View;
     onNavigate: (view: View, section?: Section | null) => void;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
+    /** A game's pages: no Afterhours mark and no clock, only the icons. */
+    bare?: boolean;
   } = $props();
 
   let now = $state(new Date());
@@ -31,10 +34,14 @@
 </script>
 
 <header data-tauri-drag-region>
-  <button type="button" class="brand" onclick={() => onNavigate("home")} aria-label="Games">
-    <span class="badge"><Mark height={11} /></span>
-    <span class="name">Afterhours</span>
-  </button>
+  {#if !bare}
+    <button type="button" class="brand" onclick={() => onNavigate("home")} aria-label="Games">
+      <span class="badge"><Mark height={11} /></span>
+      <span class="name">Afterhours</span>
+    </button>
+  {:else}
+    <span class="brand" aria-hidden="true"></span>
+  {/if}
 
   <div class="icons">
     <button
@@ -69,7 +76,7 @@
   </div>
 
   <div class="right">
-    <span class="time">{time}</span>
+    {#if !bare}<span class="time">{time}</span>{/if}
   </div>
   <!-- The window's own buttons sit in the corner, off the design's row. -->
   <div class="window"><WindowControls /></div>

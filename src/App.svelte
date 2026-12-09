@@ -226,6 +226,7 @@
       {view}
       onNavigate={(v, section) => router.go(v, section)}
       updateReady={updater.canInstall}
+      bare={!launcherView}
     />
   {/if}
 
