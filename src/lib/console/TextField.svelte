@@ -22,6 +22,9 @@
   } = $props();
 
   let open = $state(false);
+  // The panel keeps the layout it opened with (keys for a controller, a
+  // plain field for a keyboard), even if the other is picked up mid-typing.
+  let withKeys = $state(false);
   let shown = $derived(
     value ? (password ? "•".repeat(Math.min(value.length, 12)) : value) : placeholder,
   );
@@ -32,7 +35,10 @@
   class="ps-row ps-hl"
   data-nav
   aria-haspopup="dialog"
-  onclick={() => (open = true)}
+  onclick={() => {
+    withKeys = input.mode === "pad";
+    open = true;
+  }}
 >
   <span class="ps-label">{label}</span>
   <span class="ps-value" class:empty={!value}>{shown}</span>
@@ -44,7 +50,7 @@
     {value}
     {password}
     {maxLength}
-    keys={input.mode === "pad"}
+    keys={withKeys}
     onDone={(text) => {
       value = text;
       open = false;

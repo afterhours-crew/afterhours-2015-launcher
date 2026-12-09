@@ -219,7 +219,12 @@ function keydown(event: KeyboardEvent) {
     }
     return;
   }
-  if (event.key === "Escape" || (event.key === "Backspace" && !typing(event.target))) {
+  // Backspace is Circle except while text is being typed: in a field, or
+  // anywhere in an open text panel (the on-screen keyboard or its plain
+  // field), where it only ever deletes.
+  const texting =
+    typing(event.target) || !!scope.root.querySelector("input, textarea, [data-text-panel]");
+  if (event.key === "Escape" || (event.key === "Backspace" && !texting)) {
     if (scope.onBack) {
       event.preventDefault();
       play("back");

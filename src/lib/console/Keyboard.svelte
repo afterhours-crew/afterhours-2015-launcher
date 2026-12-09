@@ -72,6 +72,7 @@
   <div class="ps-scrim" role="presentation"></div>
   <div
     class="ps-panel board"
+    data-text-panel
     role="dialog"
     aria-label={title}
     tabindex="-1"
