@@ -531,10 +531,13 @@
   .icon.has-icon {
     background: var(--graphite-raised);
   }
+  .icon.has-icon {
+    overflow: hidden;
+  }
   .icon img {
-    width: 74%;
-    height: 74%;
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .short {
     font-weight: 800;

@@ -2,36 +2,26 @@
   import type { Snippet } from "svelte";
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import IconSettings from "@tabler/icons-svelte/icons/settings";
-  import { initials } from "$lib/state/launchbar";
   import type { View } from "$lib/state/routes";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
   // The launcher's own bar, above any one game: the wordmark (home) on the
-  // left; the update notice, Settings, the driver and the time on the right.
-  // A game's hub uses Header instead, with that game's tabs.
+  // left; the update notice, Settings and the time on the right. The driver
+  // and their profile belong to a game, so they live in its hub (Header).
   let {
     view,
     onNavigate,
-    driverName,
-    avatar = null,
-    online = false,
     updateReady = false,
     play,
   }: {
     view: View;
     onNavigate: (view: View) => void;
-    driverName: string;
-    avatar?: string | null;
-    online?: boolean;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
     /** The compact Play, on Settings once a game is added. */
     play?: Snippet;
   } = $props();
-
-  const COLORS = ["style", "speed", "build", "crew", "outlaw", "peach"];
-  let fill = $derived(COLORS.includes(avatar ?? "") ? `var(--${avatar})` : "var(--style)");
 
   let now = $state(new Date());
   $effect(() => {
@@ -62,12 +52,6 @@
     >
       <IconSettings size={20} stroke={1.6} aria-hidden="true" />
     </button>
-    <span class="who">
-      <span class="avatar" class:online style="background: {fill}" aria-hidden="true"
-        >{initials(driverName)}</span
-      >
-      <span class="name">{driverName}</span>
-    </span>
     <span class="time">{time}</span>
     <span class="divider" aria-hidden="true"></span>
     <WindowControls />
@@ -125,31 +109,6 @@
   .icon:hover,
   .icon[aria-current="page"] {
     background: var(--hover);
-  }
-  .who {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .avatar {
-    width: var(--avatar-md);
-    height: var(--avatar-md);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--on-ink);
-    font-weight: 700;
-    font-size: 13px;
-  }
-  .avatar.online {
-    box-shadow:
-      0 0 0 2px rgba(18, 16, 21, 0.8),
-      0 0 0 4px var(--crew);
-  }
-  .name {
-    font-weight: 600;
-    font-size: 14px;
   }
   .time {
     font-size: 20px;

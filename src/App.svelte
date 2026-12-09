@@ -131,7 +131,9 @@
 
 <div class="window">
   {#if view === "home"}
-    <Backdrop side art={selected?.art ?? null} tint={selected?.tint ?? "169,130,255"} />
+    <!-- The abstract animation loops behind the home; a selected game's art
+         fades in over it. -->
+    <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
   {:else if setup || view === "add"}
     <Backdrop radial tint={NFS16.tint} />
   {:else}
@@ -140,14 +142,7 @@
   {#if setup}
     <!-- The setup draws its own bar: Cancel, its steps and the window buttons. -->
   {:else if launcherView}
-    <TopBar
-      {view}
-      onNavigate={(v) => router.go(v)}
-      driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
-      avatar={session.settings.avatar}
-      online={isLive(session.status?.state)}
-      updateReady={updater.canInstall}
-    >
+    <TopBar {view} onNavigate={(v) => router.go(v)} updateReady={updater.canInstall}>
       {#snippet play()}
         {#if view === "settings" && games.length > 0}<HeaderPlay pill={model.pill} {onPlay} />{/if}
       {/snippet}

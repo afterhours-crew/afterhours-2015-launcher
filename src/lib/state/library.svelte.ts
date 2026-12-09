@@ -22,10 +22,19 @@ function previewStart(): string[] {
   }
 }
 
+function dataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("cannot read the icon"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export class GameLibrary {
   /** Browser preview only: games added in this tab. */
   previewAdded = $state<string[]>(previewStart());
-  /** Object URLs of the games' own icons, by game id. */
+  /** The games' own icons as data: URLs, by game id. */
   icons = $state<Record<string, string>>({});
   /** The rail's selected tile; the one after the last game is Add. */
   picked = $state(0);
@@ -52,10 +61,10 @@ export class GameLibrary {
     try {
       const bytes = new Uint8Array(await api.gameIcon());
       if (bytes.length === 0) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: iconMime(bytes) }));
-      const old = this.icons[id];
+      // A data: URL, since the window's content security policy allows
+      // data: pictures and not blob: ones.
+      const url = await dataUrl(new Blob([bytes], { type: iconMime(bytes) }));
       this.icons = { ...this.icons, [id]: url };
-      if (old) URL.revokeObjectURL(old);
     } catch {
       // No icon (no game folder, or an executable without one): letters stay.
     }

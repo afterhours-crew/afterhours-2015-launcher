@@ -1,52 +1,151 @@
 <script lang="ts">
   import garage from "$lib/../assets/backdrops/garage-home.jpg";
-  // The garage is home for Need for Speed. Every other view adds a heavy flat
-  // dim so panels and text read; the first run darkens toward the edges
-  // instead. The console home (`side`) shades from the left, where the title
-  // sits, and glows in the selected game's colour; a game without art is a
-  // tinted floor.
+  // Behind every view. A game's views sit on its garage photo, with a heavy
+  // flat dim (`dim`) where panels need to read; the setup darkens toward the
+  // edges (`radial`).
+  //
+  // The console home (`ambient`) runs a slow, looping abstract animation:
+  // soft colour fields drifting over the floor. When the selected tile is a
+  // game with art, its photo fades in over the animation and fades out again
+  // when the selection moves on. The home shades from the left (`side`),
+  // where its title sits. Reduced motion keeps the fields still.
   let {
     dim = false,
     radial = false,
     side = false,
+    ambient = false,
     art = "garage",
     tint = null,
   }: {
     dim?: boolean;
     radial?: boolean;
     side?: boolean;
+    /** The home's abstract animation, under any art. */
+    ambient?: boolean;
     art?: "garage" | null;
-    /** "r,g,b": the glow behind the console home. */
+    /** "r,g,b": a glow in the selected game's colour. */
     tint?: string | null;
   } = $props();
 </script>
 
-<div
-  class="art"
-  style:background-image={art === "garage" ? `url(${garage})` : "none"}
-  aria-hidden="true"
->
+<div class="backdrop" aria-hidden="true">
+  {#if ambient}
+    <div class="ambient">
+      <span class="field one"></span>
+      <span class="field two"></span>
+      <span class="field three"></span>
+      <span class="sweep"></span>
+    </div>
+  {/if}
+  <div class="photo" class:shown={art === "garage"} style:background-image="url({garage})"></div>
   {#if tint}<div class="glow" style="--tint: {tint}"></div>{/if}
   <div class="shade" class:dim class:radial class:side></div>
 </div>
 
 <style>
-  .art {
+  .backdrop {
     position: absolute;
     inset: 0;
+    overflow: hidden;
     background-color: var(--floor);
+  }
+  .photo {
+    position: absolute;
+    inset: 0;
     background-size: cover;
     background-position: 46% 58%;
+    opacity: 0;
+    transition: opacity 700ms ease-out;
   }
+  .photo.shown {
+    opacity: 1;
+  }
+
+  /* Three soft colour fields, each a radial gradient (no blur filter, so the
+     animation only moves layers), drifting on loops of different lengths so
+     the picture never quite repeats; one faint band of light sweeps across. */
+  .ambient {
+    position: absolute;
+    inset: 0;
+  }
+  .field {
+    position: absolute;
+    width: 70vmax;
+    height: 70vmax;
+    border-radius: 50%;
+    will-change: transform;
+  }
+  .one {
+    left: -10vmax;
+    top: -25vmax;
+    background: radial-gradient(circle, rgba(27, 163, 230, 0.55), rgba(27, 163, 230, 0) 65%);
+    animation: drift-one 26s ease-in-out infinite alternate;
+  }
+  .two {
+    right: -20vmax;
+    top: 5vmax;
+    background: radial-gradient(circle, rgba(169, 130, 255, 0.5), rgba(169, 130, 255, 0) 65%);
+    animation: drift-two 34s ease-in-out infinite alternate;
+  }
+  .three {
+    left: 20vmax;
+    bottom: -40vmax;
+    background: radial-gradient(circle, rgba(255, 122, 26, 0.3), rgba(255, 122, 26, 0) 65%);
+    animation: drift-three 41s ease-in-out infinite alternate;
+  }
+  .sweep {
+    position: absolute;
+    inset: -50% -10%;
+    background: linear-gradient(
+      105deg,
+      rgba(255, 255, 255, 0) 42%,
+      rgba(255, 255, 255, 0.07) 50%,
+      rgba(255, 255, 255, 0) 58%
+    );
+    animation: sweep 18s linear infinite;
+    will-change: transform;
+  }
+  @keyframes drift-one {
+    from {
+      transform: translate(0, 0) scale(1);
+    }
+    to {
+      transform: translate(28vmax, 18vmax) scale(1.25);
+    }
+  }
+  @keyframes drift-two {
+    from {
+      transform: translate(0, 0) scale(1.1);
+    }
+    to {
+      transform: translate(-30vmax, 14vmax) scale(0.85);
+    }
+  }
+  @keyframes drift-three {
+    from {
+      transform: translate(0, 0) scale(0.9);
+    }
+    to {
+      transform: translate(22vmax, -20vmax) scale(1.2);
+    }
+  }
+  @keyframes sweep {
+    from {
+      transform: translateX(-60%);
+    }
+    to {
+      transform: translateX(60%);
+    }
+  }
+
   .glow {
     position: absolute;
     inset: 0;
     background: radial-gradient(
       ellipse 65% 60% at 78% 45%,
-      rgba(var(--tint), 0.3),
+      rgba(var(--tint), 0.25),
       rgba(0, 0, 0, 0) 70%
     );
-    transition: background 300ms ease-out;
   }
   .shade {
     position: absolute;
@@ -61,12 +160,7 @@
   .shade.side {
     background:
       linear-gradient(0deg, var(--shade) 0%, rgba(14, 12, 17, 0) 40%),
-      linear-gradient(
-        90deg,
-        rgba(8, 8, 11, 0.92) 0%,
-        rgba(8, 8, 11, 0.6) 44%,
-        rgba(8, 8, 11, 0.05) 78%
-      );
+      linear-gradient(90deg, rgba(8, 8, 11, 0.8) 0%, rgba(8, 8, 11, 0.4) 44%, rgba(8, 8, 11, 0) 78%);
   }
   .shade.radial {
     background: radial-gradient(
@@ -74,5 +168,15 @@
       rgba(14, 12, 17, 0.35) 0%,
       rgba(14, 12, 17, 0.85) 100%
     );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .field,
+    .sweep {
+      animation: none;
+    }
+    .photo {
+      transition: none;
+    }
   }
 </style>

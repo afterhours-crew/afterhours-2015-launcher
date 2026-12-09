@@ -144,10 +144,14 @@
   .tile:hover:not(.on) {
     border-color: rgba(255, 255, 255, 0.4);
   }
+  /* The game's icon is its own full tile, clipped to the tile's corners. */
+  .tile.has-icon {
+    overflow: hidden;
+  }
   img {
-    width: 72%;
-    height: 72%;
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .short {
     font-weight: 800;
