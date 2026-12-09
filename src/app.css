@@ -224,7 +224,9 @@ button {
     opacity var(--motion-base) var(--ease-out);
 }
 
-button:active:not(:disabled):not(.pick):not(.line):not(.card) {
+/* Launcher buttons press in. The console kit's items (data-nav) do not:
+   on the console only buttons press in, and those do it themselves. */
+button:active:not(:disabled):not(.pick):not(.line):not(.card):not([data-nav]) {
   transform: scale(0.97);
 }
 
