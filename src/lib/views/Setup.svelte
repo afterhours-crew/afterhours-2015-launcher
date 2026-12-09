@@ -304,7 +304,7 @@
             </span>
             <span class="ready-text">
               <span class="ready-name">{game.name}</span>
-              <span class="t-caption">Added to your games</span>
+              <span class="added">Added to your games</span>
             </span>
           </div>
         {/if}
@@ -491,22 +491,25 @@
   .ready {
     display: flex;
     align-items: center;
-    gap: 22px;
+    gap: 20px;
+    padding: 10px 14px;
   }
+  /* The new game's tile, ringed white as a selected tile on the home. */
   .icon {
     flex: 0 0 auto;
-    width: 132px;
-    height: 132px;
-    border-radius: 26px;
+    width: 112px;
+    height: 112px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
-    border: 2px solid var(--ink);
+    outline: 2px solid rgba(255, 255, 255, 0.9);
+    outline-offset: 4px;
     background: linear-gradient(150deg, rgba(var(--tint), 0.7), rgba(16, 16, 22, 0.95));
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
-    animation: arrive 420ms var(--ease-out);
+    animation: arrive 420ms var(--ps-spring);
   }
   .icon.has-icon {
-    background: var(--graphite-raised);
+    background: #000;
   }
   .icon.has-icon {
     overflow: hidden;
@@ -532,9 +535,13 @@
     flex-direction: column;
     gap: 4px;
   }
+  .added {
+    font-size: 13px;
+    color: var(--ps-soft);
+  }
   .ready-name {
-    font-size: 22px;
-    font-weight: 800;
+    font-size: 20px;
+    font-weight: 600;
   }
   .check {
     display: inline-flex;
