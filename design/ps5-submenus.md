@@ -73,16 +73,16 @@ previous level is **not** kept visible. Keep that.
 
 Measured on S2 (Game Base card opened from the Control Center):
 
-| What                         | 1600 × 900 frame              | 1280 × 720 design      | Confidence |
-| ---------------------------- | ----------------------------- | ---------------------- | ---------- |
-| Panel left, right            | x 334 – 986                   | x 267 – 789            | measured   |
-| Panel width                  | 652 (0.41 of the screen)      | **522**                | measured   |
-| Panel top, bottom            | y 77 – 752                    | y 62 – 602             | measured   |
-| Panel height                 | 675                           | **540**                | measured   |
-| Horizontal placement         | centre x 660 ≈ the Game Base icon below it (x ≈ 667) | centred over its icon | measured |
-| Background                   | opaque dark slate: rgb(22,25,30) near the top to rgb(35,39,42) lower down | `#16191E` → `#23272A`, top to bottom | measured |
-| Blur behind                  | none visible: the game shows sharply around the panel | no blur | measured (one frame) |
-| Gap to the Control Center row | the panel ends ~90 px (1600) above the centre of the icon row (icons at y ≈ 840) | ~70 px to the icon centres | measured, rough |
+| What                          | 1600 × 900 frame                                                                 | 1280 × 720 design                    | Confidence           |
+| ----------------------------- | -------------------------------------------------------------------------------- | ------------------------------------ | -------------------- |
+| Panel left, right             | x 334 – 986                                                                      | x 267 – 789                          | measured             |
+| Panel width                   | 652 (0.41 of the screen)                                                         | **522**                              | measured             |
+| Panel top, bottom             | y 77 – 752                                                                       | y 62 – 602                           | measured             |
+| Panel height                  | 675                                                                              | **540**                              | measured             |
+| Horizontal placement          | centre x 660 ≈ the Game Base icon below it (x ≈ 667)                             | centred over its icon                | measured             |
+| Background                    | opaque dark slate: rgb(22,25,30) near the top to rgb(35,39,42) lower down        | `#16191E` → `#23272A`, top to bottom | measured             |
+| Blur behind                   | none visible: the game shows sharply around the panel                            | no blur                              | measured (one frame) |
+| Gap to the Control Center row | the panel ends ~90 px (1600) above the centre of the icon row (icons at y ≈ 840) | ~70 px to the icon centres           | measured, rough      |
 
 - So a Control Center card that opens **grows upwards from the bottom row,
   centred on its own icon**. It is a solid dark card with rounded corners,
@@ -99,15 +99,15 @@ Measured on S2 (Game Base card opened from the Control Center):
 
 Measured on S1 (the focused Activity card in the Control Center):
 
-| What                              | 1600 frame               | 1280 × 720 design | Confidence |
-| --------------------------------- | ------------------------ | ----------------- | ---------- |
-| Outline thickness                 | 2–3 px                   | **2 px**          | measured   |
-| Gap between card art and outline  | ~2 px of near-black      | **~2 px** (outline sits just outside the card) | measured |
-| Outline colour, brightest edge    | rgb(237,214,200) to rgb(255,251,255) | near-white | measured |
-| Outline colour, dim edge          | rgb(136,145,151) on the right edge at another height; on the left edge the line is barely visible | grey | measured |
-| Glow outside the outline          | none in this frame: black at 1–2 px outside it | no glow | measured |
-| Focused card vs the others        | ~366 × 438 vs ~300 × 332 (bottoms aligned) | **~293 × 350 vs ~240 × 266**; the focused card is bigger and taller | measured, rough (from a half-scale view) |
-| Gap to the next card              | ~10 px (outline to the next card) | ~8 px | measured |
+| What                             | 1600 frame                                                                                        | 1280 × 720 design                                                   | Confidence                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| Outline thickness                | 2–3 px                                                                                            | **2 px**                                                            | measured                                 |
+| Gap between card art and outline | ~2 px of near-black                                                                               | **~2 px** (outline sits just outside the card)                      | measured                                 |
+| Outline colour, brightest edge   | rgb(237,214,200) to rgb(255,251,255)                                                              | near-white                                                          | measured                                 |
+| Outline colour, dim edge         | rgb(136,145,151) on the right edge at another height; on the left edge the line is barely visible | grey                                                                | measured                                 |
+| Glow outside the outline         | none in this frame: black at 1–2 px outside it                                                    | no glow                                                             | measured                                 |
+| Focused card vs the others       | ~366 × 438 vs ~300 × 332 (bottoms aligned)                                                        | **~293 × 350 vs ~240 × 266**; the focused card is bigger and taller | measured, rough (from a half-scale view) |
+| Gap to the next card             | ~10 px (outline to the next card)                                                                 | ~8 px                                                               | measured                                 |
 
 - The brightness **varies along the outline** (bright bottom, mid-grey
   right, almost invisible left in one still). This supports the travelling
