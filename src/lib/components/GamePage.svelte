@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import { featureReady } from "$lib/state/capabilities";
   import { formatMoney } from "$lib/state/format";
-  import { DOT_COLORS, type Game, type GameState } from "$lib/state/games";
+  import { type Game, type GameState } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
   import { current, records } from "$lib/state/records.svelte";
   import { navItems, type View } from "$lib/state/routes";
@@ -67,13 +67,7 @@
     <dl class="numbers ah-on-art">
       <div>
         <dt>Server</dt>
-        <dd>
-          {#if model.dot}<span
-              class="dot"
-              style="background: {DOT_COLORS[model.dot]}"
-              aria-hidden="true"
-            ></span>{/if}{serverState}
-        </dd>
+        <dd>{serverState}</dd>
       </div>
       <div>
         <dt>REP level</dt>
@@ -194,11 +188,6 @@
     font-size: 24px;
     font-weight: 400;
     white-space: nowrap;
-  }
-  .dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
   }
   .lower {
     flex: 1 1 auto;

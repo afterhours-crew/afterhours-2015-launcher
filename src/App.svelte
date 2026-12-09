@@ -39,6 +39,15 @@
   import World from "$lib/views/World.svelte";
 
   const platform = detectPlatform(navigator.userAgent);
+
+  // The console design is drawn at 1280 × 720 and, like a television
+  // interface, scales with the window: everything keeps its place and size
+  // relative to the screen. The scale fits the width, or the height when the
+  // window is wider than 16:9; a taller window gets more room at the bottom.
+  const DESIGN = { width: 1280, height: 720 };
+  let innerWidth = $state(typeof window === "undefined" ? DESIGN.width : window.innerWidth);
+  let innerHeight = $state(typeof window === "undefined" ? DESIGN.height : window.innerHeight);
+  let scale = $derived(Math.min(innerWidth / DESIGN.width, innerHeight / DESIGN.height) || 1);
   let noticeDismissed = $state(false);
 
   $effect(() => {
@@ -163,7 +172,14 @@
   }
 </script>
 
-<div class="window">
+<svelte:window bind:innerWidth bind:innerHeight />
+
+<div
+  class="window"
+  style:zoom={scale}
+  style:width="{innerWidth / scale}px"
+  style:height="{innerHeight / scale}px"
+>
   {#if view === "home"}
     <!-- The abstract animation loops behind the home; a selected game's art
          fades in over it. -->
@@ -292,7 +308,6 @@
 <style>
   .window {
     position: relative;
-    height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;

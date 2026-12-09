@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import GameRail from "$lib/components/GameRail.svelte";
   import { lastSession } from "$lib/state/garage";
-  import { DOT_COLORS, EMPTY_HERO, type Game, type GameState } from "$lib/state/games";
+  import { EMPTY_HERO, type Game, type GameState } from "$lib/state/games";
   import type { LaunchBarModel } from "$lib/state/launchbar";
   import { library } from "$lib/state/library.svelte";
   import { current, records } from "$lib/state/records.svelte";
@@ -69,13 +69,7 @@
       <dl class="stats">
         <div class="stat">
           <dt>Server</dt>
-          <dd>
-            {#if model.dot}<span
-                class="dot"
-                style="background: {DOT_COLORS[model.dot]}"
-                aria-hidden="true"
-              ></span>{/if}{serverState}
-          </dd>
+          <dd>{serverState}</dd>
         </div>
         <div class="stat">
           <dt>REP level</dt>
@@ -137,12 +131,6 @@
     font-size: 29px;
     line-height: 1.1;
     font-weight: 400;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex: 0 0 auto;
   }
   .body {
     margin: 22px 0 0;
