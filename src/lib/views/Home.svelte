@@ -48,6 +48,13 @@
       return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key.toLowerCase() === "o" && game) open(index);
+    // Nothing highlighted yet (the window just opened): Enter still acts on
+    // the selected tile, as the hint says.
+    const onItem = el instanceof Element ? el.closest("button, a, [data-nav]") : null;
+    if (event.key === "Enter" && !onItem && !event.defaultPrevented) {
+      event.preventDefault();
+      onEnter(index);
+    }
   }
 </script>
 

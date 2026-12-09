@@ -117,6 +117,10 @@
       : null,
   );
 
+  // The console background shows everywhere but on the home with games
+  // (its own art and animation) and the component kit (its own copy).
+  let consoleShown = $derived(view !== "kit" && !(view === "home" && games.length > 0));
+
   let model = $derived(
     launchBarModel({
       platform,
@@ -192,42 +196,29 @@
   style:height="{innerHeight / scale}px"
   style:--centre="{lift}px"
 >
-  {#if view === "kit"}
-    <!-- The component kit draws its own console settings background. -->
-    <span></span>
-  {:else if games.length === 0 && view === "home"}
-    <!-- No games yet: the launcher is all settings-like screens, so it sits
-         on the console's settings background, as Settings does. -->
-    <ConsoleBackdrop />
-  {:else if view === "home"}
-    <!-- The abstract animation loops behind the home; a selected game's art
-         fades in over it. -->
-    <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
-  {:else if setup || view === "add"}
-    <!-- Add a game and the setup wizard: the moving settings background,
-         and the game's cover softly over it while its page or its setup
-         is open. -->
-    <div class="layers">
-      <ConsoleBackdrop />
-      {#if setup}<ArtWash
-          src={COVERS[NFS16.id]!}
-        />{:else if addPage.game && COVERS[addPage.game]}<ArtWash
-          src={COVERS[addPage.game]!}
-        />{/if}
+  <!-- The window's background, one layer for every screen. The console's
+       moving settings background stays the same instance from screen to
+       screen, so its light and particles never start over; screens only
+       fade it in or out, or lay a game's art under or over it. -->
+  <div class="layers">
+    {#if view === "home" && games.length > 0}
+      <!-- The abstract animation loops behind the home; a selected game's
+           art fades in over it. -->
+      <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
+    {:else if pageGame && !launcherView}
+      <!-- A game's page: its art under the settings background, which is
+           faded so the art shows through. -->
+      <Backdrop art={pageGame.art ?? null} />
+    {/if}
+    <div class="console" class:shown={consoleShown}>
+      <ConsoleBackdrop over={!launcherView} />
     </div>
-  {:else if view === "settings"}
-    <!-- Settings sits on the console's settings background. -->
-    <ConsoleBackdrop />
-  {:else if launcherView}
-    <Backdrop dim />
-  {:else}
-    <!-- A game's page: its art fills the window, under the settings
-         background faded so the art shows through. -->
-    <div class="layers">
-      <Backdrop art={pageGame?.art ?? null} />
-      <ConsoleBackdrop over />
-    </div>
-  {/if}
+    {#if setup}
+      <ArtWash src={COVERS[NFS16.id]!} />
+    {:else if view === "add" && addPage.game && COVERS[addPage.game]}
+      <ArtWash src={COVERS[addPage.game]!} />
+    {/if}
+  </div>
   {#if !setup && view !== "kit"}
     <TopBar
       {view}
@@ -363,6 +354,15 @@
   .layers {
     position: absolute;
     inset: 0;
+  }
+  .console {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 420ms ease;
+  }
+  .console.shown {
+    opacity: 1;
   }
   /* Layers over the page keep their own place. */
   .window > .preview,
