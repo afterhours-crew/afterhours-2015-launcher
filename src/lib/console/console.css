@@ -1,0 +1,130 @@
+/* The console kit's shared look, measured from the PS5 system UI at the
+   launcher's 1280 × 720 design (design/console-kit.md). */
+
+:root {
+  --ps-text: #f2f2f3;
+  --ps-soft: #a7a8ae;
+  --ps-dim: rgba(255, 255, 255, 0.46);
+  --ps-line: rgba(255, 255, 255, 0.12);
+  --ps-focus-line: rgba(255, 255, 255, 0.62);
+  --ps-focus-fill: rgba(255, 255, 255, 0.07);
+  --ps-menu-fill: rgba(255, 255, 255, 0.17);
+  --ps-panel: rgba(34, 35, 40, 0.97);
+  --ps-panel-line: rgba(255, 255, 255, 0.1);
+  --ps-blue: #2f6fe0;
+  --ps-radius: 6px;
+  --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Every item the highlight can land on. The highlight is the item's own
+   box (below), not the browser's focus outline. */
+[data-nav] {
+  outline: none;
+}
+[data-nav]:focus-visible {
+  outline: none;
+}
+
+/* A settings row: 20 px label, thin divider, the highlight a thin light
+   box with a faint fill. */
+.ps-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 18px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--ps-radius);
+  color: var(--ps-text);
+  text-align: left;
+  font-size: 20px;
+  font-weight: 400;
+  background: transparent;
+  transition:
+    background 120ms var(--ps-ease),
+    border-color 120ms var(--ps-ease);
+}
+.ps-row::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 1px;
+  background: var(--ps-line);
+}
+.ps-row:focus {
+  border-color: var(--ps-focus-line);
+  background: var(--ps-focus-fill);
+}
+.ps-row:focus::after {
+  opacity: 0;
+}
+.ps-row .ps-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ps-row .ps-desc {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ps-soft);
+}
+.ps-row .ps-value {
+  flex: 0 0 auto;
+  font-size: 15px;
+  color: var(--ps-soft);
+}
+.ps-row:disabled {
+  color: var(--ps-dim);
+}
+
+/* A small heading over a group of rows ("Registered networks"). */
+.ps-section {
+  margin: 22px 18px 6px;
+  font-size: 14px;
+  color: var(--ps-soft);
+}
+
+/* Panels for overlays: dropdowns, the keyboard, dialogs, options. */
+.ps-panel {
+  background: var(--ps-panel);
+  border: 1px solid var(--ps-panel-line);
+  border-radius: 10px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  color: var(--ps-text);
+}
+.ps-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  animation: ps-fade 140ms var(--ps-ease);
+}
+@keyframes ps-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ps-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes ps-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-scrim,
+  .ps-panel {
+    animation: none !important;
+  }
+}

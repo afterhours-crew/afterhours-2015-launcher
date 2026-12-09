@@ -30,6 +30,7 @@
   import Garage from "$lib/views/Garage.svelte";
   import GameFiles from "$lib/views/GameFiles.svelte";
   import Home from "$lib/views/Home.svelte";
+  import Kit from "$lib/views/Kit.svelte";
   import Logs from "$lib/views/Logs.svelte";
   import MapView from "$lib/views/Map.svelte";
   import Profile from "$lib/views/Profile.svelte";
@@ -185,7 +186,10 @@
   style:height="{innerHeight / scale}px"
   style:--centre="{lift}px"
 >
-  {#if view === "home"}
+  {#if view === "kit"}
+    <!-- The component kit draws its own console settings background. -->
+    <span></span>
+  {:else if view === "home"}
     <!-- The abstract animation loops behind the home; a selected game's art
          fades in over it. -->
     <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
@@ -197,7 +201,7 @@
     <!-- A game's page: its art in a band across the top, slate below. -->
     <Backdrop band art={pageGame?.art ?? null} />
   {/if}
-  {#if !setup}
+  {#if !setup && view !== "kit"}
     <TopBar
       {view}
       onNavigate={(v, section) => router.go(v, section)}
@@ -250,7 +254,9 @@
     <div in:toastIn><UpdateBanner /></div>
   {/if}
 
-  {#if setup}
+  {#if view === "kit"}
+    <Kit />
+  {:else if setup}
     <Setup
       {platform}
       onDone={() => {

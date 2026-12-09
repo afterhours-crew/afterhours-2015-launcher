@@ -1,0 +1,56 @@
+<script lang="ts">
+  import Keyboard from "./Keyboard.svelte";
+  import "./console.css";
+
+  // A text setting, as the console's "Password" row: the row shows the text
+  // (dots for a password) and Cross opens the on-screen keyboard to edit it.
+  let {
+    label,
+    value = $bindable(""),
+    placeholder = "Not set",
+    password = false,
+    maxLength = Infinity,
+  }: {
+    label: string;
+    value?: string;
+    placeholder?: string;
+    password?: boolean;
+    maxLength?: number;
+  } = $props();
+
+  let open = $state(false);
+  let shown = $derived(
+    value ? (password ? "•".repeat(Math.min(value.length, 12)) : value) : placeholder,
+  );
+</script>
+
+<button type="button" class="ps-row" data-nav aria-haspopup="dialog" onclick={() => (open = true)}>
+  <span class="ps-label">{label}</span>
+  <span class="ps-value" class:empty={!value}>{shown}</span>
+</button>
+
+{#if open}
+  <Keyboard
+    title={label}
+    {value}
+    {password}
+    {maxLength}
+    onDone={(text) => {
+      value = text;
+      open = false;
+    }}
+    onCancel={() => (open = false)}
+  />
+{/if}
+
+<style>
+  .ps-value {
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .empty {
+    color: var(--ps-dim);
+  }
+</style>

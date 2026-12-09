@@ -16,6 +16,7 @@ export const VIEWS = [
   "logs",
   "files",
   "settings",
+  "kit",
 ] as const;
 export type View = (typeof VIEWS)[number];
 
@@ -55,6 +56,7 @@ export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
   "add",
   "setup",
   "settings",
+  "kit",
 ]);
 
 /**
