@@ -38,10 +38,34 @@
   let addIndex = $derived(games.length);
   let shift = $derived(selected * (SIDE + GAP));
 
+  // The selected tile holds the highlight from the start, so the arrows,
+  // Enter and a controller act on the row at once.
+  $effect(() => {
+    const tile = tiles[selected];
+    if (tile && (document.activeElement === document.body || !document.activeElement)) {
+      tile.focus({ preventScroll: true });
+    }
+  });
+
+  /** Moves along the row from outside it (Home.svelte: nothing highlighted). */
+  export function step(key: string): boolean {
+    const next = railStep(selected, key, count);
+    if (next === null) return false;
+    onSelect(next);
+    tiles[next]?.focus({ preventScroll: true });
+    return true;
+  }
+
   function keydown(event: KeyboardEvent, index: number) {
     if (event.key === "Enter") {
       event.preventDefault();
       onEnter(index);
+      return;
+    }
+    // Down opens the selected tile: the game's page, or the supported list.
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      onOpen(index);
       return;
     }
     const next = railStep(index, event.key, count);

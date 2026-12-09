@@ -124,3 +124,20 @@ export class PadReader {
     return actions;
   }
 }
+
+/** The right stick scrolls; below this much tilt it rests. */
+export const SCROLL_DEAD_ZONE = 0.2;
+/** Pixels a second at full tilt. */
+export const SCROLL_SPEED = 1400;
+
+/**
+ * How far the right stick scrolls in `ms` milliseconds at tilt `axis`
+ * (-1 up to 1 down): nothing in the dead zone, then faster the further it
+ * is pushed (eased, so a light push reads line by line).
+ */
+export function stickScroll(axis: number, ms: number): number {
+  const tilt = Math.abs(axis);
+  if (tilt < SCROLL_DEAD_ZONE) return 0;
+  const strength = (Math.min(tilt, 1) - SCROLL_DEAD_ZONE) / (1 - SCROLL_DEAD_ZONE);
+  return Math.sign(axis) * strength * strength * SCROLL_SPEED * (ms / 1000);
+}

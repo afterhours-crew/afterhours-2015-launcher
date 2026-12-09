@@ -1,4 +1,5 @@
-import { PAD_KEYS, PadReader, padFamily, type PadAction, type PadFamily } from "./pad";
+import { scroller } from "./focus";
+import { PAD_KEYS, PadReader, padFamily, stickScroll, type PadAction, type PadFamily } from "./pad";
 
 // What the player is using right now, a controller or the keyboard and
 // mouse, and which controller: the hints show that controller's buttons,
@@ -21,13 +22,23 @@ export function startPad(): void {
   installed = true;
   const reader = new PadReader();
   let frame = 0;
+  let last = performance.now();
   const connected = () => [...navigator.getGamepads()].find((p) => p?.connected) ?? null;
 
   const poll = () => {
     const pad =
       [...navigator.getGamepads()].find((p) => p?.connected && p.mapping === "standard") ?? null;
     const active = document.visibilityState === "visible" && document.hasFocus();
-    const actions = reader.read(pad, active, performance.now());
+    const now = performance.now();
+    const actions = reader.read(pad, active, now);
+    // The right stick scrolls the page the highlight is on, or the page's
+    // main list when nothing is highlighted, items to pick or not.
+    const step = pad && active ? stickScroll(pad.axes[3] ?? 0, Math.min(now - last, 50)) : 0;
+    last = now;
+    if (step !== 0) {
+      input.mode = "pad";
+      (scroller(document.activeElement) ?? mainList())?.scrollBy({ top: step });
+    }
     if (pad && actions.length > 0) {
       input.mode = "pad";
       input.family = padFamily(pad.id);
@@ -78,4 +89,20 @@ function send(action: PadAction): void {
   if (action === "activate" && !event.defaultPrevented && focused instanceof HTMLElement) {
     if (focused !== document.body) focused.click();
   }
+}
+
+/** The largest list on screen that can scroll: the page's main one. */
+function mainList(): HTMLElement | null {
+  let best: HTMLElement | null = null;
+  let area = 0;
+  for (const el of document.querySelectorAll<HTMLElement>(".window *")) {
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width * box.height > area) {
+      area = box.width * box.height;
+      best = el;
+    }
+  }
+  return best;
 }

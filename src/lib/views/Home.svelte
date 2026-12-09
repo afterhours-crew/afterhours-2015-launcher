@@ -25,6 +25,7 @@
   } = $props();
 
   let index = $derived(Math.min(library.picked, games.length));
+  let rail: { step: (key: string) => boolean } | undefined = $state();
   let game = $derived(games[index] ?? null);
 
   let profile = $derived(current(records.profile));
@@ -55,6 +56,15 @@
       event.preventDefault();
       onEnter(index);
     }
+    // The arrows move along the row and Down opens the tile, from anywhere.
+    if (!onItem && !event.defaultPrevented) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        open(index);
+      } else if (rail?.step(event.key)) {
+        event.preventDefault();
+      }
+    }
   }
 </script>
 
@@ -62,6 +72,7 @@
 
 <main>
   <GameRail
+    bind:this={rail}
     {games}
     icons={library.icons}
     selected={index}

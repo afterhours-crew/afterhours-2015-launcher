@@ -35,9 +35,11 @@
 <svelte:window onkeydown={keydown} />
 
 <nav aria-label="Launcher">
-  {#if input.mode === "pad"}<PadButton button="previous" family={input.family} />{:else}<KeyCap
-      label="Q"
-    />{/if}
+  <span class="mark first"
+    >{#if input.mode === "pad"}<PadButton button="previous" family={input.family} />{:else}<KeyCap
+        label="Q"
+      />{/if}</span
+  >
   {#each TABS as tab (tab.id)}
     <button
       type="button"
@@ -46,9 +48,11 @@
       onclick={() => onNavigate(tab.id)}>{tab.label}</button
     >
   {/each}
-  {#if input.mode === "pad"}<PadButton button="next" family={input.family} />{:else}<KeyCap
-      label="E"
-    />{/if}
+  <span class="mark last"
+    >{#if input.mode === "pad"}<PadButton button="next" family={input.family} />{:else}<KeyCap
+        label="E"
+      />{/if}</span
+  >
 </nav>
 
 <style>
@@ -62,10 +66,14 @@
     /* --centre: half of a taller window's extra height (App.svelte). */
     padding: calc(64px + var(--centre, 0px)) 67px 0;
   }
-  nav > :global(kbd:first-child) {
+  /* The shoulder marks keep clear of the pill of a tab at either end. */
+  .mark {
+    display: inline-flex;
+  }
+  .mark.first {
     margin-right: 16px;
   }
-  nav > :global(kbd:last-child) {
+  .mark.last {
     margin-left: 18px;
   }
   .tab {

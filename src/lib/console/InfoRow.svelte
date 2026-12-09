@@ -4,7 +4,8 @@
 
   // A read-only line of a settings page, as the console's "Console
   // Information": a label and its value. Long values (paths, hashes) go
-  // under the label. The highlight does not land on it.
+  // under the label. The highlight lands on it as on any row, so the D-pad
+  // walks a whole page and the page scrolls with it; it does nothing.
   let {
     label,
     value = null,
@@ -23,7 +24,7 @@
   } = $props();
 </script>
 
-<div class="info" class:stack>
+<div class="info ps-hl" class:stack data-nav data-nav-quiet tabindex="-1">
   <span class="label">{label}</span>
   {#if children}<span class="value">{@render children()}</span>
   {:else}<span class="value" class:mono>{value ?? "—"}</span>{/if}
@@ -39,8 +40,21 @@
     min-height: var(--ps-info-height);
     padding: var(--ps-info-pad);
     box-sizing: border-box;
-    border-bottom: 1px solid var(--ps-line);
+    border-radius: var(--ps-radius);
     margin: 0 0;
+  }
+  /* The line under it, as under every row; hidden while highlighted. */
+  .info::after {
+    content: "";
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: -1px;
+    height: 1px;
+    background: var(--ps-line);
+  }
+  .info:focus::after {
+    opacity: 0;
   }
   .label {
     flex: 0 0 auto;

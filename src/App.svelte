@@ -167,6 +167,8 @@
             { key: "Enter", label: "Select" },
             { key: "Esc", label: "Back", action: () => router.go("home") },
             { key: "P", label: model.play.label, action: play },
+            // Driver and Logs have tabs across the top: the shoulders switch them.
+            ...(view === "profile" || view === "logs" ? [{ key: "Q E", label: "Tabs" }] : []),
           ],
   );
 

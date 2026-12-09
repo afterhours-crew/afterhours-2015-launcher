@@ -87,6 +87,33 @@ function reveal(el: HTMLElement, smooth: boolean): void {
   }
 }
 
+/** The box that scrolls an item's page: its nearest scrolling ancestor. */
+export function scroller(from: Element | null): HTMLElement | null {
+  for (
+    let box = from?.parentElement ?? null;
+    box && box !== document.body;
+    box = box.parentElement
+  ) {
+    const style = getComputedStyle(box);
+    if (/(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1)
+      return box;
+  }
+  return null;
+}
+
+/**
+ * Scrolls the page an item sits in by a step, up (-1) or down (1). Says
+ * whether there was more page that way.
+ */
+function scrollFrom(from: Element, way: 1 | -1): boolean {
+  const box = scroller(from);
+  if (!box) return false;
+  const room = way > 0 ? box.scrollHeight - box.clientHeight - box.scrollTop : box.scrollTop;
+  if (room < 1) return false;
+  box.scrollBy({ top: way * Math.min(room, box.clientHeight * 0.4), behavior: "smooth" });
+  return true;
+}
+
 export function highlight(el: HTMLElement | null | undefined): void {
   if (!el) return;
   el.focus({ preventScroll: true });
@@ -105,6 +132,9 @@ export function highlight(el: HTMLElement | null | undefined): void {
 function landing(target: HTMLElement, from: HTMLElement, all: HTMLElement[]): HTMLElement {
   const group = target.closest("[data-nav-group]");
   if (!group || group === from.closest("[data-nav-group]")) return target;
+  // Coming from a list inside this one (a page's tab row): go where the
+  // arrow points, not back to the page's top, which is that list itself.
+  if (group.contains(from)) return target;
   const inGroup = all.filter((el) => group.contains(el));
   const current = inGroup.find(
     (el) =>
@@ -195,6 +225,8 @@ function keydown(event: KeyboardEvent) {
     if (target) {
       highlight(landing(target, active, all));
       play("move");
+    } else if ((dir === "up" || dir === "down") && scrollFrom(active, dir === "down" ? 1 : -1)) {
+      // Nothing to highlight that way but more page: it scrolls on.
     } else {
       // Nothing that way: a dull knock, and the highlight nudges.
       play("edge");

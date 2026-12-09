@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { PAD_KEYS, PadReader, REPEAT_AFTER, REPEAT_EVERY, padFamily } from "./pad";
+import {
+  PAD_KEYS,
+  PadReader,
+  REPEAT_AFTER,
+  REPEAT_EVERY,
+  SCROLL_SPEED,
+  padFamily,
+  stickScroll,
+} from "./pad";
 
 function pad(pressed: number[] = [], axes: [number, number] = [0, 0], id = "Xbox Wireless") {
   return {
@@ -70,5 +78,14 @@ describe("a controller", () => {
     expect(padFamily("8BitDo Pro 2")).toBe("xbox");
     expect(PAD_KEYS.activate).toBe("Enter");
     expect(PAD_KEYS.back).toBe("Escape");
+  });
+
+  it("scrolls with the right stick: nothing at rest, faster the further it is pushed", () => {
+    expect(stickScroll(0.1, 16)).toBe(0);
+    expect(stickScroll(-0.15, 16)).toBe(0);
+    expect(stickScroll(1, 1000)).toBe(SCROLL_SPEED);
+    expect(stickScroll(-1, 1000)).toBe(-SCROLL_SPEED);
+    expect(stickScroll(0.6, 1000)).toBeGreaterThan(0);
+    expect(stickScroll(0.6, 1000)).toBeLessThan(stickScroll(0.9, 1000));
   });
 });

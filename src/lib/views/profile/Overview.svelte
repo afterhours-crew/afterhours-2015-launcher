@@ -18,7 +18,6 @@
     collectionRows,
     driverCard,
     recordedStats,
-    repCategories,
     repProgress,
     speedList,
     tableTiles,
@@ -31,7 +30,7 @@
   import { followStory } from "$lib/state/story-follow.svelte";
 
   // Driver › Overview (G1b): who the driver is, the story in two lines,
-  // REP by category, the driving stats, the cars and the collection. Stats
+  // the driving stats, the cars and the collection. Stats
   // are the raw stored integers: the game's units for distance, time and
   // speed are not confirmed, and the note under them says so.
   let { profile }: { profile: Profile } = $props();
@@ -39,7 +38,6 @@
   let now = $derived(new Date());
   let card = $derived(driverCard(profile, now));
   let progress = $derived(repProgress(profile.reputation));
-  let categories = $derived(repCategories(profile.reputation, profile.tables));
   let stats = $derived(
     recordedStats(tableTiles(profile.tables?.["GameplayStatsTable"], profile.cars)),
   );
@@ -136,25 +134,6 @@
       ? "Open in the game · coming in a future update"
       : "Opens after the prologue"}
   />
-{/if}
-
-{#if categories}
-  <div class="ps-section">REP by category</div>
-  <div class="block">
-    <div class="categories">
-      {#each categories as row (row.key)}
-        <span class="tag" style="background: {row.color}">{row.label}</span>
-        <div class="track" aria-hidden="true">
-          <div style="width: {Math.round(row.fraction * 100)}%; background: {row.color}"></div>
-        </div>
-        <span class="score" class:zero={row.fraction === 0}>{row.score}</span>
-      {/each}
-    </div>
-    <p class="note">
-      Each event type earns its own REP. Medals come from the prestige table in your save; what each
-      value means is not decoded yet.
-    </p>
-  </div>
 {/if}
 
 <div class="ps-section">Driving stats</div>
@@ -286,20 +265,11 @@
     font-size: 17px;
   }
   .bar,
-  .track {
-    height: 6px;
-    border-radius: 3px;
-    background: rgba(255, 255, 255, 0.12);
-    overflow: hidden;
-  }
   .fill {
     min-width: 6px;
     height: 100%;
     border-radius: 3px;
     background: var(--ps-text);
-  }
-  .track > div {
-    height: 100%;
   }
   .block {
     margin: 8px 18px;
@@ -307,34 +277,6 @@
     border-radius: var(--ps-radius);
     background: rgba(255, 255, 255, 0.04);
     color: var(--ps-soft);
-  }
-  .categories {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr) 80px;
-    gap: 12px 16px;
-    align-items: center;
-  }
-  .tag {
-    justify-self: start;
-    padding: 2px 10px;
-    border-radius: 999px;
-    color: var(--on-ink);
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .score {
-    text-align: right;
-    font-size: 15px;
-    color: var(--ps-text);
-    font-variant-numeric: tabular-nums;
-  }
-  .zero {
-    color: var(--ps-dim);
-  }
-  .note {
-    margin: 14px 0 0;
-    font-size: 14px;
-    line-height: 1.5;
   }
   .histogram {
     display: grid;

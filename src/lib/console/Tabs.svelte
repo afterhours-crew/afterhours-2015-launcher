@@ -3,8 +3,9 @@
 
   // A row of tabs inside a page (a section's own sub-pages), as the
   // console's tab rows: plain labels, the open one with an underline that
-  // slides to it. Cross (Enter) or a click opens a tab; the highlight moves
-  // along the row with left and right.
+  // slides to it. Moving the highlight onto a tab opens it at once (left and
+  // right walk the row); a click opens one too. L1 / R1 (LB / RB, or Q / E)
+  // switch tabs from anywhere on the page.
   let {
     items,
     value = $bindable(),
@@ -43,7 +44,32 @@
     value = id;
     onselect?.(id);
   }
+
+  function shoulder(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const el = event.target as HTMLElement | null;
+    if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)))
+      return;
+    // An overlay (a dialog, the keyboard) keeps its own keys.
+    if (document.querySelectorAll("[data-nav-scope]").length > 1) return;
+    const key = event.key.toLowerCase();
+    if (key !== "q" && key !== "e") return;
+    const open_ = items.filter((item) => !item.disabled);
+    const from = open_.findIndex((item) => item.id === value);
+    const next = open_[key === "q" ? from - 1 : from + 1];
+    if (!next) return;
+    event.preventDefault();
+    const inside = strip?.contains(document.activeElement);
+    open(next.id);
+    if (inside) {
+      requestAnimationFrame(() =>
+        strip?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
+      );
+    }
+  }
 </script>
+
+<svelte:window onkeydown={shoulder} />
 
 <div
   class="tabs"
@@ -62,6 +88,7 @@
       aria-selected={item.id === value}
       aria-current={item.id === value ? "page" : undefined}
       disabled={item.disabled}
+      onfocus={() => open(item.id)}
       onclick={() => open(item.id)}>{item.label}</button
     >
   {/each}
