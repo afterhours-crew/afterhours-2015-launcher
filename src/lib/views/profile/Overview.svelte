@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import IconArchive from "@tabler/icons-svelte/icons/archive";
   import IconFlag3 from "@tabler/icons-svelte/icons/flag-3";
   import IconMap2 from "@tabler/icons-svelte/icons/map-2";
@@ -68,7 +69,7 @@
 </script>
 
 <div class="ps-section">Driver</div>
-<div class="who">
+<div class="who" use:passive>
   <Avatar name={card.name} color={session.settings.avatar} size={56} />
   <span class="names">
     <span class="name">{card.name}</span>
@@ -88,7 +89,7 @@
     />{:else}{card.bank}{/if}
 </InfoRow>
 {#if progress}
-  <div class="progress">
+  <div class="progress" use:passive>
     <div class="progress-text">
       <span>{progress.title}</span>
       <span class="soft">{progress.detail}</span>
@@ -166,6 +167,7 @@
   {#if showSpeed}
     <div
       class="block histogram"
+      use:passive
       role="img"
       aria-label="Finishing positions: {speed.positions
         .map((p) => `${p.label} ${p.count}`)

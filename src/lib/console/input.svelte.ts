@@ -41,6 +41,7 @@ export function startPad(): void {
     }
     if (pad && actions.length > 0) {
       input.mode = "pad";
+      document.documentElement.removeAttribute("data-pointer");
       input.family = padFamily(pad.id);
     }
     for (const action of actions) send(action);
@@ -56,21 +57,28 @@ export function startPad(): void {
   });
   if (connected()) start();
 
-  const toKeys = () => {
+  // The mouse in use is marked on the page (html[data-pointer]), so
+  // display-only fields show no highlight for it (console.css).
+  const pointer = (on: boolean) => {
+    if (on) document.documentElement.setAttribute("data-pointer", "");
+    else document.documentElement.removeAttribute("data-pointer");
+  };
+  const toKeys = (byPointer: boolean) => {
     input.mode = "keys";
+    pointer(byPointer);
   };
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.isTrusted) toKeys();
+      if (event.isTrusted) toKeys(false);
     },
     true,
   );
-  window.addEventListener("pointerdown", toKeys, true);
+  window.addEventListener("pointerdown", () => toKeys(true), true);
   window.addEventListener(
     "pointermove",
     (event) => {
-      if (event.isTrusted && (event.movementX !== 0 || event.movementY !== 0)) toKeys();
+      if (event.isTrusted && (event.movementX !== 0 || event.movementY !== 0)) toKeys(true);
     },
     true,
   );

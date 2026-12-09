@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import type { Glyph as Icon } from "$lib/components/glyph";
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
@@ -280,7 +281,7 @@
   <Notice
     >Copy this session's summary, with the files to attach, into your report. Nothing is uploaded.</Notice
   >
-  <div class="check" role="note" aria-labelledby="check-title">
+  <div class="check" role="note" aria-labelledby="check-title" use:passive>
     <h3 id="check-title">
       <IconAlertTriangle size={20} stroke={2} aria-hidden="true" />Check before you share
     </h3>

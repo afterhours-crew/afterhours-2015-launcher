@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { passive } from "./passive";
   import "./console.css";
 
   // A read-only line of a settings page, as the console's "Console
   // Information": a label and its value. Long values (paths, hashes) go
-  // under the label. The highlight lands on it as on any row, so the D-pad
-  // walks a whole page and the page scrolls with it; it does nothing.
+  // under the label. The keys and a controller land on it as on any row,
+  // so they walk a whole page and it scrolls along; it does nothing
+  // (passive.ts).
   let {
     label,
     value = null,
@@ -24,7 +26,7 @@
   } = $props();
 </script>
 
-<div class="info ps-hl" class:stack data-nav data-nav-quiet tabindex="-1">
+<div class="info" class:stack use:passive>
   <span class="label">{label}</span>
   {#if children}<span class="value">{@render children()}</span>
   {:else}<span class="value" class:mono>{value ?? "—"}</span>{/if}

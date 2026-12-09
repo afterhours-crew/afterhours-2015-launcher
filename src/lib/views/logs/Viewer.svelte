@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import { untrack } from "svelte";
   import Button from "$lib/console/Button.svelte";
   import CheckRow from "$lib/console/CheckRow.svelte";
@@ -250,7 +251,7 @@
     {#if file.text.length === 0}
       <Notice>This file is empty.</Notice>
     {:else}
-      <pre class="block raw">{file.text}</pre>
+      <pre class="block raw" use:passive>{file.text}</pre>
     {/if}
   {/if}
 {/if}

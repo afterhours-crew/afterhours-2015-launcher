@@ -3,16 +3,18 @@
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconCircleCheck from "@tabler/icons-svelte/icons/circle-check";
   import IconInfoCircle from "@tabler/icons-svelte/icons/info-circle";
+  import { passive } from "./passive";
   import "./console.css";
 
   // A line of explanation inside a page, as the console's notes under a
   // setting: an icon and a sentence on a faint panel. Warnings in amber,
-  // done in green, otherwise plain. Not something the highlight lands on.
+  // done in green, otherwise plain. The keys and a controller land on it
+  // (it does nothing), so a page can be walked to its end.
   let { kind = "info", children }: { kind?: "info" | "warn" | "done"; children: Snippet } =
     $props();
 </script>
 
-<div class="notice {kind}" role={kind === "warn" ? "alert" : "note"}>
+<div class="notice {kind}" role={kind === "warn" ? "alert" : "note"} use:passive>
   {#if kind === "warn"}<IconAlertTriangle size={20} stroke={1.7} aria-hidden="true" />
   {:else if kind === "done"}<IconCircleCheck size={20} stroke={1.7} aria-hidden="true" />
   {:else}<IconInfoCircle size={20} stroke={1.7} aria-hidden="true" />{/if}

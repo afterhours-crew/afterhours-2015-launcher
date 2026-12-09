@@ -152,6 +152,17 @@
   pointer-events: none;
 }
 
+/* Display-only fields (passive.ts) show no highlight while the mouse is in
+   use; the keys and a controller still land on them. */
+html[data-pointer] [data-nav-passive]:focus {
+  border-color: transparent;
+  background-color: transparent;
+}
+html[data-pointer] [data-nav-passive]:focus::before {
+  animation: none;
+  opacity: 0;
+}
+
 /* ---------- Settings rows ---------- */
 .ps-row {
   display: flex;

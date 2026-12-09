@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import type { Profile } from "$lib/api/types";
   import Avatar from "$lib/components/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
@@ -51,7 +52,7 @@
 </script>
 
 <div class="ps-section">Picture</div>
-<div class="preview">
+<div class="preview" use:passive>
   <Avatar {name} color={draft} size={72} />
   <span class="caption">
     <span class="who">{name}</span>

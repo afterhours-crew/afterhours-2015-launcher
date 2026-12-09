@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import { onDestroy, untrack } from "svelte";
   import IconArchive from "@tabler/icons-svelte/icons/archive";
   import IconCar from "@tabler/icons-svelte/icons/car";
@@ -339,7 +340,7 @@
     {/if}
   {:else}
     {#if banner}
-      <div class="banner">
+      <div class="banner" use:passive>
         {#if picture && car}
           <CarImage {picture} alt={carName(car)} ratio="11 / 2" icon={36} radius="0" />
         {:else}

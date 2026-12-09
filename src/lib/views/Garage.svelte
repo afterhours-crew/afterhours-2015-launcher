@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import { untrack } from "svelte";
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
@@ -108,7 +109,7 @@
     {/if}
     {#if last.message}
       <div class="ps-section">Messages</div>
-      <div class="block message">
+      <div class="block message" use:passive>
         <span class="badge" aria-hidden="true"><Mark height={14} /></span>
         <span class="body">
           <span class="from"

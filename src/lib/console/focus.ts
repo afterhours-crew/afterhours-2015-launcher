@@ -101,19 +101,6 @@ export function scroller(from: Element | null): HTMLElement | null {
   return null;
 }
 
-/**
- * Scrolls the page an item sits in by a step, up (-1) or down (1). Says
- * whether there was more page that way.
- */
-function scrollFrom(from: Element, way: 1 | -1): boolean {
-  const box = scroller(from);
-  if (!box) return false;
-  const room = way > 0 ? box.scrollHeight - box.clientHeight - box.scrollTop : box.scrollTop;
-  if (room < 1) return false;
-  box.scrollBy({ top: way * Math.min(room, box.clientHeight * 0.4), behavior: "smooth" });
-  return true;
-}
-
 export function highlight(el: HTMLElement | null | undefined): void {
   if (!el) return;
   el.focus({ preventScroll: true });
@@ -225,8 +212,6 @@ function keydown(event: KeyboardEvent) {
     if (target) {
       highlight(landing(target, active, all));
       play("move");
-    } else if ((dir === "up" || dir === "down") && scrollFrom(active, dir === "down" ? 1 : -1)) {
-      // Nothing to highlight that way but more page: it scrolls on.
     } else {
       // Nothing that way: a dull knock, and the highlight nudges.
       play("edge");
@@ -311,6 +296,9 @@ function focusout() {
 function pointermove(event: PointerEvent) {
   if (event.pointerType !== "mouse" || (event.movementX === 0 && event.movementY === 0)) return;
   const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-nav]");
+  // Display-only fields take the highlight from the keys and a controller,
+  // not from the pointer passing over them.
+  if (el?.hasAttribute("data-nav-passive")) return;
   if (el && items().includes(el) && document.activeElement !== el) {
     el.focus({ preventScroll: true });
     last = el;

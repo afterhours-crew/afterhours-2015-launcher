@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import { untrack } from "svelte";
   import { api } from "$lib/api/tauri";
   import type { OutputLine } from "$lib/api/types";
@@ -75,7 +76,7 @@
 {#if rows.length === 0}
   <Notice>Nothing yet. Picking, connecting to and stopping {name} will be noted here.</Notice>
 {:else}
-  <div class="block" role="log" aria-label="Connections · {name}">
+  <div class="block" role="log" aria-label="Connections · {name}" use:passive>
     {#each rows as row, i (i)}
       <div class="line">
         <span>{row.time}</span>
