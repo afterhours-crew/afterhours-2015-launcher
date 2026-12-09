@@ -15,7 +15,6 @@
     side = false,
     ambient = false,
     band = false,
-    glass = false,
     art = "garage",
     tint = null,
   }: {
@@ -26,9 +25,6 @@
     ambient?: boolean;
     /** A game's page: its art only in a band across the top, slate below. */
     band?: boolean;
-    /** A game's page: the art fills the window under a dark glass, a little
-     * lighter towards the right, from top to bottom. */
-    glass?: boolean;
     art?: "garage" | null;
     /** "r,g,b": a glow in the selected game's colour. */
     tint?: string | null;
@@ -46,7 +42,7 @@
   {/if}
   <div class="photo" class:shown={art === "garage"} style:background-image="url({garage})"></div>
   {#if tint}<div class="glow" style="--tint: {tint}"></div>{/if}
-  <div class="shade" class:dim class:radial class:side class:glass></div>
+  <div class="shade" class:dim class:radial class:side></div>
 </div>
 
 <style>
@@ -176,16 +172,6 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(0deg, var(--shade) 0%, rgba(14, 12, 17, 0) 40%);
-  }
-  .shade.glass {
-    background: linear-gradient(
-      90deg,
-      rgba(13, 13, 17, 0.84) 0%,
-      rgba(13, 13, 17, 0.74) 55%,
-      rgba(13, 13, 17, 0.5) 100%
-    );
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
   }
   .shade.dim {
     background:

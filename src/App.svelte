@@ -188,6 +188,10 @@
   {#if view === "kit"}
     <!-- The component kit draws its own console settings background. -->
     <span></span>
+  {:else if games.length === 0 && (view === "home" || view === "add")}
+    <!-- No games yet: the launcher is all settings-like screens, so it sits
+         on the console's settings background, as Settings does. -->
+    <ConsoleBackdrop />
   {:else if view === "home"}
     <!-- The abstract animation loops behind the home; a selected game's art
          fades in over it. -->
@@ -200,8 +204,12 @@
   {:else if launcherView}
     <Backdrop dim />
   {:else}
-    <!-- A game's page: its art fills the window under a dark glass. -->
-    <Backdrop glass art={pageGame?.art ?? null} />
+    <!-- A game's page: its art fills the window, under the settings
+         background faded so the art shows through. -->
+    <div class="layers">
+      <Backdrop art={pageGame?.art ?? null} />
+      <ConsoleBackdrop over />
+    </div>
   {/if}
   {#if !setup && view !== "kit"}
     <TopBar
@@ -334,6 +342,10 @@
   .window > :global(nav),
   .window > :global(footer) {
     flex-shrink: 0;
+  }
+  .layers {
+    position: absolute;
+    inset: 0;
   }
   /* Layers over the page keep their own place. */
   .window > .preview,

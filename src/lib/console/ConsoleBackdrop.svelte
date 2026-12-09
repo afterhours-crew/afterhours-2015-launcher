@@ -2,7 +2,9 @@
   // The console's settings background: dark grey-blue, a soft beam of light
   // from the top left that drifts slowly, and floating light particles (as
   // behind the PS5's Power Options screen). Seeded, so it looks the same
-  // each time. Fills its positioned parent; sits behind everything.
+  // each time. Fills its positioned parent; sits behind everything. `over`
+  // lays it over a game's art, faded, so the art shows through.
+  let { over = false }: { over?: boolean } = $props();
   const PARTICLES = Array.from({ length: 26 }, (_, i) => {
     const r = (n: number) => (((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1;
     return {
@@ -17,7 +19,7 @@
   });
 </script>
 
-<div class="backdrop" aria-hidden="true">
+<div class="backdrop" class:over aria-hidden="true">
   <div class="beam"></div>
   <div class="particles">
     {#each PARTICLES as p, i (i)}
@@ -38,6 +40,19 @@
     background:
       radial-gradient(ellipse 70% 90% at 12% -10%, rgba(255, 255, 255, 0.13), rgba(0, 0, 0, 0) 60%),
       linear-gradient(180deg, #24262c 0%, #17181c 100%);
+  }
+  /* Over a game's art: the same light, the slate let through. */
+  .backdrop.over {
+    background:
+      radial-gradient(ellipse 70% 90% at 12% -10%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0) 60%),
+      linear-gradient(
+        90deg,
+        rgba(23, 24, 28, 0.86) 0%,
+        rgba(23, 24, 28, 0.74) 55%,
+        rgba(23, 24, 28, 0.55) 100%
+      );
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
   }
   .beam {
     position: absolute;
