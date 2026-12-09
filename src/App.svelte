@@ -15,6 +15,7 @@
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import Button from "$lib/console/Button.svelte";
   import Notification from "$lib/console/Notification.svelte";
+  import { startPad } from "$lib/console/input.svelte";
   import { hasCapability } from "$lib/state/capabilities";
   import { NFS16, addedGames, gameState } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
@@ -106,6 +107,9 @@
       if (!library.icons[game.id]) untrack(() => void library.loadIcon(game.id));
     }
   });
+
+  // A controller drives the window as the keys do, from the start.
+  $effect(() => startPad());
 
   let notice = $derived(
     session.serverTag && !noticeDismissed

@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { View } from "$lib/state/routes";
   import KeyCap from "./KeyCap.svelte";
+  import PadButton from "$lib/console/PadButton.svelte";
+  import { input } from "$lib/console/input.svelte";
 
   // The launcher's own sections under the top row: Games, Add a game,
   // Settings. Q and E step through them from anywhere but a text field, the
@@ -33,7 +35,9 @@
 <svelte:window onkeydown={keydown} />
 
 <nav aria-label="Launcher">
-  <KeyCap label="Q" />
+  {#if input.mode === "pad"}<PadButton button="previous" family={input.family} />{:else}<KeyCap
+      label="Q"
+    />{/if}
   {#each TABS as tab (tab.id)}
     <button
       type="button"
@@ -42,7 +46,9 @@
       onclick={() => onNavigate(tab.id)}>{tab.label}</button
     >
   {/each}
-  <KeyCap label="E" />
+  {#if input.mode === "pad"}<PadButton button="next" family={input.family} />{:else}<KeyCap
+      label="E"
+    />{/if}
 </nav>
 
 <style>

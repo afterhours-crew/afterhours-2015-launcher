@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import Button from "./Button.svelte";
   import { navScope } from "./focus";
+  import { portal } from "./portal";
   import "./console.css";
 
   // A dialog: a centred dark panel with a title, its text and its buttons.
@@ -19,18 +20,20 @@
   } = $props();
 </script>
 
-<div class="ps-scrim" role="presentation"></div>
-<div
-  class="ps-panel dialog"
-  role="dialog"
-  aria-modal="true"
-  aria-label={title}
-  use:navScope={{ onBack: onCancel }}
->
-  <h2>{title}</h2>
-  {#if children}<div class="body">{@render children()}</div>{/if}
-  <div class="buttons">
-    {#each buttons as b (b.label)}<Button label={b.label} onclick={b.action} />{/each}
+<div class="ps-layer" use:portal>
+  <div class="ps-scrim" role="presentation"></div>
+  <div
+    class="ps-panel dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    use:navScope={{ onBack: onCancel }}
+  >
+    <h2>{title}</h2>
+    {#if children}<div class="body">{@render children()}</div>{/if}
+    <div class="buttons">
+      {#each buttons as b (b.label)}<Button label={b.label} onclick={b.action} />{/each}
+    </div>
   </div>
 </div>
 

@@ -3,6 +3,7 @@
   import IconArrowBigUpFilled from "@tabler/icons-svelte/icons/arrow-big-up-filled";
   import IconBackspace from "@tabler/icons-svelte/icons/backspace";
   import { navScope } from "./focus";
+  import { portal } from "./portal";
   import { keys, press, type Layout, type Typing } from "./keyboard";
   import { play } from "./sound";
   import "./console.css";
@@ -60,104 +61,106 @@
   }
 </script>
 
-<div class="ps-scrim" role="presentation"></div>
-<div
-  class="ps-panel board"
-  role="dialog"
-  aria-label={title}
-  tabindex="-1"
-  use:navScope={{ onBack: onCancel }}
-  onkeydown={keydown}
->
-  <div class="field">
-    {#if shown}
-      <span class="text"
-        >{shown.slice(0, -1)}{#key typed.text}<span class="last">{shown.slice(-1)}</span
-          >{/key}</span
-      >
-    {:else}
-      <span class="text placeholder">{title}</span>
-    {/if}
-    <span class="caret" aria-hidden="true"></span>
-  </div>
-  {#if password}
-    <button
-      type="button"
-      class="hide"
-      data-nav
-      role="switch"
-      aria-checked={hide}
-      onclick={() => (hide = !hide)}
-    >
-      Hide Password
-      <span class="switch" class:on={hide} aria-hidden="true"><span></span></span>
-    </button>
-  {/if}
-  <div class="keys">
-    {#each rows as row, r (r)}
-      <div class="row">
-        {#each row as key, k (k)}
-          <button
-            type="button"
-            class="key"
-            data-nav-quiet
-            data-nav
-            data-nav-default={r === 1 && k === 0 ? "" : undefined}
-            onclick={() => type(key)}>{key}</button
-          >
-        {/each}
-      </div>
-    {/each}
-    <div class="row bottom">
+<div class="ps-layer" use:portal>
+  <div class="ps-scrim" role="presentation"></div>
+  <div
+    class="ps-panel board"
+    role="dialog"
+    aria-label={title}
+    tabindex="-1"
+    use:navScope={{ onBack: onCancel }}
+    onkeydown={keydown}
+  >
+    <div class="field">
+      {#if shown}
+        <span class="text"
+          >{shown.slice(0, -1)}{#key typed.text}<span class="last">{shown.slice(-1)}</span
+            >{/key}</span
+        >
+      {:else}
+        <span class="text placeholder">{title}</span>
+      {/if}
+      <span class="caret" aria-hidden="true"></span>
+    </div>
+    {#if password}
       <button
         type="button"
-        class="key wide"
-        data-nav-quiet
+        class="hide"
         data-nav
-        aria-label="Shift"
-        aria-pressed={typed.shift}
-        onclick={() => type("shift")}
+        role="switch"
+        aria-checked={hide}
+        onclick={() => (hide = !hide)}
       >
-        {#if typed.shift}<IconArrowBigUpFilled size={18} />{:else}<IconArrowBigUp
-            size={18}
-            stroke={1.8}
-          />{/if}
+        Hide Password
+        <span class="switch" class:on={hide} aria-hidden="true"><span></span></span>
       </button>
-      <button
-        type="button"
-        class="key wide"
-        data-nav-quiet
-        class:current={layout === "abc"}
-        data-nav
-        onclick={() => (layout = "abc")}>ABC</button
-      >
-      <button
-        type="button"
-        class="key wide"
-        data-nav-quiet
-        class:current={layout === "symbols"}
-        data-nav
-        onclick={() => (layout = "symbols")}>@#:</button
-      >
-      <button
-        type="button"
-        class="key space"
-        data-nav-quiet
-        data-nav
-        aria-label="Space"
-        onclick={() => type("space")}
-      ></button>
-      <button
-        type="button"
-        class="key wide"
-        data-nav-quiet
-        data-nav
-        aria-label="Delete"
-        onclick={() => type("delete")}><IconBackspace size={18} stroke={1.8} /></button
-      >
-      <button type="button" class="key done" data-nav onclick={() => onDone(typed.text)}
-        >Done</button
-      >
+    {/if}
+    <div class="keys">
+      {#each rows as row, r (r)}
+        <div class="row">
+          {#each row as key, k (k)}
+            <button
+              type="button"
+              class="key"
+              data-nav-quiet
+              data-nav
+              data-nav-default={r === 1 && k === 0 ? "" : undefined}
+              onclick={() => type(key)}>{key}</button
+            >
+          {/each}
+        </div>
+      {/each}
+      <div class="row bottom">
+        <button
+          type="button"
+          class="key wide"
+          data-nav-quiet
+          data-nav
+          aria-label="Shift"
+          aria-pressed={typed.shift}
+          onclick={() => type("shift")}
+        >
+          {#if typed.shift}<IconArrowBigUpFilled size={18} />{:else}<IconArrowBigUp
+              size={18}
+              stroke={1.8}
+            />{/if}
+        </button>
+        <button
+          type="button"
+          class="key wide"
+          data-nav-quiet
+          class:current={layout === "abc"}
+          data-nav
+          onclick={() => (layout = "abc")}>ABC</button
+        >
+        <button
+          type="button"
+          class="key wide"
+          data-nav-quiet
+          class:current={layout === "symbols"}
+          data-nav
+          onclick={() => (layout = "symbols")}>@#:</button
+        >
+        <button
+          type="button"
+          class="key space"
+          data-nav-quiet
+          data-nav
+          aria-label="Space"
+          onclick={() => type("space")}
+        ></button>
+        <button
+          type="button"
+          class="key wide"
+          data-nav-quiet
+          data-nav
+          aria-label="Delete"
+          onclick={() => type("delete")}><IconBackspace size={18} stroke={1.8} /></button
+        >
+        <button type="button" class="key done" data-nav onclick={() => onDone(typed.text)}
+          >Done</button
+        >
+      </div>
     </div>
   </div>
 </div>

@@ -14,7 +14,6 @@
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
   import Toast from "$lib/console/Toast.svelte";
-  import { items as navItems } from "$lib/console/focus";
   import { featureReady, hasCapability } from "$lib/state/capabilities";
   import { carPicture } from "$lib/state/carimages";
   import { carName } from "$lib/state/cars";
@@ -26,7 +25,6 @@
   import { newlyDone, previewMarks, storyStops, storySummary } from "$lib/state/story";
   import { followStory } from "$lib/state/story-follow.svelte";
   import { StoryEditor, type StoryEdit } from "$lib/state/story-editor";
-  import { StoryPad, type StoryPadAction } from "$lib/state/story-gamepad";
   import { listText } from "$lib/state/upcoming";
   import type { StoryReport } from "$lib/api/types";
 
@@ -207,49 +205,13 @@
     };
   }
 
-  // A controller, as on the console: its directional buttons and Circle
-  // reach the focus engine as the arrow keys and Escape, so the highlight
-  // moves over the same items as with the keyboard and stays inside an open
-  // dialog; Cross presses the highlighted item. StoryPad makes every button
-  // edge-triggered and drops ambiguous presses, so connecting a controller,
-  // returning to the window or holding Cross never applies a preview.
-  const PAD_KEYS: Record<Exclude<StoryPadAction, "activate">, string> = {
-    previous: "ArrowLeft",
-    next: "ArrowRight",
-    up: "ArrowUp",
-    down: "ArrowDown",
-    cancel: "Escape",
-  };
+  // Circle while a preview shows cancels it (circle, above). A controller
+  // reaches this page as the keys do (console/input.svelte.ts).
   function controller(node: HTMLElement) {
-    const pad = new StoryPad();
-    let frame = 0;
-    const poll = () => {
-      const connected =
-        [...(navigator.getGamepads?.() ?? [])].find(
-          (p) => p?.connected && p.mapping === "standard",
-        ) ?? null;
-      const active =
-        node.isConnected && document.visibilityState === "visible" && document.hasFocus();
-      for (const action of pad.read(connected, active)) {
-        const focused = document.activeElement;
-        if (action === "activate") {
-          if (focused instanceof HTMLElement && navItems().includes(focused)) focused.click();
-          continue;
-        }
-        const target =
-          focused instanceof HTMLElement && focused !== document.body ? focused : window;
-        target.dispatchEvent(
-          new KeyboardEvent("keydown", { key: PAD_KEYS[action], bubbles: true, cancelable: true }),
-        );
-      }
-      frame = requestAnimationFrame(poll);
-    };
-    frame = requestAnimationFrame(poll);
     const keydown = circle(node);
     window.addEventListener("keydown", keydown, true);
     return {
       destroy() {
-        cancelAnimationFrame(frame);
         window.removeEventListener("keydown", keydown, true);
       },
     };

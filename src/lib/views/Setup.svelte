@@ -4,6 +4,7 @@
   import IconX from "@tabler/icons-svelte/icons/x";
   import { api, inTauri, pickFolder, preflightFromResult } from "$lib/api/tauri";
   import type { Preflight } from "$lib/api/types";
+  import Avatar from "$lib/components/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
   import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { highlight, navScope } from "$lib/console/focus";
@@ -13,7 +14,7 @@
   import TextField from "$lib/console/TextField.svelte";
   import WindowControls from "$lib/components/WindowControls.svelte";
   import { NFS16 } from "$lib/state/games";
-  import { firstRunChecks, initials, type Platform } from "$lib/state/launchbar";
+  import { firstRunChecks, type Platform } from "$lib/state/launchbar";
   import { library } from "$lib/state/library.svelte";
   import { sampleCheck, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
@@ -277,9 +278,7 @@
             {/if}
           {:else if step === 2}
             <div class="picture">
-              <span class="me" style="background: var(--{avatar})" aria-hidden="true"
-                >{initials(name)}</span
-              >
+              <Avatar {name} color={avatar} size={72} />
               <ColorPicker
                 options={colors.map((c) => ({
                   value: c.id,
@@ -473,17 +472,6 @@
   .picture :global(.picker) {
     align-self: stretch;
     margin: 0 -18px;
-  }
-  .me {
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--on-ink);
-    font-weight: 700;
-    font-size: 24px;
   }
   .ready {
     display: flex;

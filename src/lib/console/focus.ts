@@ -145,22 +145,28 @@ function step(
   others: HTMLElement[],
   dir: "up" | "down" | "left" | "right",
 ): HTMLElement | undefined {
+  // Up and down measure by the whole row an item sits in: a text field's
+  // box at the right of its row still counts as the row, under the items
+  // above it and over the button below it.
+  const span = (el: HTMLElement) => (el.closest(".ps-row") ?? el).getBoundingClientRect();
+  const vertical = dir === "up" || dir === "down";
+  const box = (el: HTMLElement) => (vertical ? span(el) : el.getBoundingClientRect());
+  const mine = vertical ? span(active) : from;
   const pick = (pool: HTMLElement[]) => {
-    const i = nearest(
-      from,
-      pool.map((el) => el.getBoundingClientRect()),
-      dir,
-    );
+    const i = nearest(mine, pool.map(box), dir);
     return i >= 0 ? pool[i] : undefined;
   };
-  if (dir === "left" || dir === "right") return pick(others);
+  if (!vertical) return pick(others);
+  // An item in no list has no list of its own to stay in.
   const group = active.closest("[data-nav-group]");
-  const own = pick(others.filter((el) => el.closest("[data-nav-group]") === group));
-  if (own) return own;
+  if (group) {
+    const own = pick(others.filter((el) => el.closest("[data-nav-group]") === group));
+    if (own) return own;
+  }
   return pick(
     others.filter((el) => {
-      const box = el.getBoundingClientRect();
-      return box.right > from.left && box.left < from.right;
+      const b = span(el);
+      return b.right > mine.left && b.left < mine.right;
     }),
   );
 }
@@ -171,7 +177,11 @@ function keydown(event: KeyboardEvent) {
   if (!scope) return;
   const dir = ARROWS[event.key];
   if (dir) {
-    if (typing(event.target)) return;
+    // In a one-line text field left and right move the caret; up and down
+    // still move the highlight, as they do from any other row.
+    const field = event.target as HTMLElement | null;
+    const oneLine = field?.tagName === "INPUT";
+    if (typing(event.target) && !(oneLine && (dir === "up" || dir === "down"))) return;
     event.preventDefault();
     const all = items();
     const active = document.activeElement as HTMLElement | null;
