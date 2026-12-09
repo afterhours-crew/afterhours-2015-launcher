@@ -88,18 +88,16 @@
 </main>
 
 <style>
-  /* The tile row, the name and the numbers form one group, centred on the
-     screen as in the reference images (at 1280 × 720: row from y 192, numbers
-     to y 543). The bottom offset accounts for the tab row above being taller
-     than the key hints below, so the group centres on the whole window. */
+  /* Under the tab row, at the reference images' positions: the tiles' row
+     from y 192 at 1280 × 720. The tab row above carries the centring of the
+     whole block in a taller window. */
   main {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    padding-bottom: 78px;
+    padding-top: 32px;
   }
   /* Measured from the concept at 1280 × 720: title caps from y 440, labels
      from 498, values 517 to 538; columns 68 px apart. */

@@ -48,6 +48,10 @@
   let innerWidth = $state(typeof window === "undefined" ? DESIGN.width : window.innerWidth);
   let innerHeight = $state(typeof window === "undefined" ? DESIGN.height : window.innerHeight);
   let scale = $derived(Math.min(innerWidth / DESIGN.width, innerHeight / DESIGN.height) || 1);
+  // A window taller than 16:9 keeps the top row and the key hints on its
+  // edges and centres the middle of the design (tab row, tiles, name,
+  // numbers) as one block: half the extra height goes above it.
+  let lift = $derived(Math.max(0, innerHeight / scale - DESIGN.height) / 2);
   let noticeDismissed = $state(false);
 
   $effect(() => {
@@ -179,6 +183,7 @@
   style:zoom={scale}
   style:width="{innerWidth / scale}px"
   style:height="{innerHeight / scale}px"
+  style:--centre="{lift}px"
 >
   {#if view === "home"}
     <!-- The abstract animation loops behind the home; a selected game's art

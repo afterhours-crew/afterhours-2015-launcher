@@ -53,7 +53,8 @@
   nav {
     display: flex;
     align-items: center;
-    padding: 64px 67px 0;
+    /* --centre: half of a taller window's extra height (App.svelte). */
+    padding: calc(64px + var(--centre, 0px)) 67px 0;
   }
   nav > :global(kbd:first-child) {
     margin-right: 16px;
