@@ -52,14 +52,49 @@ export function items(): HTMLElement[] {
 }
 
 /** Highlight `el` (moves keyboard focus and keeps it in view). */
+/**
+ * Scrolls the lists an item sits in just far enough to show it. Unlike
+ * `scrollIntoView` it moves only boxes that scroll (overflow auto or
+ * scroll), never the window or a clipped page around them.
+ */
+function reveal(el: HTMLElement, smooth: boolean): void {
+  const margin = 8;
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    const downward = /(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight;
+    const sideways = /(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth;
+    if (!downward && !sideways) continue;
+    const outer = box.getBoundingClientRect();
+    const inner = el.getBoundingClientRect();
+    // Rectangles are on screen, scrolling is in the box's own pixels (the
+    // window is zoomed to fit).
+    const scale = outer.height > 0 ? box.offsetHeight / outer.height : 1;
+    let top = 0;
+    let left = 0;
+    if (downward) {
+      if (inner.top < outer.top + margin) top = inner.top - outer.top - margin;
+      else if (inner.bottom > outer.bottom - margin) top = inner.bottom - outer.bottom + margin;
+      // Taller than the box: its top shows.
+      if (inner.height > outer.height - 2 * margin) top = inner.top - outer.top - margin;
+    }
+    if (sideways) {
+      if (inner.left < outer.left + margin) left = inner.left - outer.left - margin;
+      else if (inner.right > outer.right - margin) left = inner.right - outer.right + margin;
+    }
+    if (top || left) {
+      box.scrollBy({ top: top * scale, left: left * scale, behavior: smooth ? "smooth" : "auto" });
+    }
+  }
+}
+
 export function highlight(el: HTMLElement | null | undefined): void {
   if (!el) return;
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  reveal(el, false);
   // A row that folds open its description grows after arriving: keep all
   // of it in view once it has.
   setTimeout(() => {
-    if (document.activeElement === el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (document.activeElement === el) reveal(el, true);
   }, 260);
   last = el;
   const group = el.closest("[data-nav-group]");
@@ -97,6 +132,39 @@ function typing(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 }
 
+/**
+ * Where an arrow goes from `active`. Up and down stay in the item's own
+ * list (its data-nav-group) while it has an item that way, however far
+ * down it is; past the end they only reach items lined up above or below,
+ * so a list never spills into the menu beside it. Left and right go to
+ * whatever is nearest that way.
+ */
+function step(
+  active: HTMLElement,
+  from: DOMRect,
+  others: HTMLElement[],
+  dir: "up" | "down" | "left" | "right",
+): HTMLElement | undefined {
+  const pick = (pool: HTMLElement[]) => {
+    const i = nearest(
+      from,
+      pool.map((el) => el.getBoundingClientRect()),
+      dir,
+    );
+    return i >= 0 ? pool[i] : undefined;
+  };
+  if (dir === "left" || dir === "right") return pick(others);
+  const group = active.closest("[data-nav-group]");
+  const own = pick(others.filter((el) => el.closest("[data-nav-group]") === group));
+  if (own) return own;
+  return pick(
+    others.filter((el) => {
+      const box = el.getBoundingClientRect();
+      return box.right > from.left && box.left < from.right;
+    }),
+  );
+}
+
 function keydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
   const scope = top();
@@ -112,13 +180,10 @@ function keydown(event: KeyboardEvent) {
       return;
     }
     const others = all.filter((el) => el !== active);
-    const i = nearest(
-      active.getBoundingClientRect(),
-      others.map((el) => el.getBoundingClientRect()),
-      dir,
-    );
-    if (i >= 0) {
-      highlight(landing(others[i]!, active, all));
+    const from = active.getBoundingClientRect();
+    const target = step(active, from, others, dir);
+    if (target) {
+      highlight(landing(target, active, all));
       play("move");
     } else {
       // Nothing that way: a dull knock, and the highlight nudges.

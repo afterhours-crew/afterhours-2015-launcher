@@ -11,6 +11,7 @@
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
   import StatusDot from "./StatusDot.svelte";
+  import { serverPage } from "./page.svelte";
 
   // The servers (I1): this PC's own server first, then every saved one, each
   // a row with its name, what is known of it under it and a word plus a dot
@@ -33,6 +34,12 @@
         : "",
   );
   let note = $derived(pickNote(thisPcInUse, shared, thisPcRuns));
+
+  // A row opens that server's page in place of the list.
+  function open(id: string | null) {
+    servers.browse(id);
+    serverPage.open = true;
+  }
 
   // Closing the form or forgetting a server takes away the item that was
   // highlighted; the highlight then returns to the chosen row, so it never
@@ -65,8 +72,9 @@
       label="This PC"
       description={own.subline}
       value={own.word}
+      chevron
       disabled={servers.busy !== null}
-      onclick={() => servers.browse(null)}
+      onclick={() => open(null)}
     >
       {#snippet icon()}<span class="glyph"
           ><IconDeviceDesktop size={22} stroke={1.6} />{#if own.dot}<span class="badge"
@@ -91,8 +99,9 @@
         label={entry.name}
         description={row.subline}
         value={row.word}
+        chevron
         disabled={servers.busy !== null}
-        onclick={() => servers.browse(entry.id)}
+        onclick={() => open(entry.id)}
       >
         {#snippet icon()}<span class="glyph"
             ><IconServer size={22} stroke={1.6} />{#if row.dot}<span class="badge"
@@ -119,23 +128,6 @@
 <style>
   .pick {
     position: relative;
-  }
-  /* The row whose details show under the list: a faint fill and a bar at
-     its left edge. The highlight draws over it as on any row. */
-  .chosen :global(.ps-row) {
-    background-color: rgba(255, 255, 255, 0.04);
-  }
-  .chosen::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 12px;
-    bottom: 12px;
-    width: 3px;
-    border-radius: 2px;
-    background: var(--ps-text);
-    z-index: 1;
-    pointer-events: none;
   }
   /* The server in use: its word reads brighter than the others. */
   .in-use :global(.ps-value) {

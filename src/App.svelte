@@ -326,13 +326,20 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    /* Clip, not hidden: moving the highlight scrolls the nearest scroll
+       box into view, and the window itself must never be one. */
+    overflow: clip;
   }
   /* The backdrop is the first child and stays absolute; everything after
      it stacks above the art. */
   .window > :global(:not(:first-child)) {
     position: relative;
     z-index: 1;
+  }
+  /* The top row and the hints keep their height; only the page between
+     them gives way when its content is taller. */
+  .window > :global(*) {
+    flex-shrink: 0;
   }
   /* Layers over the page keep their own place. */
   .window > .preview,
