@@ -9,7 +9,6 @@ describe("routes", () => {
     expect(parseRoute("#/settings/updates")).toEqual({
       view: "settings",
       section: "updates",
-      firstRun: false,
     });
     expect(parseRoute("#/settings/about").section).toBe("about");
     expect(parseRoute("#/profile/cars").section).toBe("cars");
@@ -32,7 +31,7 @@ describe("routes", () => {
   });
 
   it("still opens the Server screen at its old Host address", () => {
-    expect(parseRoute("#/host")).toEqual({ view: "server", section: null, firstRun: false });
+    expect(parseRoute("#/host")).toEqual({ view: "server", section: null });
     expect(formatRoute(parseRoute("#/host"))).toBe("#/server");
   });
 
@@ -52,7 +51,6 @@ describe("routes", () => {
       "#/profile/cars",
       "#/settings/general",
       "#/settings/about",
-      "#/first-run",
     ]) {
       expect(formatRoute(parseRoute(hash))).toBe(hash);
     }
@@ -73,11 +71,15 @@ describe("routes", () => {
 
 describe("console home", () => {
   it("opens on the games home", () => {
-    expect(HOME).toEqual({ view: "home", section: null, firstRun: false });
+    expect(HOME).toEqual({ view: "home", section: null });
   });
 
-  it("round-trips the home and the library", () => {
-    for (const hash of ["#/home", "#/library"]) {
+  it("opens the old first run address as the game's setup", () => {
+    expect(parseRoute("#/first-run")).toEqual({ view: "setup", section: null });
+  });
+
+  it("round-trips the home, the supported list and the setup", () => {
+    for (const hash of ["#/home", "#/add", "#/setup"]) {
       expect(formatRoute(parseRoute(hash))).toBe(hash);
     }
   });

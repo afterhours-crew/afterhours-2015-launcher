@@ -1,28 +1,28 @@
-// The console home's games. Afterhours runs one game today, Need for Speed
-// (2015); the home, the rail and the library are built for several, so a
-// second game slots in without another redesign. The browser preview's
-// sample mode adds example games so the multi-game layout can be looked at.
-// Pure functions: the words on screen are tested without a window.
+// The console home's games. The launcher starts with none: the player adds a
+// game from the supported list, its setup gets everything it needs, and
+// only then does it get a tile on the rail. Need for Speed (2015) is the one
+// supported game today. Pure functions: the words on screen are tested
+// without a window.
 
 import type { Dot, LaunchBarModel, PlayAction } from "./launchbar";
 import type { View } from "./routes";
 
-/** Where a game stands on this PC. */
-export type GameState = "ready" | "update" | "missing" | "coming";
+/** Where an added game stands on this PC. */
+export type GameState = "ready" | "update" | "missing";
 
 export interface Game {
   id: string;
   name: string;
-  /** Two or three letters on the tile; never a logo. */
+  /** Letters on the tile until the game's own icon is read; never a logo. */
   short: string;
   /** The game's world, under its name. */
   place: string;
-  /** The game's colour as "r,g,b": the tile and the backdrop glow. */
+  /** One line for the supported-games list. */
+  blurb: string;
+  /** The game's colour as "r,g,b": tile and backdrop glow. */
   tint: string;
   /** Backdrop art: the garage photo, or none (a tinted floor). */
   art: "garage" | null;
-  /** Example games only: their fixed state in the sample preview. */
-  example?: GameState;
 }
 
 export const NFS16: Game = {
@@ -30,70 +30,43 @@ export const NFS16: Game = {
   name: "Need for Speed (2015)",
   short: "NFS",
   place: "Ventura Bay",
+  blurb: "Ventura Bay on your own server: free roam, the story, your garage and saves.",
   tint: "27,163,230",
   art: "garage",
 };
 
-/** Sample preview only: one example per state the home has to show. */
-export const EXAMPLE_GAMES: Game[] = [
-  {
-    id: "example-update",
-    name: "Example game A",
-    short: "A",
-    place: "Example world",
-    tint: "255,122,26",
-    art: null,
-    example: "update",
-  },
-  {
-    id: "example-missing",
-    name: "Example game B",
-    short: "B",
-    place: "Example world",
-    tint: "61,214,140",
-    art: null,
-    example: "missing",
-  },
-  {
-    id: "example-coming",
-    name: "Example game C",
-    short: "C",
-    place: "Example world",
-    tint: "169,130,255",
-    art: null,
-    example: "coming",
-  },
-];
+/** Every game Afterhours can set up, in the order the list shows them. */
+export const SUPPORTED: readonly Game[] = [NFS16];
 
-export function gameList(sample: boolean): Game[] {
-  return sample ? [NFS16, ...EXAMPLE_GAMES] : [NFS16];
+export function supportedGame(id: string): Game | null {
+  return SUPPORTED.find((game) => game.id === id) ?? null;
+}
+
+/** The rail's games: the supported ones the player has added, in list order. */
+export function addedGames(added: ReadonlySet<string>): Game[] {
+  return SUPPORTED.filter((game) => added.has(game.id));
 }
 
 export const STATE_WORDS: Record<GameState, string> = {
   ready: "Ready",
   update: "Update needed",
-  missing: "Not found on this PC",
-  coming: "Coming in a future update",
+  missing: "Game folder not found",
 };
 
-/** A game's state; Need for Speed's comes from the session and the updater. */
-export function gameState(
-  game: Game,
-  input: { gameChosen: boolean; updating: boolean },
-): GameState {
-  if (game.example) return game.example;
+/** An added game's state, from the session and the updater. */
+export function gameState(input: { gameChosen: boolean; updating: boolean }): GameState {
   if (!input.gameChosen) return "missing";
   if (input.updating) return "update";
   return "ready";
 }
 
 /** The hero's one button: Play, or what stands between the player and Play. */
-export type HeroAction =
-  { kind: "play"; action: PlayAction | null } | { kind: "go"; view: View } | { kind: "none" };
+export type HeroAction = { kind: "play"; action: PlayAction | null } | { kind: "go"; view: View };
 
 export interface Hero {
   kicker: string;
-  dot: Dot | "off" | "soon";
+  dot: Dot | "off";
+  title: string;
   body: string;
   meta: string;
   primary: {
@@ -108,18 +81,35 @@ export interface Hero {
   };
 }
 
+/** The home with no games yet: one button, to the supported list. */
+export const EMPTY_HERO: Hero = {
+  kicker: "No games yet",
+  dot: null,
+  title: "Add your first game",
+  body: "Pick a game Afterhours supports. Its setup finds the game, checks the files and makes your driver.",
+  meta: "",
+  primary: {
+    label: "Add a game",
+    action: { kind: "go", view: "add" },
+    disabled: false,
+    title: null,
+    busy: false,
+    accent: true,
+  },
+};
+
 /** The big title area for the selected game. */
 export function heroFor(game: Game, state: GameState, launch: LaunchBarModel | null): Hero {
-  if (game.example) return exampleHero(state);
   if (state === "missing") {
     return {
       kicker: STATE_WORDS.missing,
       dot: "off",
-      body: "Afterhours cannot find the game. Point it to the folder the game is installed in.",
-      meta: "Settings → General",
+      title: game.name,
+      body: "The game is no longer where it was set up. Run its setup again to point to it.",
+      meta: "",
       primary: {
-        label: "Choose game folder",
-        action: { kind: "go", view: "settings" },
+        label: "Set up again",
+        action: { kind: "go", view: "setup" },
         disabled: false,
         title: null,
         busy: false,
@@ -131,6 +121,7 @@ export function heroFor(game: Game, state: GameState, launch: LaunchBarModel | n
   return {
     kicker: launch?.stateLine ?? STATE_WORDS[state],
     dot: launch?.dot ?? (state === "update" ? "warn" : "ready"),
+    title: game.name,
     body: `${game.place} on your own server. It starts with the game and keeps your save.`,
     meta: launch?.summary ?? "",
     primary: {
@@ -144,80 +135,13 @@ export function heroFor(game: Game, state: GameState, launch: LaunchBarModel | n
   };
 }
 
-function exampleHero(state: GameState): Hero {
-  const none: HeroAction = { kind: "none" };
-  const example = "Example game in the sample preview";
-  switch (state) {
-    case "update":
-      return {
-        kicker: STATE_WORDS.update,
-        dot: "warn",
-        body: "A new server build is ready for this game. Update before you play: your save carries over.",
-        meta: "Example: no download",
-        primary: {
-          label: "Update server",
-          action: none,
-          disabled: true,
-          title: example,
-          busy: false,
-          accent: false,
-        },
-      };
-    case "missing":
-      return {
-        kicker: STATE_WORDS.missing,
-        dot: "off",
-        body: "Afterhours supports this game but cannot find it. Point it to where it is installed.",
-        meta: "Example: nothing to find",
-        primary: {
-          label: "Locate game folder",
-          action: none,
-          disabled: true,
-          title: example,
-          busy: false,
-          accent: false,
-        },
-      };
-    case "coming":
-      return {
-        kicker: STATE_WORDS.coming,
-        dot: "soon",
-        body: "Server support for this game is being built. It shows here so you know it is planned.",
-        meta: "Not playable yet",
-        primary: {
-          label: "Not playable yet",
-          action: none,
-          disabled: true,
-          title: example,
-          busy: false,
-          accent: false,
-        },
-      };
-    default:
-      return {
-        kicker: STATE_WORDS.ready,
-        dot: "ready",
-        body: "An example game that is ready to play.",
-        meta: "Example",
-        primary: {
-          label: "Play",
-          action: none,
-          disabled: true,
-          title: example,
-          busy: false,
-          accent: true,
-        },
-      };
-  }
-}
-
 /** A "Right now" card under the hero; pressing it opens `go`. */
 export interface Card {
   kicker: string;
   title: string;
   sub: string;
-  dot: Dot | "off" | "soon";
-  go: View | null;
+  dot: Dot | "off";
+  go: View;
 }
 
 export interface CardInput {
@@ -270,35 +194,10 @@ export function nfsCards(input: CardInput): Card[] {
   ];
 }
 
-export function exampleCards(state: GameState): Card[] {
-  const soon = state === "coming";
-  return [
-    {
-      kicker: "Server",
-      title: soon ? "In progress" : "Example",
-      sub: "Sample preview",
-      dot: soon ? "soon" : "off",
-      go: null,
-    },
-    {
-      kicker: "Game files",
-      title: state === "missing" ? "Not found" : "Example",
-      sub: "Sample preview",
-      dot: state === "missing" ? "off" : "ready",
-      go: null,
-    },
-    { kicker: "Save", title: "Example", sub: "Sample preview", dot: "off", go: null },
-    {
-      kicker: "Progress",
-      title: soon ? "Planned" : "Example",
-      sub: "Sample preview",
-      dot: soon ? "soon" : "off",
-      go: null,
-    },
-  ];
-}
-
-/** Arrow keys on the rail: the next tile's index, or `null` to ignore the key. */
+/**
+ * Arrow keys on a row of tiles: the next tile's index, or `null` to ignore
+ * the key.
+ */
 export function railStep(index: number, key: string, count: number): number | null {
   if (count <= 0) return null;
   switch (key) {
@@ -315,29 +214,15 @@ export function railStep(index: number, key: string, count: number): number | nu
   }
 }
 
-export type LibraryFilter = "all" | GameState;
-
-export const LIBRARY_FILTERS: { id: LibraryFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "ready", label: "Ready" },
-  { id: "update", label: "Needs an update" },
-  { id: "missing", label: "Not found" },
-  { id: "coming", label: "Coming" },
-];
-
-/** The library's grid under a filter. */
-export function filterGames<T extends { state: GameState }>(
-  games: T[],
-  filter: LibraryFilter,
-): T[] {
-  return filter === "all" ? games : games.filter((g) => g.state === filter);
+/** Picture bytes from the game executable: PNG when they say so, else `.ico`. */
+export function iconMime(bytes: Uint8Array): string {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  return png.every((b, i) => bytes[i] === b) ? "image/png" : "image/x-icon";
 }
 
-/** Colours for the dots the home uses beyond the launch bar's three. */
 export const DOT_COLORS: Record<Exclude<Hero["dot"], null>, string> = {
   ready: "var(--status-ready)",
   warn: "var(--status-warn)",
   info: "var(--status-info)",
   off: "var(--ink-faint)",
-  soon: "var(--upcoming-ink)",
 };

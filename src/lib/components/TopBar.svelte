@@ -7,7 +7,7 @@
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
-  // The launcher's own bar, above any one game: Games and Library on the
+  // The launcher's own bar, above any one game: the wordmark (home) on the
   // left; the update notice, Settings, the driver and the time on the right.
   // A game's hub uses Header instead, with that game's tabs.
   let {
@@ -26,7 +26,7 @@
     online?: boolean;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
-    /** The compact Play, on Library and Settings. */
+    /** The compact Play, on Settings once a game is added. */
     play?: Snippet;
   } = $props();
 
@@ -39,11 +39,6 @@
     return () => clearInterval(timer);
   });
   let time = $derived(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-
-  const TABS: { id: View; label: string }[] = [
-    { id: "home", label: "Games" },
-    { id: "library", label: "Library" },
-  ];
 </script>
 
 <header data-tauri-drag-region>
@@ -51,16 +46,6 @@
     <Mark />
     <span class="wordmark">Afterhours</span>
   </button>
-  <nav aria-label="Main">
-    {#each TABS as tab (tab.id)}
-      <button
-        type="button"
-        class="tab t-nav"
-        aria-current={view === tab.id ? "page" : undefined}
-        onclick={() => onNavigate(tab.id)}>{tab.label}</button
-      >
-    {/each}
-  </nav>
   <div class="right">
     {#if play}{@render play()}{/if}
     {#if updateReady}
@@ -107,25 +92,6 @@
     font-weight: 700;
     font-size: 20px;
     letter-spacing: 0.02em;
-  }
-  nav {
-    display: flex;
-    gap: 4px;
-    margin-left: 12px;
-  }
-  .tab {
-    min-height: 44px;
-    padding: 0 12px;
-    color: var(--ink-soft);
-    border-bottom: 2px solid transparent;
-  }
-  .tab:hover {
-    color: var(--ink);
-  }
-  .tab[aria-current="page"] {
-    color: var(--ink);
-    font-weight: 700;
-    border-bottom-color: var(--ink);
   }
   .right {
     margin-left: auto;

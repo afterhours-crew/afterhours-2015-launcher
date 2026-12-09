@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  EXAMPLE_GAMES,
+  EMPTY_HERO,
   NFS16,
-  exampleCards,
-  filterGames,
-  gameList,
+  SUPPORTED,
+  addedGames,
   gameState,
   heroFor,
+  iconMime,
   nfsCards,
   railStep,
+  supportedGame,
 } from "./games";
 import { launchBarModel } from "./launchbar";
 
@@ -22,41 +23,46 @@ const idle = launchBarModel({
   canPlay: true,
 });
 
-describe("game list", () => {
-  it("holds Need for Speed alone outside the sample preview", () => {
-    expect(gameList(false)).toEqual([NFS16]);
+describe("games", () => {
+  it("supports Need for Speed (2015)", () => {
+    expect(SUPPORTED).toContain(NFS16);
+    expect(supportedGame("nfs16")).toBe(NFS16);
+    expect(supportedGame("unknown")).toBeNull();
   });
 
-  it("adds one example game per other state in the sample preview", () => {
-    const list = gameList(true);
-    expect(list[0]).toBe(NFS16);
-    expect(list.slice(1).map((g) => g.example)).toEqual(["update", "missing", "coming"]);
+  it("starts with no games on the rail", () => {
+    expect(addedGames(new Set())).toEqual([]);
+  });
+
+  it("puts a game on the rail once it is added", () => {
+    expect(addedGames(new Set(["nfs16"]))).toEqual([NFS16]);
+    expect(addedGames(new Set(["unknown"]))).toEqual([]);
   });
 });
 
 describe("game state", () => {
-  it("is missing until the game folder is chosen", () => {
-    expect(gameState(NFS16, { gameChosen: false, updating: false })).toBe("missing");
+  it("is missing when the game folder is gone", () => {
+    expect(gameState({ gameChosen: false, updating: false })).toBe("missing");
   });
 
   it("needs an update while the updater holds Play", () => {
-    expect(gameState(NFS16, { gameChosen: true, updating: true })).toBe("update");
+    expect(gameState({ gameChosen: true, updating: true })).toBe("update");
   });
 
   it("is ready otherwise", () => {
-    expect(gameState(NFS16, { gameChosen: true, updating: false })).toBe("ready");
-  });
-
-  it("keeps an example game's fixed state", () => {
-    for (const game of EXAMPLE_GAMES) {
-      expect(gameState(game, { gameChosen: true, updating: false })).toBe(game.example);
-    }
+    expect(gameState({ gameChosen: true, updating: false })).toBe("ready");
   });
 });
 
 describe("hero", () => {
+  it("sends an empty home to the supported list", () => {
+    expect(EMPTY_HERO.primary.label).toBe("Add a game");
+    expect(EMPTY_HERO.primary.action).toEqual({ kind: "go", view: "add" });
+  });
+
   it("uses the launch bar's Play for a ready game", () => {
     const hero = heroFor(NFS16, "ready", idle);
+    expect(hero.title).toBe(NFS16.name);
     expect(hero.primary.label).toBe(idle.play.label);
     expect(hero.primary.action).toEqual({ kind: "play", action: idle.play.action });
     expect(hero.primary.disabled).toBe(idle.play.disabled);
@@ -65,26 +71,11 @@ describe("hero", () => {
     expect(hero.body).toContain("Ventura Bay");
   });
 
-  it("sends a missing game to Settings instead of Play", () => {
+  it("sends a game whose folder is gone back to its setup", () => {
     const hero = heroFor(NFS16, "missing", idle);
-    expect(hero.primary.label).toBe("Choose game folder");
-    expect(hero.primary.action).toEqual({ kind: "go", view: "settings" });
+    expect(hero.primary.label).toBe("Set up again");
+    expect(hero.primary.action).toEqual({ kind: "go", view: "setup" });
     expect(hero.primary.accent).toBe(false);
-  });
-
-  it("never lets an example game start anything", () => {
-    for (const game of EXAMPLE_GAMES) {
-      const hero = heroFor(game, game.example!, null);
-      expect(hero.primary.disabled).toBe(true);
-      expect(hero.primary.action).toEqual({ kind: "none" });
-      expect(hero.primary.title).toMatch(/Example/);
-    }
-  });
-
-  it("says a coming game is coming, never with colour alone", () => {
-    const hero = heroFor(EXAMPLE_GAMES[2]!, "coming", null);
-    expect(hero.kicker).toBe("Coming in a future update");
-    expect(hero.dot).toBe("soon");
   });
 });
 
@@ -135,10 +126,6 @@ describe("cards", () => {
     expect(server!.title).toBe("Server stopped");
     expect(server!.sub).toBe("Play will start it");
   });
-
-  it("gives example cards nowhere to go", () => {
-    expect(exampleCards("coming").every((c) => c.go === null)).toBe(true);
-  });
 });
 
 describe("rail keys", () => {
@@ -156,19 +143,11 @@ describe("rail keys", () => {
   });
 });
 
-describe("library filter", () => {
-  const games = [
-    { id: "a", state: "ready" as const },
-    { id: "b", state: "update" as const },
-    { id: "c", state: "ready" as const },
-  ];
-
-  it("keeps every game under All", () => {
-    expect(filterGames(games, "all")).toHaveLength(3);
-  });
-
-  it("keeps only the games in the chosen state", () => {
-    expect(filterGames(games, "ready").map((g) => g.id)).toEqual(["a", "c"]);
-    expect(filterGames(games, "missing")).toEqual([]);
+describe("game icon", () => {
+  it("tells a PNG from an .ico by its signature", () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+    expect(iconMime(png)).toBe("image/png");
+    expect(iconMime(new Uint8Array([0, 0, 1, 0, 1, 0]))).toBe("image/x-icon");
+    expect(iconMime(new Uint8Array([]))).toBe("image/x-icon");
   });
 });

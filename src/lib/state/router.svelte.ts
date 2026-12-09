@@ -23,7 +23,7 @@ export class Router {
   }
 
   go(view: View, section: Section | null = null): void {
-    const next: Route = { view, section: sectionFor(view, section), firstRun: false };
+    const next: Route = { view, section: sectionFor(view, section) };
     this.route = next;
     if (typeof window !== "undefined") window.location.hash = formatRoute(next);
   }

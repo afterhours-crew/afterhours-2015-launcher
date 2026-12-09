@@ -6,7 +6,8 @@ import type { Feature } from "./capabilities";
 
 export const VIEWS = [
   "home",
-  "library",
+  "add",
+  "setup",
   "garage",
   "profile",
   "world",
@@ -33,8 +34,6 @@ export interface Route {
   view: View;
   /** Profile, Logs and Settings only. */
   section: Section | null;
-  /** `#/first-run`: show the first run wizard (browser preview and tests). */
-  firstRun: boolean;
 }
 
 export interface NavItem {
@@ -46,8 +45,16 @@ export interface NavItem {
   upcoming?: boolean;
 }
 
-/** The console home and the library sit above any one game, with Settings. */
-export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>(["home", "library", "settings"]);
+/**
+ * The console home, the supported-games list, a game's setup and Settings
+ * belong to the launcher; every other view is a tab of an added game.
+ */
+export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
+  "home",
+  "add",
+  "setup",
+  "settings",
+]);
 
 /** The selected game's tabs in its hub. Settings belongs to the launcher. */
 export const NAV: NavItem[] = [
@@ -81,7 +88,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   about: "About",
 };
 
-export const HOME: Route = { view: "home", section: null, firstRun: false };
+export const HOME: Route = { view: "home", section: null };
 
 function isView(text: string | undefined): text is View {
   return (VIEWS as readonly string[]).includes(text ?? "");
@@ -101,15 +108,15 @@ export function sectionFor(view: View, wanted: string | null | undefined): Secti
 /** `#/settings/updates` → settings, updates. Anything unknown is the console home. */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "first-run") return { ...HOME, firstRun: true };
+  // The first run became the game's setup.
+  if (parts[0] === "first-run") return { view: "setup", section: null };
   // The Server screen was called Host before it picked servers.
   if (parts[0] === "host") parts[0] = "server";
   if (!isView(parts[0])) return HOME;
-  return { view: parts[0], section: sectionFor(parts[0], parts[1]), firstRun: false };
+  return { view: parts[0], section: sectionFor(parts[0], parts[1]) };
 }
 
 export function formatRoute(route: Route): string {
-  if (route.firstRun) return "#/first-run";
   const section = sectionFor(route.view, route.section);
   return section ? `#/${route.view}/${section}` : `#/${route.view}`;
 }

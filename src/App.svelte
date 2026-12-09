@@ -12,10 +12,10 @@
   import { toastIn } from "$lib/motion";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { hasCapability } from "$lib/state/capabilities";
-  import { consoleState } from "$lib/state/console.svelte";
-  import { NFS16, gameList, gameState } from "$lib/state/games";
+  import { NFS16, addedGames, gameState } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
   import { sampleMode } from "$lib/state/preview";
+  import { library } from "$lib/state/library.svelte";
   import { preparationLine } from "$lib/state/preparation";
   import { driverName, headerLine } from "$lib/state/profile";
   import { current, records } from "$lib/state/records.svelte";
@@ -26,15 +26,15 @@
   import { session } from "$lib/state/session.svelte";
   import { updater } from "$lib/state/updater.svelte";
   import { serverChangeNotice } from "$lib/state/updates";
-  import FirstRun from "$lib/views/FirstRun.svelte";
+  import AddGame from "$lib/views/AddGame.svelte";
   import Garage from "$lib/views/Garage.svelte";
   import Home from "$lib/views/Home.svelte";
-  import Library from "$lib/views/Library.svelte";
   import Logs from "$lib/views/Logs.svelte";
   import MapView from "$lib/views/Map.svelte";
   import Profile from "$lib/views/Profile.svelte";
   import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
+  import Setup from "$lib/views/Setup.svelte";
   import World from "$lib/views/World.svelte";
 
   const platform = detectPlatform(navigator.userAgent);
@@ -62,12 +62,33 @@
 
   let profile = $derived(current(records.profile));
 
-  // The wizard runs until it has been completed once; `#/first-run` shows it
-  // in the browser preview.
-  let firstRun = $derived(
-    router.route.firstRun || (inTauri && session.loaded && !session.settings.first_run_done),
+  // The launcher starts with no games: the home shows Add until a game's
+  // setup has finished. A game's tabs open only for an added game.
+  let games = $derived(
+    addedGames(library.added).map((game) => ({
+      ...game,
+      state: gameState({
+        gameChosen: session.settings.game_dir !== null || !inTauri,
+        updating: updater.holdsPlay,
+      }),
+    })),
   );
-  let view = $derived(router.route.view);
+  let selected = $derived(games[library.picked] ?? null);
+  let wanted = $derived(router.route.view);
+  let view = $derived(
+    LAUNCHER_VIEWS.has(wanted) || games.length > 0 || !session.loaded ? wanted : "home",
+  );
+  // Home, Add, Setup and Settings belong to the launcher; every other view is
+  // a tab of the added game's hub.
+  let launcherView = $derived(LAUNCHER_VIEWS.has(view));
+  let setup = $derived(view === "setup");
+
+  // An added game shows its executable's own icon on its tile.
+  $effect(() => {
+    for (const game of games) {
+      if (!library.icons[game.id]) untrack(() => void library.loadIcon(game.id));
+    }
+  });
 
   let notice = $derived(
     session.serverTag && !noticeDismissed
@@ -91,20 +112,6 @@
     }),
   );
 
-  // The console home's games. Need for Speed is the only real one; the
-  // sample preview adds examples so the rail and library show several.
-  let gameChosen = $derived(session.settings.game_dir !== null || !inTauri);
-  let games = $derived(
-    gameList(sampleMode).map((game) => ({
-      ...game,
-      state: gameState(game, { gameChosen, updating: updater.holdsPlay }),
-    })),
-  );
-  let selected = $derived(games[Math.min(consoleState.picked, games.length - 1)]!);
-  // Home, Library and Settings belong to the launcher; every other view is a
-  // tab of Need for Speed's hub.
-  let launcherView = $derived(LAUNCHER_VIEWS.has(view));
-
   function onPlay(action: PlayAction) {
     switch (action) {
       case "stop":
@@ -123,12 +130,16 @@
 </script>
 
 <div class="window">
-  {#if !firstRun && view === "home"}
-    <Backdrop side art={selected.art} tint={selected.tint} />
+  {#if view === "home"}
+    <Backdrop side art={selected?.art ?? null} tint={selected?.tint ?? "169,130,255"} />
+  {:else if setup || view === "add"}
+    <Backdrop radial tint={NFS16.tint} />
   {:else}
-    <Backdrop dim={firstRun || view !== "garage"} radial={firstRun} />
+    <Backdrop dim={view !== "garage"} />
   {/if}
-  {#if !firstRun && launcherView}
+  {#if setup}
+    <!-- The setup draws its own bar: Cancel, its steps and the window buttons. -->
+  {:else if launcherView}
     <TopBar
       {view}
       onNavigate={(v) => router.go(v)}
@@ -138,7 +149,7 @@
       updateReady={updater.canInstall}
     >
       {#snippet play()}
-        {#if view !== "home"}<HeaderPlay pill={model.pill} {onPlay} />{/if}
+        {#if view === "settings" && games.length > 0}<HeaderPlay pill={model.pill} {onPlay} />{/if}
       {/snippet}
     </TopBar>
   {:else}
@@ -149,11 +160,10 @@
       subline={headerLine(profile)}
       avatar={session.settings.avatar}
       online={isLive(session.status?.state)}
-      showNav={!firstRun}
-      game={firstRun ? null : NFS16.name}
+      game={NFS16.name}
     >
       {#snippet play()}
-        {#if !firstRun && view !== "garage"}<HeaderPlay
+        {#if view !== "garage"}<HeaderPlay
             pill={model.pill}
             {onPlay}
             caption={view !== "server"}
@@ -193,18 +203,28 @@
     <p class="banner" role="status" in:toastIn>{session.switching}</p>
   {/if}
   {#if session.closeAsk}<div class="prompt-layer"><ClosePrompt /></div>{/if}
-  {#if !firstRun && notice}
+  {#if !setup && notice}
     <div class="banner row" in:toastIn>
       <span>{notice}</span>
       <PillButton variant="text" onclick={() => (noticeDismissed = true)}>OK</PillButton>
     </div>
   {/if}
-  {#if !firstRun && updater.bannerVisible}
+  {#if !setup && updater.bannerVisible}
     <div in:toastIn><UpdateBanner /></div>
   {/if}
 
-  {#if firstRun}
-    <FirstRun {platform} onDone={() => router.go("home")} />
+  {#if setup}
+    <Setup
+      {platform}
+      onDone={() => {
+        library.picked = Math.max(
+          0,
+          games.findIndex((g) => g.id === NFS16.id),
+        );
+        router.go("home");
+      }}
+      onCancel={() => router.go(games.length > 0 ? "home" : "add")}
+    />
     <p class="legal">
       Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
     </p>
@@ -214,8 +234,8 @@
     <Stage key={view} rise={8}>
       {#if view === "home"}
         <Home {games} {model} {onPlay} />
-      {:else if view === "library"}
-        <Library {games} />
+      {:else if view === "add"}
+        <AddGame />
       {:else if view === "garage"}
         <Garage />
       {:else if view === "profile"}

@@ -4,26 +4,28 @@
   import { staggerIn } from "$lib/motion";
   import GameRail from "$lib/components/GameRail.svelte";
   import PlayButton from "$lib/components/PlayButton.svelte";
-  import { consoleState } from "$lib/state/console.svelte";
   import { formatMoney } from "$lib/state/format";
   import { lastSession } from "$lib/state/garage";
   import {
     DOT_COLORS,
-    exampleCards,
+    EMPTY_HERO,
     heroFor,
     nfsCards,
     type Card,
     type Game,
     type GameState,
+    type Hero,
   } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
+  import { library } from "$lib/state/library.svelte";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
   import { session } from "$lib/state/session.svelte";
 
-  // The console home: a rail of games, the selected game's title and its
-  // one button, and what is going on with it right now. The backdrop behind
-  // it is the selected game's art (App.svelte).
+  // The console home: a rail of the added games ending in Add, the selected
+  // tile's title and its one button, and what is going on with that game
+  // right now. With no games yet, Add is selected and the home explains how
+  // a game gets here. The backdrop is the selected game's art (App.svelte).
   let {
     games,
     model,
@@ -34,21 +36,29 @@
     onPlay: (action: PlayAction) => void;
   } = $props();
 
-  let index = $derived(Math.min(consoleState.picked, games.length - 1));
-  let game = $derived(games[index]!);
-  let hero = $derived(heroFor(game, game.state, game.example ? null : model));
+  let index = $derived(Math.min(library.picked, games.length));
+  let game = $derived(games[index] ?? null);
+
+  const ADD_MORE: Hero = {
+    ...EMPTY_HERO,
+    kicker: "Supported games",
+    title: "Add a game",
+    body: "Pick another game Afterhours supports and run its setup.",
+  };
+  let hero = $derived(
+    game ? heroFor(game, game.state, model) : games.length === 0 ? EMPTY_HERO : ADD_MORE,
+  );
 
   let profile = $derived(current(records.profile));
   let sessions = $derived(current(records.sessions)?.sessions ?? null);
   let last = $derived(lastSession(session.status, sessions, new Date()));
   $effect(() => {
-    if (records.canSessions) untrack(() => void records.loadSessions());
+    if (records.canSessions && games.length > 0) untrack(() => void records.loadSessions());
   });
 
   let cards: Card[] = $derived(
-    game.example
-      ? exampleCards(game.state)
-      : nfsCards({
+    game
+      ? nfsCards({
           serverLine: model.stateLine,
           serverDot: model.dot,
           serverSummary: model.summary,
@@ -56,13 +66,19 @@
           bank: profile?.bank ? formatMoney(profile.bank.balance) : null,
           cars: profile?.cars?.length ?? null,
           last: last ? { title: last.title, state: last.state, when: last.when } : null,
-        }),
+        })
+      : [],
   );
 
+  const HOW = [
+    { n: "1", title: "Pick a game", sub: "From the games Afterhours supports" },
+    { n: "2", title: "Find and check it", sub: "Your install is only read, never changed" },
+    { n: "3", title: "Make your driver", sub: "Then Play starts your own server and the game" },
+  ];
+
   function open(i: number) {
-    consoleState.picked = i;
-    // Example games have no hub; only a real game opens one.
-    if (!games[i]!.example) router.go("garage");
+    library.picked = i;
+    router.go(i < games.length ? "garage" : "add");
   }
 
   function primary() {
@@ -76,22 +92,22 @@
   <div data-enter>
     <GameRail
       {games}
+      icons={library.icons}
       selected={index}
-      onSelect={(i) => (consoleState.picked = i)}
+      onSelect={(i) => (library.picked = i)}
       onOpen={open}
-      onLibrary={() => router.go("library")}
     />
   </div>
 
-  <section class="hero ah-on-art" aria-label={game.name} data-enter>
+  <section class="hero ah-on-art" aria-label={hero.title} data-enter>
     <span class="kicker">
       {#if hero.dot}<span class="dot" style="background: {DOT_COLORS[hero.dot]}" aria-hidden="true"
         ></span>{/if}{hero.kicker}
     </span>
-    <h1>{game.name}</h1>
+    <h1>{hero.title}</h1>
     <p class="body">{hero.body}</p>
     <div class="actions">
-      {#if hero.primary.accent}
+      {#if hero.primary.accent && hero.primary.action.kind === "play"}
         <PlayButton
           label={hero.primary.label}
           disabled={hero.primary.disabled}
@@ -102,13 +118,14 @@
       {:else}
         <button
           type="button"
-          class="light"
+          class="big"
+          class:accent={hero.primary.accent}
           disabled={hero.primary.disabled}
           title={hero.primary.title ?? undefined}
           onclick={primary}>{hero.primary.label}</button
         >
       {/if}
-      {#if !game.example}
+      {#if game}
         <button
           type="button"
           class="round"
@@ -121,29 +138,39 @@
     </div>
   </section>
 
-  <section class="now" aria-label="Right now" data-enter>
-    <h2 class="t-panel-title">Right now</h2>
-    <div class="cards">
-      {#each cards as card (card.kicker)}
-        <button
-          type="button"
-          class="card"
-          disabled={card.go === null}
-          onclick={() => card.go && router.go(card.go)}
-        >
-          <span class="card-kicker">
-            {#if card.dot}<span
-                class="dot"
-                style="background: {DOT_COLORS[card.dot]}"
-                aria-hidden="true"
-              ></span>{/if}{card.kicker}
-          </span>
-          <span class="card-title">{card.title}</span>
-          <span class="card-sub">{card.sub}</span>
-        </button>
-      {/each}
-    </div>
-  </section>
+  {#if game}
+    <section class="now" aria-label="Right now" data-enter>
+      <h2 class="t-panel-title">Right now</h2>
+      <div class="cards">
+        {#each cards as card (card.kicker)}
+          <button type="button" class="card" onclick={() => router.go(card.go)}>
+            <span class="card-kicker">
+              {#if card.dot}<span
+                  class="dot"
+                  style="background: {DOT_COLORS[card.dot]}"
+                  aria-hidden="true"
+                ></span>{/if}{card.kicker}
+            </span>
+            <span class="card-title">{card.title}</span>
+            <span class="card-sub">{card.sub}</span>
+          </button>
+        {/each}
+      </div>
+    </section>
+  {:else}
+    <section class="now" aria-label="How a game gets here" data-enter>
+      <h2 class="t-panel-title">How it works</h2>
+      <ol class="cards">
+        {#each HOW as step (step.n)}
+          <li class="card">
+            <span class="step-n" aria-hidden="true">{step.n}</span>
+            <span class="card-title">{step.title}</span>
+            <span class="card-sub">{step.sub}</span>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
 </main>
 
 <style>
@@ -192,7 +219,7 @@
     gap: 12px;
     margin-top: 26px;
   }
-  .light {
+  .big {
     height: var(--play-height);
     min-width: var(--play-min-width);
     padding: 0 28px;
@@ -202,7 +229,10 @@
     font-size: 17px;
     font-weight: 700;
   }
-  .light:disabled {
+  .big.accent {
+    background: var(--play);
+  }
+  .big:disabled {
     background: var(--graphite-raised);
     color: var(--ink-faint);
   }
@@ -227,6 +257,9 @@
     margin: 0 0 12px;
   }
   .cards {
+    margin: 0;
+    padding: 0;
+    list-style: none;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: var(--space-4);
@@ -244,11 +277,8 @@
     text-align: left;
     color: var(--ink);
   }
-  .card:hover:not(:disabled) {
+  button.card:hover {
     border-color: rgba(255, 255, 255, 0.3);
-  }
-  .card:disabled {
-    cursor: default;
   }
   .card-kicker {
     display: flex;
@@ -256,6 +286,16 @@
     gap: 8px;
     font-size: 13px;
     color: var(--ink-soft);
+  }
+  .step-n {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--graphite-raised);
+    font-weight: 700;
+    font-size: 14px;
   }
   .card-title {
     margin-top: 10px;
