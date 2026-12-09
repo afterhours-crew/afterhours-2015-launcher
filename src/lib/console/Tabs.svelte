@@ -20,10 +20,22 @@
   let strip: HTMLDivElement | undefined = $state();
   let bar = $state({ left: 0, width: 0 });
 
-  $effect(() => {
-    void value;
+  // The underline follows the open tab; it is placed again when the tabs
+  // themselves change (a tab enabled late) or the strip changes size.
+  function place() {
     const el = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (el) bar = { left: el.offsetLeft + 14, width: el.offsetWidth - 28 };
+  }
+  $effect(() => {
+    void value;
+    void items;
+    place();
+  });
+  $effect(() => {
+    if (!strip) return;
+    const watch = new ResizeObserver(place);
+    watch.observe(strip);
+    return () => watch.disconnect();
   });
 
   function open(id: T) {

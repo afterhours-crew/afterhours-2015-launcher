@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { staggerIn } from "$lib/motion";
+  import IconFileText from "@tabler/icons-svelte/icons/file-text";
   import LogPanel from "$lib/components/LogPanel.svelte";
-  import Note from "$lib/components/Note.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
   import { isLive } from "$lib/state/launchbar";
   import { records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
@@ -14,12 +15,12 @@
   import ServerList from "./server/ServerList.svelte";
   import ThisPcCard from "./server/ThisPcCard.svelte";
 
-  // Server (I1 to I3): pick a server, your own included. The Servers panel
-  // on the left lists this PC's own server and every saved one; pressing a
-  // row shows its card on the right, and the card's Use button switches to
-  // it. Play, World, Profile, Map and Logs all use the server in use. The
-  // card of the server in use ends with its live log; another server's
-  // card ends with the launcher's log of it.
+  // Server (I1 to I3), one column: pick a server, your own included. The
+  // list holds this PC's own server and every saved one; choosing a row
+  // opens its details under the list, and Use there switches to it. Play,
+  // World, Profile, Map and Logs all use the server in use. The details of
+  // the server in use end with its live log; another server's end with the
+  // launcher's log of it.
   let entry = $derived(inUseEntry(servers.list));
   let shownId = $derived(servers.shown);
   let shownEntry = $derived(servers.list.servers.find((s) => s.id === shownId) ?? null);
@@ -48,135 +49,92 @@
   });
 </script>
 
-<main use:staggerIn>
-  <div class="head" data-enter>
-    <h1 class="t-view-title">Server</h1>
-    <span class="t-caption"
-      >{entry
-        ? `Play starts the game on this PC and connects it to ${entry.name}.`
-        : "Play, World, Profile and Map use the server in use."}</span
-    >
-  </div>
+<div class="server">
+  <Notice
+    >{entry
+      ? `Play starts the game on this PC and connects it to ${entry.name}.`
+      : "Play, World, Profile and Map use the server in use."}</Notice
+  >
   {#if servers.busy || session.switching}
-    <p class="t-caption busy" role="status" data-enter>{session.switching ?? servers.busy}</p>
+    <p class="busy" role="status">{session.switching ?? servers.busy}</p>
   {/if}
   {#if servers.error && !servers.adding && !shownEntry}
-    <div data-enter><Note kind="warn">{servers.error}</Note></div>
+    <Notice kind="warn">{servers.error}</Notice>
   {/if}
 
-  <div class="body">
-    <aside data-enter><ServerList {now} /></aside>
+  <ServerList {now} />
 
-    <div class="main" data-enter>
-      {#if servers.adding}
-        <AddServer />
+  {#if servers.adding}
+    <AddServer />
+  {:else}
+    {#if shownEntry}
+      <RemoteCard entry={shownEntry} {now} inUse={shownInUse} />
+    {:else}
+      <ThisPcCard {now} inUse={shownInUse} />
+    {/if}
+
+    <div class="ps-section">{shownInUse ? "Log" : "Connections"}</div>
+    <div class="log">
+      {#if shownInUse}
+        <LogPanel
+          title="Log · {logName}"
+          lines={session.console}
+          received={session.received}
+          empty={running
+            ? "Waiting for output…"
+            : entry
+              ? `Nothing yet. ${entry.name}'s log shows here while it answers.`
+              : "Nothing yet. Serve starts your server here, and its log shows up as it runs."}
+        />
       {:else}
-        {#if shownEntry}
-          <RemoteCard entry={shownEntry} {now} inUse={shownInUse} />
-        {:else}
-          <ThisPcCard {now} inUse={shownInUse} />
-        {/if}
-        <div class="console">
-          {#if shownInUse}
-            <LogPanel
-              title="Log · {logName}"
-              lines={session.console}
-              received={session.received}
-              empty={running
-                ? "Waiting for output…"
-                : entry
-                  ? `Nothing yet. ${entry.name}'s log shows here while it answers.`
-                  : "Nothing yet. Serve starts your server here, and its log shows up as it runs."}
-            />
-          {:else}
-            <LogPanel
-              title="Connections · {logName}"
-              lines={servers.browseLog}
-              empty="Nothing yet. Using {logName}, connecting to it and stopping it will be noted here."
-            />
-          {/if}
-          <button
-            type="button"
-            class="link"
-            onclick={() => router.go("logs", shownEntry ? "connections" : "sessions")}
-            >Earlier sessions and connections are in Logs</button
-          >
-        </div>
+        <LogPanel
+          title="Connections · {logName}"
+          lines={servers.browseLog}
+          empty="Nothing yet. Using {logName}, connecting to it and stopping it will be noted here."
+        />
       {/if}
     </div>
-  </div>
-</main>
+    <Row
+      label="Open Logs"
+      description="Earlier sessions and connections are in Logs."
+      chevron
+      onclick={() => router.go("logs", shownEntry ? "connections" : "sessions")}
+    >
+      {#snippet icon()}<IconFileText size={20} stroke={1.7} />{/snippet}
+    </Row>
+  {/if}
+</div>
 
 <style>
-  main {
-    position: relative;
+  /* The section scrolls inside the page's content column; the padding
+     keeps the highlight's border light inside the scroll box. */
+  .server {
     flex: 1 1 auto;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-6) var(--space-6);
-  }
-  main > :global(*) {
-    width: 100%;
-    max-width: var(--page-wide);
-    margin-inline: auto;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 16px;
-  }
-  h1 {
-    margin: 0 auto 0 0;
+    overflow: auto;
+    padding: 0 8px 32px 2px;
   }
   .busy {
-    margin: -8px 0 0;
-    text-align: right;
+    margin: 8px 18px;
+    font-size: 15px;
+    color: var(--ps-soft);
   }
-  .body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-5);
-  }
-  aside {
-    flex: 1 1 300px;
-    max-width: 320px;
-    align-self: stretch;
-  }
-  /* The card takes its height; the log takes the rest and scrolls inside
-     itself, never past the window's bottom edge. */
-  .main {
-    flex: 999 1 520px;
-    min-width: 0;
-    min-height: 0;
-    max-height: 100%;
+  /* The log is a flat block: it scrolls inside itself and follows the
+     newest line. */
+  .log {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    height: 300px;
+    margin: 8px 18px;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.04);
+    overflow: hidden;
   }
-  .console {
-    flex: 1 1 auto;
+  .log > :global(.log) {
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    border-radius: var(--ps-radius);
   }
-  .console > :global(.log) {
-    min-height: 120px;
-  }
-  .link {
-    align-self: flex-start;
-    min-height: 38px;
-    font-size: 14px;
-    color: var(--ink-soft);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .link:hover {
-    color: var(--ink);
+  .log :global(.head) {
+    border-bottom-color: var(--ps-line);
   }
 </style>

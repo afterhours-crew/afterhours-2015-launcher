@@ -1,23 +1,34 @@
 <script lang="ts">
+  import IconKey from "@tabler/icons-svelte/icons/key";
+  import IconPencil from "@tabler/icons-svelte/icons/pencil";
+  import IconPlayerPlay from "@tabler/icons-svelte/icons/player-play";
+  import IconPlayerStop from "@tabler/icons-svelte/icons/player-stop";
+  import IconTrash from "@tabler/icons-svelte/icons/trash";
   import type { ServerEntry } from "$lib/api/types";
-  import Field from "$lib/components/Field.svelte";
-  import Glass from "$lib/components/Glass.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
+  import Dialog from "$lib/console/Dialog.svelte";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import TextField from "$lib/console/TextField.svelte";
   import { formatDuration } from "$lib/state/format";
   import { isLive } from "$lib/state/launchbar";
   import { featureWords, remoteChip, remoteFacts } from "$lib/state/serverpicker";
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
+  import CodeField from "./CodeField.svelte";
+  import StatusDot from "./StatusDot.svelte";
 
-  // A server on another PC (I2): what the last check found, its facts,
-  // what works here, and Rename, Forget, a new pairing code when the token
-  // was refused. In use it has Stop server (asked twice); looked at from
-  // another server it has Use this server, which switches.
+  // A server on another PC (I2): what the last check found, Use or Stop,
+  // Rename, a new pairing code (needed when the token was refused) and
+  // Forget, then its details and what works here. In use it has Stop
+  // Server (asked in a dialog); looked at from another server it has Use
+  // This Server, which switches.
   let { entry, now, inUse }: { entry: ServerEntry; now: number; inUse: boolean } = $props();
 
   let health = $derived(servers.healthOf(entry.id));
   let chip = $derived(remoteChip(health));
+  let online = $derived(health?.state === "online");
+  let refused = $derived(health?.state === "refused");
   let connectedFor = $derived(
     inUse && servers.connectedAt && (session.adopted || session.running)
       ? formatDuration(now - servers.connectedAt.getTime())
@@ -29,6 +40,13 @@
   let features = $derived(
     featureWords(health?.state === "online" ? health.capabilities : entry.last_capabilities),
   );
+  let using = $derived(
+    online
+      ? thisPcRuns && !shared
+        ? `Use This Server stops this PC's server; Play, World, Profile and Map then follow ${entry.name}.`
+        : `Play, World, Profile and Map follow ${entry.name} once you use it.`
+      : `${entry.name} has to answer before it can be used.`,
+  );
 
   let renaming = $state(false);
   let name = $state("");
@@ -37,12 +55,6 @@
   let newCode = $state(false);
   let pairing = $state("");
   let note = $state<{ kind: "ready" | "warn"; text: string } | null>(null);
-
-  const dots = {
-    ready: "var(--status-ready)",
-    warn: "var(--status-warn)",
-    info: "var(--status-info)",
-  };
 
   function startRename() {
     name = entry.name;
@@ -59,7 +71,10 @@
     // The server in use cannot be forgotten: switch to this PC first.
     if (inUse) {
       await servers.use(null);
-      if (servers.error) return;
+      if (servers.error) {
+        forgetting = false;
+        return;
+      }
     }
     await servers.forget(entry.id);
     forgetting = false;
@@ -74,6 +89,12 @@
       : { kind: "ready", text: `Stop sent to ${entry.name}.` };
   }
 
+  function startCode() {
+    pairing = "";
+    newCode = true;
+    note = null;
+  }
+
   async function saveCode() {
     note = null;
     if (await servers.setToken(entry.id, pairing)) {
@@ -84,180 +105,132 @@
   }
 </script>
 
-<Glass radius="panel" label={entry.name} class="card">
-  <div class="head">
-    {#if renaming}
-      <div class="rename">
-        <Field id="server-name" label="Name" bind:value={name} maxlength={48} />
-        <PillButton variant="solid" onclick={rename}>Save</PillButton>
-        <PillButton variant="text" onclick={() => (renaming = false)}>Cancel</PillButton>
-      </div>
-    {:else}
-      <h2 class="t-panel-title">{entry.name}</h2>
-      <span class="chip"
-        >{#if chip.dot}<span class="dot" style="background: {dots[chip.dot]}" aria-hidden="true"
-          ></span>{/if}{chip.word}</span
-      >
-      <PillButton variant="text" onclick={startRename}>Rename</PillButton>
-      {#if forgetting}
-        <span class="t-caption">Forget {entry.name}?</span>
-        <PillButton variant="solid" onclick={forget}>Forget</PillButton>
-        <PillButton variant="text" onclick={() => (forgetting = false)}>Keep</PillButton>
-      {:else}
-        <PillButton variant="text" onclick={() => (forgetting = true)}>Forget</PillButton>
-      {/if}
-      {#if !inUse}
-        <PillButton
-          variant="solid"
-          onclick={() => void servers.use(entry.id)}
-          disabled={servers.busy !== null || health?.state !== "online"}>Use this server</PillButton
-        >
-      {:else if stopping}
-        <span class="t-caption">Stop {entry.name} for everyone on it?</span>
-        <PillButton variant="solid" onclick={stop}>Stop</PillButton>
-        <PillButton variant="text" onclick={() => (stopping = false)}>Cancel</PillButton>
-      {:else}
-        <PillButton
-          onclick={() => (stopping = true)}
-          disabled={health?.state !== "online" && !session.adopted}>Stop server</PillButton
-        >
-      {/if}
-    {/if}
-  </div>
-  {#if !inUse}
-    <p class="t-caption using">
-      {health?.state === "online"
-        ? thisPcRuns && !shared
-          ? `Use this server stops this PC's server; Play, World, Profile and Map then follow ${entry.name}.`
-          : `Play, World, Profile and Map follow ${entry.name} once you use it.`
-        : `${entry.name} has to answer before it can be used.`}
+<div class="ps-section head">
+  <StatusDot dot={chip.dot} />{entry.name} · {inUse ? "In use" : chip.word}
+</div>
+{#if !inUse}
+  <Row
+    label="Use This Server"
+    description={using}
+    value={chip.word}
+    disabled={servers.busy !== null || !online}
+    onclick={() => void servers.use(entry.id)}
+  >
+    {#snippet icon()}<IconPlayerPlay size={20} stroke={1.7} />{/snippet}
+  </Row>
+  {#if !online}<Notice>{using}</Notice>{/if}
+{:else}
+  <Row
+    label="Stop Server"
+    description="Stops {entry.name} for everyone on it."
+    value={chip.word}
+    disabled={!online && !session.adopted}
+    onclick={() => (stopping = true)}
+  >
+    {#snippet icon()}<IconPlayerStop size={20} stroke={1.7} />{/snippet}
+  </Row>
+{/if}
+{#if refused}
+  <Notice kind="warn"
+    >{entry.name} refused the saved token. Copy its pairing code again on that PC and enter it under New
+    Pairing Code.</Notice
+  >
+{/if}
+<Row
+  label="New Pairing Code"
+  description="When {entry.name}'s token changed: the code from its Server screen."
+  value={refused ? "Needed" : null}
+  chevron
+  onclick={startCode}
+>
+  {#snippet icon()}<IconKey size={20} stroke={1.7} />{/snippet}
+</Row>
+<Row label="Rename" value={entry.name} chevron onclick={startRename}>
+  {#snippet icon()}<IconPencil size={20} stroke={1.7} />{/snippet}
+</Row>
+<Row
+  label="Forget This Server"
+  description={inUse
+    ? `Switches back to this PC first, then removes ${entry.name} from the list.`
+    : `Removes ${entry.name} from the list.`}
+  onclick={() => (forgetting = true)}
+>
+  {#snippet icon()}<IconTrash size={20} stroke={1.7} />{/snippet}
+</Row>
+{#if servers.error}<Notice kind="warn">{servers.error}</Notice>{/if}
+{#if note}<Notice kind={note.kind === "ready" ? "done" : "warn"}>{note.text}</Notice>{/if}
+
+<div class="ps-section">Details</div>
+{#each facts as fact (fact.label)}
+  <InfoRow label={fact.label} value={fact.value} mono={fact.label === "Address"} />
+{/each}
+{#if features.length > 0}
+  <InfoRow label="Works Here" value={features.join(" · ")} />
+{/if}
+
+{#if renaming}
+  <Dialog
+    title="Rename {entry.name}"
+    buttons={[
+      { label: "Save", action: () => void rename() },
+      { label: "Cancel", action: () => (renaming = false) },
+    ]}
+    onCancel={() => (renaming = false)}
+  >
+    <TextField label="Name" bind:value={name} maxLength={48} />
+  </Dialog>
+{/if}
+
+{#if newCode}
+  <Dialog
+    title="New Pairing Code"
+    buttons={[
+      { label: "Save", action: () => void saveCode() },
+      { label: "Cancel", action: () => (newCode = false) },
+    ]}
+    onCancel={() => (newCode = false)}
+  >
+    <p class="text">
+      On {entry.name}: Server › Let Your Other PCs Use This Server › Copy Pairing Code.
     </p>
-  {/if}
-  <div class="facts">
-    {#each facts as fact (fact.label)}
-      <div class="fact">
-        <span class="t-caption">{fact.label}</span>
-        <span class="value">{fact.value}</span>
-      </div>
-    {/each}
-  </div>
-  {#if features.length > 0}
-    <div class="features">
-      <span class="t-caption">Works here</span>
-      {#each features as feature (feature)}<span class="feat">{feature}</span>{/each}
-    </div>
-  {/if}
-  {#if health?.state === "refused" || newCode}
-    <div class="code">
-      <Field
-        id="server-code"
-        label="New pairing code"
-        placeholder="192.168.1.32:61234/…"
-        mono
-        bind:value={pairing}
-      />
-      <PillButton variant="solid" onclick={saveCode}>Save</PillButton>
-      {#if newCode}<PillButton variant="text" onclick={() => (newCode = false)}>Cancel</PillButton
-        >{/if}
-    </div>
-  {:else}
-    <button type="button" class="link" onclick={() => (newCode = true)}>New pairing code</button>
-  {/if}
-  {#if servers.error}<Note kind="warn">{servers.error}</Note>{/if}
-  {#if note}<Note kind={note.kind}>{note.text}</Note>{/if}
-</Glass>
+    <CodeField label="New Pairing Code" bind:value={pairing} />
+    {#if servers.error}<Notice kind="warn">{servers.error}</Notice>{/if}
+  </Dialog>
+{/if}
+
+{#if forgetting}
+  <Dialog
+    title="Forget {entry.name}?"
+    buttons={[
+      { label: "Forget", action: () => void forget() },
+      { label: "Keep", action: () => (forgetting = false) },
+    ]}
+    onCancel={() => (forgetting = false)}
+  >
+    {inUse
+      ? `${entry.name} is in use: Forget switches back to this PC first.`
+      : `${entry.name} leaves the list. Add it again with its pairing code.`}
+  </Dialog>
+{/if}
+
+{#if stopping}
+  <Dialog
+    title="Stop {entry.name} for everyone on it?"
+    buttons={[
+      { label: "Stop", action: () => void stop() },
+      { label: "Cancel", action: () => (stopping = false) },
+    ]}
+    onCancel={() => (stopping = false)}
+  />
+{/if}
 
 <style>
   .head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 10px;
-  }
-  h2 {
-    margin: 0 auto 0 0;
-  }
-  .using {
-    margin: -6px 0 0;
-  }
-  .rename {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .rename :global(.field) {
-    flex: 1 1 240px;
-  }
-  .chip {
-    height: 34px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    border-radius: var(--radius-pill);
-    background: var(--graphite-raised);
-    border: 1px solid var(--graphite-edge);
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-  .facts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px 24px;
-  }
-  .fact {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .value {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .features {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
-  .feat {
-    display: inline-flex;
-    align-items: center;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: var(--radius-pill);
-    background: var(--graphite-raised);
-    border: 1px solid var(--graphite-edge);
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .code {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-  }
-  .code :global(.field) {
-    flex: 1 1 320px;
-  }
-  .link {
-    align-self: flex-start;
-    min-height: 38px;
-    font-size: 14px;
-    color: var(--ink-soft);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .link:hover {
-    color: var(--ink);
+  .text {
+    margin: 0 0 8px;
   }
 </style>

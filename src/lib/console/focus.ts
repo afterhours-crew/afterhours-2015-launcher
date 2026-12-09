@@ -23,6 +23,10 @@ interface Scope {
 const scopes: Scope[] = [];
 let installed = false;
 let last: HTMLElement | null = null;
+/** The group the highlight was last in, kept for when its item goes away. */
+let lastGroup: Element | null = null;
+/** Where the highlighted item sat, to land nearest to it. */
+let lastY = 0;
 const remembered = new WeakMap<Element, HTMLElement>();
 
 function top(): Scope | undefined {
@@ -156,15 +160,41 @@ function pressed(event: MouseEvent) {
   if (!el.hasAttribute("data-nav-quiet")) play("select");
 }
 
-// The highlight never disappears: a click on empty space puts it back.
+function focusin(event: FocusEvent) {
+  const el = event.target as HTMLElement | null;
+  // A click focuses an item too: it counts as where the highlight is.
+  if (!el?.hasAttribute?.("data-nav")) return;
+  last = el;
+  lastGroup = el.closest("[data-nav-group]");
+  const box = el.getBoundingClientRect();
+  lastY = box.top + box.height / 2;
+}
+
+// The highlight never disappears: a click on empty space puts it back. When
+// the highlighted item itself went away (a list that became a details page,
+// a button that is done), the highlight stays in the same group, so it never
+// jumps to a menu whose items open when highlighted.
 function focusout() {
   requestAnimationFrame(() => {
     const scope = top();
     if (!scope) return;
     const active = document.activeElement;
     if (active && active !== document.body && scope.root.contains(active)) return;
-    if (last && scope.root.contains(last) && last.isConnected) highlight(last);
-    else highlight(first(scope));
+    if (last && scope.root.contains(last) && last.isConnected) {
+      highlight(last);
+      return;
+    }
+    const group = lastGroup;
+    const inGroup =
+      group && group.isConnected && scope.root.contains(group)
+        ? items().filter((el) => group.contains(el))
+        : [];
+    const distance = (el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      return Math.abs(box.top + box.height / 2 - lastY);
+    };
+    const near = inGroup.sort((a, b) => distance(a) - distance(b))[0];
+    highlight(near ?? first(scope));
   });
 }
 
@@ -185,6 +215,7 @@ function install() {
   installed = true;
   window.addEventListener("keydown", keydown);
   window.addEventListener("focusout", focusout);
+  window.addEventListener("focusin", focusin);
   window.addEventListener("pointermove", pointermove);
   window.addEventListener("click", pressed, true);
 }
