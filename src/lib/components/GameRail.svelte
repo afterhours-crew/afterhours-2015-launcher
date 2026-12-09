@@ -106,7 +106,6 @@
 <style>
   .rail {
     /* Room for the selected tile's ring; the row runs off both edges. */
-    padding: 32px 0 0;
     overflow: hidden;
   }
   .track {
