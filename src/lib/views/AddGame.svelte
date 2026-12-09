@@ -1,32 +1,35 @@
 <script lang="ts">
   import IconCheck from "@tabler/icons-svelte/icons/check";
-  import nfs16Cover from "$lib/../assets/covers/nfs16.jpg";
   import Button from "$lib/console/Button.svelte";
   import { navScope } from "$lib/console/focus";
   import "$lib/console/console.css";
   import { SUPPORTED, type Game } from "$lib/state/games";
   import { library } from "$lib/state/library.svelte";
   import { router } from "$lib/state/router.svelte";
+  import { COVERS } from "$lib/state/covers";
+  import { addPage } from "./add/page.svelte";
 
   // Add a game, laid out as the console's game rows: each supported game as
   // a cover in a row; the highlighted one grows, ringed, with its name and
   // state under it. Cross on a cover opens its page (the cover, what the
   // game is, what setup needs) with Set Up; Circle goes back to the rows.
   // A game already added offers Go to Game instead.
-  const COVERS: Record<string, string> = { nfs16: nfs16Cover };
   const FACTS: Record<string, string> = { nfs16: "Ghost Games · 2015 · Racing" };
 
-  let open = $state<Game | null>(null);
+  // The rows first; the open game's id is shared with the window's
+  // background, which shows its art behind the page.
+  addPage.game = null;
+  let open = $derived(SUPPORTED.find((g) => g.id === addPage.game) ?? null);
   let opener: HTMLElement | null = null;
   let isAdded = (game: Game) => library.added.has(game.id);
 
   function show(game: Game, from: HTMLElement) {
     opener = from;
-    open = game;
+    addPage.game = game.id;
   }
 
   function close() {
-    open = null;
+    addPage.game = null;
     const back = opener;
     requestAnimationFrame(() => back?.isConnected && back.focus());
   }
@@ -77,9 +80,6 @@
   {:else}
     {@const game = open}
     <section class="page ps-enter" aria-label={game.name}>
-      {#if COVERS[game.id]}
-        <img class="wash" src={COVERS[game.id]} alt="" aria-hidden="true" />
-      {/if}
       <div class="art">
         {#if COVERS[game.id]}
           <img src={COVERS[game.id]} alt="{game.name} cover" />
@@ -263,21 +263,6 @@
     align-content: start;
     gap: 44px;
     padding: 26px 69px 24px;
-    overflow: hidden;
-  }
-  /* The cover again, large and soft behind the page, fading to the left. */
-  .wash {
-    position: absolute;
-    right: -6%;
-    top: -10%;
-    width: 64%;
-    height: auto;
-    opacity: 0.32;
-    filter: blur(28px) saturate(1.2);
-    pointer-events: none;
-    /* Soft on every side, so no edge of the page shows. */
-    -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent);
-    mask-image: radial-gradient(closest-side, #000 35%, transparent);
   }
   .art {
     position: relative;

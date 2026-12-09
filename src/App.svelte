@@ -3,6 +3,9 @@
   import { inTauri } from "$lib/api/tauri";
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
+  import ArtWash from "$lib/components/ArtWash.svelte";
+  import { COVERS } from "$lib/state/covers";
+  import { addPage } from "$lib/views/add/page.svelte";
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
@@ -188,7 +191,7 @@
   {#if view === "kit"}
     <!-- The component kit draws its own console settings background. -->
     <span></span>
-  {:else if games.length === 0 && (view === "home" || view === "add")}
+  {:else if games.length === 0 && view === "home"}
     <!-- No games yet: the launcher is all settings-like screens, so it sits
          on the console's settings background, as Settings does. -->
     <ConsoleBackdrop />
@@ -197,7 +200,17 @@
          fades in over it. -->
     <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
   {:else if setup || view === "add"}
-    <Backdrop radial tint={NFS16.tint} />
+    <!-- Add a game and the setup wizard: the moving settings background,
+         and the game's cover softly over it while its page or its setup
+         is open. -->
+    <div class="layers">
+      <ConsoleBackdrop />
+      {#if setup}<ArtWash
+          src={COVERS[NFS16.id]!}
+        />{:else if addPage.game && COVERS[addPage.game]}<ArtWash
+          src={COVERS[addPage.game]!}
+        />{/if}
+    </div>
   {:else if view === "settings"}
     <!-- Settings sits on the console's settings background. -->
     <ConsoleBackdrop />

@@ -17,6 +17,7 @@
   import { library } from "$lib/state/library.svelte";
   import { sampleCheck, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
+  import { COVERS } from "$lib/state/covers";
 
   // Need for Speed's setup, full window: find the game, check its files,
   // make the driver, then the game is added and its tile takes the icon of
@@ -186,11 +187,31 @@
     <span style="width: {((step + 1) / STEPS) * 100}%"></span>
   </div>
 
-  <!-- The step over the game's art, on the left. -->
-  <div class="hero" data-tauri-drag-region>
+  <header data-tauri-drag-region>
+    {#if step < STEPS - 1}
+      <button
+        type="button"
+        bind:this={cancel}
+        class="round ps-hl"
+        data-nav
+        aria-label="Cancel setup"
+        onclick={onCancel}><IconX size={16} stroke={1.8} aria-hidden="true" /></button
+      >
+    {/if}
+    <span class="what">Set up {game.name}</span>
+    <span class="count">Step {step + 1} of {STEPS}</span>
+    <WindowControls />
+  </header>
+
+  <!-- As the game's page on Add a game: its cover on the left, the step
+       beside it, its buttons under it; the moving background and the
+       cover's soft light behind (App). -->
+  <div class="page">
+    <div class="art">
+      {#if COVERS[game.id]}<img src={COVERS[game.id]} alt="{game.name} cover" />{/if}
+    </div>
     {#key step}
-      <div class="intro ps-enter">
-        <span class="step-n">Step {step + 1} of {STEPS}</span>
+      <section class="info ps-enter ps-compact" aria-labelledby="step-title">
         <h1 id="step-title">{TITLES[step]}</h1>
         <p class="lead">
           {#if step === 0}
@@ -201,134 +222,114 @@
             {LEADS[step]}
           {/if}
         </p>
-      </div>
-    {/key}
-    <p class="legal">
-      Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
-    </p>
-  </div>
-
-  <!-- The step itself, in a side panel from the top of the screen to the
-       bottom, its buttons at the foot. -->
-  <aside class="panel ps-compact" aria-labelledby="step-title">
-    <header data-tauri-drag-region>
-      {#if step < STEPS - 1}
-        <button
-          type="button"
-          bind:this={cancel}
-          class="round ps-hl"
-          data-nav
-          aria-label="Cancel setup"
-          onclick={onCancel}><IconX size={16} stroke={1.8} aria-hidden="true" /></button
-        >
-      {/if}
-      <span class="what">Set up {game.name}</span>
-      <WindowControls />
-    </header>
-    {#key step}
-      <div class="body ps-enter">
-        {#if step === 0}
-          {#if found}
-            <InfoRow label="Found in the Usual Place" value={gameDir} mono stack />
-            <Row
-              label="Change Folder"
-              description="The folder with NFS16.exe. Nothing in it is changed."
-              chevron
-              onclick={browseGame}
+        <div class="body">
+          {#if step === 0}
+            {#if found}
+              <InfoRow label="Found in the Usual Place" value={gameDir} mono stack />
+              <Row
+                label="Change Folder"
+                description="The folder with NFS16.exe. Nothing in it is changed."
+                chevron
+                onclick={browseGame}
+              />
+            {:else}
+              <Row
+                label="Browse for the Game Folder"
+                description="The folder with NFS16.exe. A launcher copied into the game folder uses that install by itself. Nothing in it is changed."
+                chevron
+                onclick={browseGame}
+              />
+              <TextField
+                label="Game Folder"
+                bind:value={gameDir}
+                placeholder="F:\EA Games\Need for Speed"
+              />
+            {/if}
+            {#if session.loaded && inTauri && !session.serverReady}
+              <Notice kind="warn"
+                >The bundled server is missing: {session.info?.server.error ??
+                  "reinstall the launcher"}</Notice
+              >
+            {/if}
+          {:else if step === 1}
+            {#if inFolder}
+              <InfoRow label="Using the Game in This Folder" value={inFolder} mono stack />
+            {/if}
+            {#if checking}
+              <Notice>Checking the game files…</Notice>
+              <div class="bar"><div class="fill indeterminate"></div></div>
+            {:else if checkError}
+              <Notice kind="warn">{checkError}</Notice>
+              <Row label="Check Again" onclick={runCheck} />
+            {:else if preflight}
+              {#each firstRunChecks(preflight, platform) as row (row.label)}
+                <InfoRow label={row.label}>
+                  <span class="check" class:bad={!row.ok}
+                    >{row.value}
+                    {#if row.ok}
+                      <IconCheck size={18} stroke={2} aria-label="Passed" />
+                    {:else}
+                      <IconX size={18} stroke={2} aria-label="Failed" />
+                    {/if}</span
+                  >
+                </InfoRow>
+              {/each}
+            {/if}
+          {:else if step === 2}
+            <div class="picture">
+              <span class="me" style="background: var(--{avatar})" aria-hidden="true"
+                >{initials(name)}</span
+              >
+              <ColorPicker
+                options={colors.map((c) => ({
+                  value: c.id,
+                  label: c.label,
+                  color: `var(--${c.id})`,
+                }))}
+                bind:value={avatar}
+                label="Picture colour"
+              />
+            </div>
+            <TextField label="Driver Name" bind:value={name} maxLength={16} />
+            <p class="hint">Your server names your new driver with this the first time you play.</p>
+            {#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
+          {:else}
+            <div class="ready">
+              <span class="icon" class:has-icon={icon !== null}>
+                {#if icon}<img src={icon} alt="" />{:else}<span class="short">{game.short}</span
+                  >{/if}
+              </span>
+              <span class="ready-text">
+                <span class="ready-name">{game.name}</span>
+                <span class="added">Added to your games</span>
+              </span>
+            </div>
+          {/if}
+        </div>
+        <div class="buttons">
+          {#if step < 2}
+            <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
+          {:else if step === 2}
+            <Button
+              label="Add the Game"
+              wide
+              primary
+              disabled={saving || name.trim().length === 0}
+              onclick={finish}
             />
           {:else}
-            <Row
-              label="Browse for the Game Folder"
-              description="The folder with NFS16.exe. A launcher copied into the game folder uses that install by itself. Nothing in it is changed."
-              chevron
-              onclick={browseGame}
-            />
-            <TextField
-              label="Game Folder"
-              bind:value={gameDir}
-              placeholder="F:\EA Games\Need for Speed"
-            />
+            <Button label="Go to Games" wide primary onclick={onDone} />
           {/if}
-          {#if session.loaded && inTauri && !session.serverReady}
-            <Notice kind="warn"
-              >The bundled server is missing: {session.info?.server.error ??
-                "reinstall the launcher"}</Notice
-            >
+          {#if canGoBack}
+            <Button label="Back" onclick={() => (step = Math.max(0, step - 1))} />
           {/if}
-        {:else if step === 1}
-          {#if inFolder}
-            <InfoRow label="Using the Game in This Folder" value={inFolder} mono stack />
-          {/if}
-          {#if checking}
-            <Notice>Checking the game files…</Notice>
-            <div class="bar"><div class="fill indeterminate"></div></div>
-          {:else if checkError}
-            <Notice kind="warn">{checkError}</Notice>
-            <Row label="Check Again" onclick={runCheck} />
-          {:else if preflight}
-            {#each firstRunChecks(preflight, platform) as row (row.label)}
-              <InfoRow label={row.label}>
-                <span class="check" class:bad={!row.ok}
-                  >{row.value}
-                  {#if row.ok}
-                    <IconCheck size={18} stroke={2} aria-label="Passed" />
-                  {:else}
-                    <IconX size={18} stroke={2} aria-label="Failed" />
-                  {/if}</span
-                >
-              </InfoRow>
-            {/each}
-          {/if}
-        {:else if step === 2}
-          <div class="picture">
-            <span class="me" style="background: var(--{avatar})" aria-hidden="true"
-              >{initials(name)}</span
-            >
-            <ColorPicker
-              options={colors.map((c) => ({
-                value: c.id,
-                label: c.label,
-                color: `var(--${c.id})`,
-              }))}
-              bind:value={avatar}
-              label="Picture colour"
-            />
-          </div>
-          <TextField label="Driver Name" bind:value={name} maxLength={16} />
-          <p class="hint">Your server names your new driver with this the first time you play.</p>
-          {#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
-        {:else}
-          <div class="ready">
-            <span class="icon" class:has-icon={icon !== null}>
-              {#if icon}<img src={icon} alt="" />{:else}<span class="short">{game.short}</span>{/if}
-            </span>
-            <span class="ready-text">
-              <span class="ready-name">{game.name}</span>
-              <span class="added">Added to your games</span>
-            </span>
-          </div>
-        {/if}
-      </div>
+        </div>
+      </section>
     {/key}
-    <footer>
-      {#if canGoBack}
-        <Button label="Back" onclick={() => (step = Math.max(0, step - 1))} />
-      {/if}
-      {#if step < 2}
-        <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
-      {:else if step === 2}
-        <Button
-          label="Add the Game"
-          wide
-          primary
-          disabled={saving || name.trim().length === 0}
-          onclick={finish}
-        />
-      {:else}
-        <Button label="Go to Games" wide primary onclick={onDone} />
-      {/if}
-    </footer>
-  </aside>
+  </div>
+  <p class="legal">
+    Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
+  </p>
 </div>
 
 <style>
@@ -336,8 +337,9 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 440px;
+    display: flex;
+    flex-direction: column;
+    color: var(--ps-text);
   }
   .progress {
     position: absolute;
@@ -354,77 +356,21 @@
     background: #f2f2f3;
     transition: width 420ms var(--ps-ease);
   }
-  .hero {
-    position: relative;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 48px 64px 24px 72px;
-  }
-  .intro {
-    max-width: 520px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .step-n {
-    font-size: 13px;
-    letter-spacing: 0.04em;
-    color: var(--ps-soft);
-  }
-  h1 {
-    margin: 0;
-    font-size: 44px;
-    line-height: 1.05;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-  .lead {
-    margin: 0;
-    font-size: 17px;
-    line-height: 1.5;
-    color: var(--ps-text);
-  }
-  .legal {
-    position: absolute;
-    left: 72px;
-    bottom: 22px;
-    margin: 0;
-    font-size: 11px;
-    color: var(--ps-dim);
-  }
-  /* The console's side panel: dark, from the top of the screen to the
-     bottom, a shade lighter towards its foot. */
-  .panel {
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    background: linear-gradient(rgba(22, 25, 30, 0.94), rgba(35, 39, 42, 0.94));
-    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.35);
-    animation: ps-panel-in 360ms var(--ps-ease);
-  }
-  @keyframes ps-panel-in {
-    from {
-      opacity: 0;
-      transform: translateX(40px);
-    }
-  }
   header {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 14px 10px 12px 20px;
-    border-bottom: 1px solid var(--ps-line);
+    gap: 14px;
+    padding: 18px 12px 0 69px;
   }
   .what {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .count {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--ps-soft);
   }
   .round {
     flex: 0 0 auto;
@@ -437,11 +383,62 @@
     color: var(--ps-text);
     background: rgba(255, 255, 255, 0.08);
   }
-  .body {
+  .page {
     flex: 1 1 auto;
     min-height: 0;
+    display: grid;
+    grid-template-columns: 240px minmax(0, 600px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 44px;
+    padding: 36px 69px 16px;
+  }
+  .art {
+    width: 240px;
+    height: 320px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0c0d10;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .info {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  h1 {
+    margin: 4px 0 0;
+    font-size: 34px;
+    line-height: 1.1;
+    font-weight: 600;
+  }
+  .lead {
+    margin: 12px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .body {
+    flex: 0 1 auto;
+    min-height: 0;
     overflow: auto;
-    padding: 14px 6px 14px;
+    margin: 14px -14px 0;
+    padding: 4px 0;
+  }
+  .buttons {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .legal {
+    margin: 0;
+    padding: 0 69px 18px;
+    font-size: 11px;
+    color: var(--ps-dim);
   }
   .bar {
     height: 6px;
@@ -561,17 +558,6 @@
     margin: 6px 18px 0;
     font-size: 13px;
     color: var(--ps-dim);
-  }
-  /* The forward button on top, Back under it. */
-  footer {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 8px;
-    padding: 14px 20px 22px;
-    border-top: 1px solid var(--ps-line);
-  }
-  footer :global(button) {
-    width: 100%;
   }
   @media (prefers-reduced-motion: reduce) {
     .fill.indeterminate,
