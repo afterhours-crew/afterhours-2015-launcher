@@ -11,6 +11,7 @@
   import WindowControls from "$lib/components/WindowControls.svelte";
   import Button from "$lib/console/Button.svelte";
   import CheckRow from "$lib/console/CheckRow.svelte";
+  import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ChoiceCards from "$lib/console/ChoiceCards.svelte";
   import Dialog from "$lib/console/Dialog.svelte";
   import Hints from "$lib/console/Hints.svelte";
@@ -46,20 +47,6 @@
   ];
   let page: Page = $state("rows");
 
-  // Floating light particles, as behind the console's Power Options screen:
-  // fixed, seeded positions so the page looks the same each time.
-  const PARTICLES = Array.from({ length: 26 }, (_, i) => {
-    const r = (n: number) => (((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1) + 1) % 1;
-    return {
-      left: r(1) * 100,
-      top: 30 + r(2) * 70,
-      size: 2 + r(3) * 5,
-      blur: r(4) * 2.5,
-      duration: 14 + r(5) * 12,
-      delay: -r(6) * 26,
-      warm: r(7) > 0.45,
-    };
-  });
   let sounds = $state(soundOn());
   $effect(() => setSound(sounds));
 
@@ -112,15 +99,7 @@
 </script>
 
 <div class="kit" use:navScope={{ onBack: () => router.go("home") }}>
-  <div class="beam" aria-hidden="true"></div>
-  <div class="particles" aria-hidden="true">
-    {#each PARTICLES as p, i (i)}
-      <span
-        class:warm={p.warm}
-        style="left: {p.left}%; top: {p.top}%; width: {p.size}px; height: {p.size}px; filter: blur({p.blur}px); animation-duration: {p.duration}s; animation-delay: {p.delay}s"
-      ></span>
-    {/each}
-  </div>
+  <ConsoleBackdrop />
   <header data-tauri-drag-region>
     <h1>Component Kit</h1>
     <div class="window"><WindowControls /></div>
@@ -356,72 +335,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background:
-      radial-gradient(ellipse 70% 90% at 12% -10%, rgba(255, 255, 255, 0.13), rgba(0, 0, 0, 0) 60%),
-      linear-gradient(180deg, #24262c 0%, #17181c 100%);
     color: var(--ps-text);
     overflow: hidden;
-  }
-  .beam {
-    position: absolute;
-    inset: -10%;
-    pointer-events: none;
-    animation: drift 30s ease-in-out infinite alternate;
-    background: linear-gradient(
-      115deg,
-      rgba(255, 255, 255, 0.06) 0%,
-      rgba(255, 255, 255, 0) 30%,
-      rgba(255, 255, 255, 0.04) 34%,
-      rgba(255, 255, 255, 0) 45%
-    );
-  }
-  @keyframes drift {
-    to {
-      transform: translate(3%, 2%) rotate(1.5deg);
-    }
-  }
-  .particles {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    overflow: hidden;
-  }
-  .particles span {
-    position: absolute;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.55);
-    opacity: 0;
-    animation-name: float;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
-  }
-  .particles span.warm {
-    background: rgba(255, 196, 120, 0.6);
-  }
-  @keyframes float {
-    0% {
-      opacity: 0;
-      transform: translate(0, 0);
-    }
-    20% {
-      opacity: 0.8;
-    }
-    80% {
-      opacity: 0.5;
-    }
-    100% {
-      opacity: 0;
-      transform: translate(24px, -90px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .beam,
-    .particles span {
-      animation: none;
-    }
-    .particles span {
-      opacity: 0.3;
-    }
   }
   header {
     position: relative;

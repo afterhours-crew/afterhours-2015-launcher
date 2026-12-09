@@ -7,7 +7,8 @@
   import { current, records } from "$lib/state/records.svelte";
   import { navItems, type View } from "$lib/state/routes";
   import { session } from "$lib/state/session.svelte";
-  import Upcoming from "./Upcoming.svelte";
+  import SideMenu from "$lib/console/SideMenu.svelte";
+  import { navScope } from "$lib/console/focus";
 
   // A game's own page, in the console design language. The game's art runs
   // in a band across the top (Backdrop `band`); on it sit the game's name
@@ -46,8 +47,8 @@
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (typing(event.target)) return;
-    if (event.key === "Escape") onNavigate("home");
-    else if (event.key.toLowerCase() === "p" && model.play.action && !model.play.disabled) {
+    // Circle (Escape) goes back through the focus engine's scope.
+    if (event.key.toLowerCase() === "p" && model.play.action && !model.play.disabled) {
       onPlay(model.play.action);
     }
   }
@@ -55,7 +56,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="page" style="--tint: {game.tint}">
+<div class="page" style="--tint: {game.tint}" use:navScope={{ onBack: () => onNavigate("home") }}>
   <div class="band">
     <div class="cover" class:has-icon={icon !== null} aria-hidden="true">
       {#if icon}<img src={icon} alt="" />{:else}<span class="short">{game.short}</span>{/if}
@@ -81,20 +82,16 @@
   </div>
 
   <div class="lower">
-    <nav aria-label="{game.name} sections">
-      {#each items as item (item.id)}
-        <button
-          type="button"
-          class="item"
-          aria-current={view === item.id ? "page" : undefined}
-          onclick={() => onNavigate(item.id)}
-        >
-          <span>{item.label}</span>
-          {#if item.upcoming}<Upcoming compact />{/if}
-        </button>
-      {/each}
-    </nav>
-    <section class="content" aria-labelledby="section-title">
+    <div class="menu">
+      <SideMenu
+        items={items.map((i) => ({ id: i.id, label: i.label, upcoming: i.upcoming }))}
+        value={view}
+        label="{game.name} sections"
+        look="ring"
+        onselect={(id) => onNavigate(id)}
+      />
+    </div>
+    <section class="content" aria-labelledby="section-title" data-nav-group data-nav-first>
       <div class="heading">
         <h2 id="section-title">{section.label}</h2>
         <span class="rule" aria-hidden="true"><span></span></span>
@@ -197,43 +194,9 @@
     column-gap: 119px;
     padding: 0 68px 0 67px;
   }
-  nav {
+  .menu {
     padding-top: 76px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
     overflow: auto;
-  }
-  .item {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    height: 41px;
-    padding: 0 14px 0 14px;
-    border-radius: 6px;
-    border: 2px solid transparent;
-    color: var(--ink);
-    font-size: 16px;
-    text-align: left;
-  }
-  .item:hover {
-    background: var(--hover);
-  }
-  .item[aria-current="page"] {
-    border-color: var(--ring);
-  }
-  .item span {
-    white-space: nowrap;
-  }
-  .item[aria-current="page"]::after {
-    content: "";
-    flex: 0 1 40px;
-    min-width: 12px;
-    height: 2px;
-    border-radius: 1px;
-    background: rgba(255, 255, 255, 0.35);
   }
   .content {
     min-width: 0;

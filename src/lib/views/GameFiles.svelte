@@ -1,11 +1,8 @@
 <script lang="ts">
-  import { staggerIn } from "$lib/motion";
   import { api, pickFolder } from "$lib/api/tauri";
-  import Glass from "$lib/components/Glass.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
-  import Segmented from "$lib/components/Segmented.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import Select from "$lib/console/Select.svelte";
   import { sampleMode } from "$lib/state/preview";
   import { router } from "$lib/state/router.svelte";
   import { servers } from "$lib/state/servers.svelte";
@@ -61,9 +58,9 @@
   // and changed here.
   let closeAction = $derived(servers.list.close_action);
   const closeOptions = [
-    { value: "ask" as const, label: "Ask me" },
-    { value: "keep" as const, label: "Keep it running" },
-    { value: "stop" as const, label: "Stop it" },
+    { value: "ask" as const, label: "Ask Me" },
+    { value: "keep" as const, label: "Keep It Running" },
+    { value: "stop" as const, label: "Stop It" },
   ];
 
   async function openData() {
@@ -77,109 +74,54 @@
   }
 </script>
 
-<main use:staggerIn>
-  <div class="panels" data-enter>
-    <Glass radius="panel" label="Game and data" class="panel rows-panel">
-      <div class="list-row tall">
-        <span class="grow text">
-          <span class="name">
-            Game folder
-            {#if inFolder}<InfoButton
-                label="About the game folder"
-                text="The launcher sits in this game folder, so it uses the game it is in and changes nothing there. To use another install, run the launcher from somewhere else."
-              />{/if}
-          </span>
-          <span class="t-data path">{gameDir ?? "Not chosen yet"}</span>
-        </span>
-        {#if !inFolder}
-          <PillButton onclick={changeGame} disabled={checking}
-            >{checking ? "Checking…" : "Change"}</PillButton
-          >
-        {/if}
-      </div>
-      <div class="list-row tall">
-        <span class="grow text">
-          <span class="name">
-            Saves and logs
-            <InfoButton
-              label="About the data folder"
-              text="Accounts, prepared content, logs, sessions and update backups. Keep it outside the game folder."
-            />
-          </span>
-          <span class="t-data path">{dataDir ?? "The server's default folder"}</span>
-        </span>
-        <PillButton variant="text" onclick={changeData}>Change</PillButton>
-        <PillButton onclick={openData}>Open</PillButton>
-      </div>
-      {#if note}<div class="note"><Note kind={note.kind}>{note.text}</Note></div>{/if}
-    </Glass>
+<div class="ps-section">Game</div>
+{#if inFolder}
+  <Row
+    label="Game Folder"
+    description="The launcher sits in this game folder, so it uses the game it is in and changes nothing there. To use another install, run the launcher from somewhere else."
+    value={gameDir}
+  />
+{:else}
+  <Row
+    label="Game Folder"
+    description={gameDir ?? "Not chosen yet"}
+    value={checking ? "Checking…" : "Change"}
+    chevron
+    disabled={checking}
+    onclick={changeGame}
+  />
+{/if}
+<Row
+  label="Check Game Files"
+  description="Makes sure the game is the supported build. Nothing is changed."
+  disabled={checking}
+  onclick={check}
+/>
 
-    <Glass radius="panel" label="Your servers" class="panel rows-panel">
-      <div class="list-row tall">
-        <span class="grow text">
-          <span class="name">
-            Your servers
-            <InfoButton
-              label="About your servers"
-              text="This PC's own server and the ones on your other PCs are picked on Server, where you also share this PC's server and add others by their pairing code."
-            />
-          </span>
-          <span class="t-caption">Picked on Server.</span>
-        </span>
-        <PillButton variant="text" onclick={() => router.go("server")}>Open Server</PillButton>
-      </div>
-      <div class="list-row tall">
-        <span class="grow text">
-          <span class="name">
-            When I close while my shared server runs
-            <InfoButton
-              label="About closing"
-              text="Your other PCs may be on your shared server. Keep it running and the launcher closes without it; Server shows it next time. A server that is not shared stops when the launcher closes."
-            />
-          </span>
-        </span>
-        <Segmented
-          options={closeOptions}
-          value={closeAction}
-          label="When I close while my shared server runs"
-          onchange={(value) => void servers.setCloseAction(value)}
-        />
-      </div>
-    </Glass>
-  </div>
-</main>
+<div class="ps-section">Saves and logs</div>
+<Row
+  label="Data Folder"
+  description="{dataDir ??
+    "The server's default folder"} · accounts, prepared content, logs, sessions and update backups. Keep it outside the game folder."
+  value="Change"
+  chevron
+  onclick={changeData}
+/>
+<Row label="Open Data Folder" chevron onclick={openData} />
 
-<style>
-  main {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-  }
-  .panels {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-  .tall {
-    min-height: 72px;
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-  }
-  .name {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-  }
-  .path {
-    overflow-wrap: anywhere;
-  }
-  .panels :global(.rows-panel) {
-    padding: 8px 24px;
-  }
-  .note {
-    padding: 4px 0 16px;
-  }
-</style>
+<div class="ps-section">Servers</div>
+<Row
+  label="Your Servers"
+  description="This PC's own server and the ones on your other PCs, picked on Server."
+  chevron
+  onclick={() => router.go("server")}
+/>
+<Select
+  label="When I Close While My Shared Server Runs"
+  description="Your other PCs may be on your shared server. Keep it running and the launcher closes without it. A server that is not shared stops when the launcher closes."
+  options={closeOptions}
+  value={closeAction}
+  onchange={(value) => void servers.setCloseAction(value)}
+/>
+
+{#if note}<Notice kind={note.kind === "ready" ? "done" : "warn"}>{note.text}</Notice>{/if}

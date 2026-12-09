@@ -1,0 +1,68 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import "./console.css";
+
+  // A read-only line of a settings page, as the console's "Console
+  // Information": a label and its value. Long values (paths, hashes) go
+  // under the label. The highlight does not land on it.
+  let {
+    label,
+    value = null,
+    mono = false,
+    stack = false,
+    children,
+  }: {
+    label: string;
+    value?: string | null;
+    /** Data (paths, versions, hashes) in the monospace face. */
+    mono?: boolean;
+    /** The value under the label, for long values. */
+    stack?: boolean;
+    /** Instead of `value`: anything to show on the right. */
+    children?: Snippet;
+  } = $props();
+</script>
+
+<div class="info" class:stack>
+  <span class="label">{label}</span>
+  {#if children}<span class="value">{@render children()}</span>
+  {:else}<span class="value" class:mono>{value ?? "—"}</span>{/if}
+</div>
+
+<style>
+  .info {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 52px;
+    padding: 14px 18px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--ps-line);
+    margin: 0 0;
+  }
+  .label {
+    flex: 0 0 auto;
+    font-size: 17px;
+    color: var(--ps-text);
+  }
+  .value {
+    min-width: 0;
+    font-size: 15px;
+    color: var(--ps-soft);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+  .stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .stack .value {
+    text-align: left;
+  }
+</style>

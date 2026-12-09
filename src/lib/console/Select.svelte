@@ -11,11 +11,17 @@
     description = null,
     options,
     value = $bindable(),
+    disabled = false,
+    onchange,
   }: {
     label: string;
     description?: string | null;
-    options: { value: T; label: string }[];
+    /** `disabled`: shown in the list, not pickable (a step that is coming). */
+    options: { value: T; label: string; disabled?: boolean }[];
     value: T;
+    disabled?: boolean;
+    /** Called with the picked value, after `value` is set. */
+    onchange?: (value: T) => void;
   } = $props();
 
   const ITEM = 44;
@@ -24,7 +30,7 @@
 
   let row: HTMLButtonElement | undefined = $state();
   let open = $state(false);
-  let place = $state({ left: 0, top: 0, origin: 0 });
+  let place = $state({ left: 0, top: 0, origin: 0, height: 0 });
 
   let current = $derived(options.find((o) => o.value === value)?.label ?? "");
 
@@ -38,18 +44,26 @@
       0,
       options.findIndex((o) => o.value === value),
     );
-    const height = options.length * ITEM + PAD * 2;
     const viewH = window.innerHeight / zoom;
+    // A long list is as tall as the window allows and scrolls.
+    const height = Math.min(options.length * ITEM + PAD * 2, viewH - 32);
     let top = (r.top + r.height / 2) / zoom - (PAD + index * ITEM + ITEM / 2);
     top = Math.min(Math.max(16, top), viewH - height - 16);
     // The list grows out of the current value's line.
-    place = { left: r.right / zoom - WIDTH - 8, top, origin: PAD + index * ITEM + ITEM / 2 };
+    place = {
+      left: r.right / zoom - WIDTH - 8,
+      top,
+      origin: PAD + index * ITEM + ITEM / 2,
+      height,
+    };
     open = true;
   }
 
   function pick(next: T) {
+    const changed = next !== value;
     value = next;
     open = false;
+    if (changed) onchange?.(next);
   }
 </script>
 
@@ -60,6 +74,7 @@
   data-nav
   aria-haspopup="listbox"
   aria-expanded={open}
+  {disabled}
   onclick={show}
 >
   <span class="ps-label">
@@ -75,7 +90,7 @@
     class="ps-panel popup"
     role="listbox"
     aria-label={label}
-    style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px; transform-origin: 100% {place.origin}px"
+    style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px; max-height: {place.height}px; transform-origin: 100% {place.origin}px"
     use:navScope={{ onBack: () => (open = false) }}
   >
     {#each options as option (option.value)}
@@ -86,6 +101,7 @@
         data-nav-default={option.value === value ? "" : undefined}
         role="option"
         aria-selected={option.value === value}
+        disabled={option.disabled}
         onclick={() => pick(option.value)}
       >
         <span class="tick" aria-hidden="true">
@@ -105,6 +121,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
     animation: grow 180ms var(--ps-ease);
   }
   .item {
@@ -123,6 +140,12 @@
       opacity: 0;
       transform: scaleY(0.6) scaleX(0.96);
     }
+  }
+  .item {
+    flex: 0 0 auto;
+  }
+  .item:disabled {
+    color: var(--ps-dim);
   }
   .tick {
     width: 20px;

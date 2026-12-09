@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { inTauri } from "$lib/api/tauri";
   import Backdrop from "$lib/components/Backdrop.svelte";
+  import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
   import HeaderPlay from "$lib/components/HeaderPlay.svelte";
@@ -195,6 +196,9 @@
     <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
   {:else if setup || view === "add"}
     <Backdrop radial tint={NFS16.tint} />
+  {:else if view === "settings"}
+    <!-- Settings sits on the console's settings background. -->
+    <ConsoleBackdrop />
   {:else if launcherView}
     <Backdrop dim />
   {:else}
