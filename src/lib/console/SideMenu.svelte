@@ -86,7 +86,7 @@
       border-color 150ms var(--ps-ease) var(--ps-arrive-delay);
   }
   /* The game page's menu (reference image 4): white items 41 px tall,
-     5 px apart; the open one in the ring colour with a short line. */
+     5 px apart; the open one ringed. */
   .ring {
     gap: 5px;
   }
@@ -103,14 +103,6 @@
   }
   .ring button[aria-current="page"] {
     border-color: var(--ring);
-  }
-  .ring button[aria-current="page"]::after {
-    content: "";
-    flex: 0 1 40px;
-    min-width: 12px;
-    height: 2px;
-    border-radius: 1px;
-    background: rgba(255, 255, 255, 0.35);
   }
   .ring button:focus {
     background: rgba(255, 255, 255, 0.1);

@@ -57,6 +57,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 40px;
     padding: 34px 68px 0 84px;
     color: var(--ps-text);

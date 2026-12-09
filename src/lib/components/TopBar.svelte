@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import IconInfoCircleFilled from "@tabler/icons-svelte/icons/info-circle-filled";
   import IconSettingsFilled from "@tabler/icons-svelte/icons/settings-filled";
@@ -16,14 +15,11 @@
     view,
     onNavigate,
     updateReady = false,
-    play,
   }: {
     view: View;
     onNavigate: (view: View, section?: Section | null) => void;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
-    /** The compact Play, on Settings once a game is added. */
-    play?: Snippet;
   } = $props();
 
   let now = $state(new Date());
@@ -73,7 +69,6 @@
   </div>
 
   <div class="right">
-    {#if play}{@render play()}{/if}
     <span class="time">{time}</span>
   </div>
   <!-- The window's own buttons sit in the corner, off the design's row. -->

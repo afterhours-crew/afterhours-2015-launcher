@@ -5,7 +5,6 @@
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
-  import HeaderPlay from "$lib/components/HeaderPlay.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
   import LauncherTabs from "$lib/components/LauncherTabs.svelte";
   import Stage from "$lib/components/Stage.svelte";
@@ -209,11 +208,7 @@
       {view}
       onNavigate={(v, section) => router.go(v, section)}
       updateReady={updater.canInstall}
-    >
-      {#snippet play()}
-        {#if view === "settings" && games.length > 0}<HeaderPlay pill={model.pill} {onPlay} />{/if}
-      {/snippet}
-    </TopBar>
+    />
   {/if}
 
   {#if !inTauri}
@@ -335,7 +330,9 @@
   }
   /* The top row and the hints keep their height; only the page between
      them gives way when its content is taller. */
-  .window > :global(*) {
+  .window > :global(header),
+  .window > :global(nav),
+  .window > :global(footer) {
     flex-shrink: 0;
   }
   /* Layers over the page keep their own place. */
