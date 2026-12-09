@@ -5,10 +5,12 @@
   import { staggerIn } from "$lib/motion";
   import { api, inTauri, pickFolder, preflightFromResult } from "$lib/api/tauri";
   import type { Preflight } from "$lib/api/types";
-  import Field from "$lib/components/Field.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
+  import Button from "$lib/console/Button.svelte";
+  import { highlight, navScope } from "$lib/console/focus";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import TextField from "$lib/console/TextField.svelte";
   import WindowControls from "$lib/components/WindowControls.svelte";
   import { NFS16 } from "$lib/state/games";
   import { firstRunChecks, initials, type Platform } from "$lib/state/launchbar";
@@ -142,6 +144,27 @@
 
   let icon = $derived(library.icons[game.id] ?? null);
 
+  // Next is disabled while the game folder is still being found, so the
+  // highlight first lands on Cancel; once Next can be pressed it moves
+  // there, unless it was moved on purpose since.
+  let cancel: HTMLButtonElement | undefined = $state();
+  $effect(() => {
+    void step;
+    if (!canNext || checking) return;
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active === cancel || active === document.body || active === null) {
+        highlight(document.querySelector<HTMLElement>(".setup [data-nav-default]:not(:disabled)"));
+      }
+    });
+  });
+
+  function back() {
+    if (step === STEPS - 1) onDone();
+    else if (canGoBack) step = Math.max(0, step - 1);
+    else onCancel();
+  }
+
   const LEADS = [
     "",
     "Making sure the game is the supported build. Nothing is changed by this check.",
@@ -150,12 +173,14 @@
   ];
 </script>
 
-<div class="setup" style="--tint: {game.tint}">
+<div class="setup" style="--tint: {game.tint}" use:navScope={{ onBack: back }}>
   <header data-tauri-drag-region>
     {#if step < STEPS - 1}
       <button
         type="button"
-        class="round"
+        bind:this={cancel}
+        class="round ps-hl"
+        data-nav
         aria-label="Cancel setup"
         title="Cancel setup"
         onclick={onCancel}><IconX size={18} stroke={1.8} aria-hidden="true" /></button
@@ -178,12 +203,6 @@
         <span class="step-n">{step + 1}</span>
         <span class="title-row">
           <h1 id="step-title">{TITLES[step]}</h1>
-          {#if step === 0}
-            <InfoButton
-              label="About the game folder"
-              text="The folder with NFS16.exe. A launcher copied into the game folder uses that install by itself. Nothing in it is changed."
-            />
-          {/if}
         </span>
         <p class="lead">
           {#if step === 0}
@@ -199,88 +218,79 @@
       <section class="panel" aria-labelledby="step-title" data-enter>
         {#if step === 0}
           {#if found}
-            <div class="found">
-              <IconCheck size={22} stroke={1.8} aria-hidden="true" class="ok" />
-              <span class="grow">
-                <span class="t-body-strong path">{gameDir}</span>
-                <span class="t-caption">Found in the usual place</span>
-              </span>
-              <PillButton variant="text" onclick={browseGame}>Change</PillButton>
-            </div>
+            <InfoRow label="Found in the Usual Place" value={gameDir} mono stack />
+            <Row
+              label="Change Folder"
+              description="The folder with NFS16.exe. Nothing in it is changed."
+              chevron
+              onclick={browseGame}
+            />
           {:else}
-            <Field
-              id="game"
-              label="Game folder"
+            <Row
+              label="Browse for the Game Folder"
+              description="The folder with NFS16.exe. A launcher copied into the game folder uses that install by itself. Nothing in it is changed."
+              chevron
+              onclick={browseGame}
+            />
+            <TextField
+              label="Game Folder"
               bind:value={gameDir}
               placeholder="F:\EA Games\Need for Speed"
-            >
-              {#snippet trailing()}<PillButton onclick={browseGame}>Browse</PillButton>{/snippet}
-            </Field>
+            />
           {/if}
           {#if session.loaded && inTauri && !session.serverReady}
-            <Note kind="warn"
+            <Notice kind="warn"
               >The bundled server is missing: {session.info?.server.error ??
-                "reinstall the launcher"}</Note
+                "reinstall the launcher"}</Notice
             >
           {/if}
         {:else if step === 1}
           {#if inFolder}
-            <div class="found">
-              <IconCheck size={22} stroke={1.8} aria-hidden="true" class="ok" />
-              <span class="grow">
-                <span class="t-body-strong path">{inFolder}</span>
-                <span class="t-caption">Using the game in this folder</span>
-              </span>
-            </div>
+            <InfoRow label="Using the Game in This Folder" value={inFolder} mono stack />
           {/if}
           {#if checking}
-            <p class="t-caption">Checking the game files…</p>
+            <Notice>Checking the game files…</Notice>
             <div class="bar"><div class="fill indeterminate"></div></div>
           {:else if checkError}
-            <Note kind="warn">{checkError}</Note>
-            <div><PillButton onclick={runCheck}>Check again</PillButton></div>
+            <Notice kind="warn">{checkError}</Notice>
+            <Row label="Check Again" onclick={runCheck} />
           {:else if preflight}
-            <div class="rows">
-              {#each firstRunChecks(preflight, platform) as row (row.label)}
-                <div class="list-row">
+            {#each firstRunChecks(preflight, platform) as row (row.label)}
+              <InfoRow label={row.label}>
+                <span class="check" class:bad={!row.ok}
+                  >{row.value}
                   {#if row.ok}
-                    <IconCheck size={18} stroke={1.8} aria-hidden="true" class="ok" />
+                    <IconCheck size={18} stroke={2} aria-label="Passed" />
                   {:else}
-                    <IconX size={18} stroke={1.8} aria-hidden="true" class="bad" />
-                  {/if}
-                  <span class="grow">{row.label}</span>
-                  <span class="t-data value">{row.value}</span>
-                </div>
-              {/each}
-            </div>
+                    <IconX size={18} stroke={2} aria-label="Failed" />
+                  {/if}</span
+                >
+              </InfoRow>
+            {/each}
           {/if}
         {:else if step === 2}
           <div class="picture">
             <span class="me" style="background: var(--{avatar})" aria-hidden="true"
               >{initials(name)}</span
             >
-            <div role="radiogroup" aria-label="Picture colour" class="swatches">
+            <div role="radiogroup" aria-label="Picture colour" class="swatches" data-nav-group>
               {#each colors as color (color.id)}
                 <button
                   type="button"
                   role="radio"
                   aria-checked={avatar === color.id}
                   aria-label={color.label}
-                  class="swatch"
+                  class="swatch ps-hl"
+                  data-nav
                   style="background: var(--{color.id})"
                   onclick={() => (avatar = color.id)}
                 ></button>
               {/each}
             </div>
           </div>
-          <Field
-            id="name"
-            label="Driver name"
-            bind:value={name}
-            maxlength={16}
-            hint="Your server names your new driver with this the first time you play."
-          />
-          {#if saveError}<Note kind="warn">{saveError}</Note>{/if}
+          <TextField label="Driver Name" bind:value={name} maxLength={16} />
+          <p class="hint">Your server names your new driver with this the first time you play.</p>
+          {#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
         {:else}
           <div class="ready">
             <span class="icon" class:has-icon={icon !== null}>
@@ -298,22 +308,20 @@
 
   <footer>
     {#if canGoBack}
-      <button type="button" class="ghost" onclick={() => (step = Math.max(0, step - 1))}
-        >Back</button
-      >
+      <Button label="Back" onclick={() => (step = Math.max(0, step - 1))} />
     {/if}
     {#if step < 2}
-      <button type="button" class="next" disabled={!canNext || checking} onclick={next}>Next</button
-      >
+      <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
     {:else if step === 2}
-      <button
-        type="button"
-        class="next accent"
+      <Button
+        label="Add the Game"
+        wide
+        primary
         disabled={saving || name.trim().length === 0}
-        onclick={finish}>Add the game</button
-      >
+        onclick={finish}
+      />
     {:else}
-      <button type="button" class="next accent" onclick={onDone}>Go to games</button>
+      <Button label="Go to Games" wide primary onclick={onDone} />
     {/if}
   </footer>
 </div>
@@ -428,34 +436,6 @@
     flex-direction: column;
     gap: 18px;
   }
-  .found {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 14px 16px;
-    border-radius: 14px;
-    background: var(--graphite-raised);
-  }
-  .grow {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .path {
-    overflow-wrap: anywhere;
-  }
-  .panel :global(.ok) {
-    flex: 0 0 auto;
-    color: var(--crew);
-  }
-  .panel :global(.bad) {
-    flex: 0 0 auto;
-    color: var(--build);
-  }
-  .value {
-    text-align: right;
-  }
   .bar {
     height: 6px;
     border-radius: var(--radius-pill);
@@ -559,41 +539,35 @@
     font-size: 22px;
     font-weight: 800;
   }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ps-soft);
+    font-size: 15px;
+  }
+  .check :global(svg) {
+    color: #7bd88f;
+  }
+  .check.bad,
+  .check.bad :global(svg) {
+    color: #ff8a7a;
+  }
+  .hint {
+    margin: 6px 18px 0;
+    font-size: 13px;
+    color: var(--ps-dim);
+  }
+  .swatch:focus {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+  }
   footer {
     display: flex;
     justify-content: flex-end;
     align-items: center;
     gap: 12px;
     padding: 0 72px 32px;
-  }
-  .ghost {
-    height: var(--play-height);
-    padding: 0 24px;
-    border-radius: var(--radius-pill);
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 600;
-  }
-  .ghost:hover {
-    background: var(--hover);
-  }
-  .next {
-    height: var(--play-height);
-    min-width: var(--play-min-width);
-    padding: 0 32px;
-    border-radius: var(--radius-pill);
-    background: var(--ink);
-    color: var(--on-ink);
-    font-size: 18px;
-    font-weight: 700;
-  }
-  .next.accent {
-    background: var(--play);
-  }
-  .next:disabled {
-    background: var(--graphite-raised);
-    color: var(--ink-faint);
-    cursor: default;
   }
   @media (prefers-reduced-motion: reduce) {
     .fill.indeterminate,

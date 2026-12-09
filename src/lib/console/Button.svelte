@@ -8,9 +8,17 @@
   let {
     label,
     wide = false,
+    primary = false,
     disabled = false,
     onclick,
-  }: { label: string; wide?: boolean; disabled?: boolean; onclick?: () => void } = $props();
+  }: {
+    label: string;
+    wide?: boolean;
+    /** Where the highlight lands when its screen opens. */
+    primary?: boolean;
+    disabled?: boolean;
+    onclick?: () => void;
+  } = $props();
 
   let pressing = $state(false);
 </script>
@@ -20,6 +28,7 @@
   class:wide
   class:pressing
   data-nav
+  data-nav-default={primary || undefined}
   {disabled}
   onclick={() => {
     pressing = false;
