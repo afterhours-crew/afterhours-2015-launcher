@@ -22,13 +22,15 @@
 </script>
 
 {#snippet mark(key: string)}
-  {#if input.mode === "pad" && PAD[key]}
-    <span class="pad">
-      {#each PAD[key]! as button (button)}<PadButton {button} family={input.family} />{/each}
-    </span>
-  {:else}
-    <KeyCap label={key} />
-  {/if}
+  <span class="mark">
+    {#if input.mode === "pad" && PAD[key]}
+      <span class="pad">
+        {#each PAD[key]! as button (button)}<PadButton {button} family={input.family} />{/each}
+      </span>
+    {:else}
+      <KeyCap label={key} />
+    {/if}
+  </span>
 {/snippet}
 
 <footer aria-label="Keys">
@@ -52,17 +54,23 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px 34px;
-    padding: 10px 67px 33px;
-    font-size: 11px;
+    padding: 10px 67px 30px;
+    font-size: 14px;
     color: var(--ink);
   }
   .hint {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 24px;
+    gap: 10px;
+    min-height: 30px;
     color: var(--ink);
-    font-size: 11px;
+    font-size: 14px;
+  }
+  /* The key and button marks, drawn at the hints' old size, scaled with
+     the text so they keep their proportions. */
+  .mark {
+    display: inline-flex;
+    zoom: 1.3;
   }
   button.hint:hover {
     text-decoration: underline;
