@@ -73,16 +73,21 @@ the 1280 × 800 window; the selection ring is `--ring` (app.css).
   name on the left, where a console puts its user (the driver belongs to the
   game); three round icons in the middle (about, updates, settings); the
   time on the right, then the window's buttons.
-- **Home.** A tab row (`LauncherTabs`: Games, Add a game, Settings, with Q
-  and E marks like shoulder buttons). Then the tile row (`GameRail`): one
-  168 px tile per added game and a ＋ tile; the selected tile is 198 px with
+- **Home.** No tab row: the tile row (`GameRail`) sits under the top row,
+  one 168 px tile per added game, then a ＋ tile while a supported game is
+  still to be added, then a Settings tile; the selected tile is 198 px with
   the ring, and the row slides so it always stands first at the margin with
-  the previous tile peeking in. Under it, the game's name and three numbers
-  (server, REP level, last session). The game's art fills the window behind
-  (fading in when its tile is selected); otherwise an abstract animation
-  loops. No buttons: the key hints along the bottom (`HintBar`) are the
-  actions, and are buttons for the mouse: Enter plays, O opens the game's
-  page.
+  the previous tile peeking in. Under it, the selected tile's name: for a
+  game, three numbers (server, REP level, last session). The game's art
+  fills the window behind (fading in when its tile is selected); otherwise
+  an abstract animation loops. The key hints along the bottom (`HintBar`)
+  are the actions, and are buttons for the mouse: Enter (or Down) opens the
+  tile, O opens the game's page.
+- **A game's hub** (`GameHub`), as the console's: Enter on a game shrinks
+  the whole row to small tiles along the top and shows the game below: its
+  name, Play, a "…" button for its page, and cards for the driver, story,
+  last session, server and garage, each opening that section. Left and
+  right along the small row change game; Circle grows the row back.
 - **A game's page** (`GamePage`). The game's art in a band across the top
   (274 px, behind the top row; slate `#262a33` below). On it, the game's name
   and its numbers (server, REP level, bank); the game's tile (its own `.exe`

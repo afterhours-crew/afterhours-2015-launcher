@@ -4,6 +4,8 @@
   import IconDots from "@tabler/icons-svelte/icons/dots";
   import IconFlag3 from "@tabler/icons-svelte/icons/flag-3";
   import IconHistory from "@tabler/icons-svelte/icons/history";
+  import IconPlus from "@tabler/icons-svelte/icons/plus";
+  import IconSettings from "@tabler/icons-svelte/icons/settings";
   import IconPlay from "@tabler/icons-svelte/icons/player-play-filled";
   import IconServer2 from "@tabler/icons-svelte/icons/server-2";
   import IconStop from "@tabler/icons-svelte/icons/player-stop-filled";
@@ -13,7 +15,7 @@
   import { carName } from "$lib/state/cars";
   import { FACTS } from "$lib/state/covers";
   import { lastSession } from "$lib/state/garage";
-  import { STATE_WORDS, type Game, type GameState } from "$lib/state/games";
+  import { STATE_WORDS, type Game, type GameState, type RailEnd } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
   import { driverCard } from "$lib/state/profile";
   import { current, records } from "$lib/state/records.svelte";
@@ -28,22 +30,28 @@
   // name, Play, and cards for what is worth knowing before playing (the
   // driver, the story, the last session, the server, the car). A card opens
   // that section of the game's page; Options (O, the Menu button) opens the
-  // page itself. Left and right along the small row change game; Circle
-  // grows the row back.
+  // page itself. The whole row stays in view, smaller: left and right along
+  // it change game, and Add and Settings at its end open their pages.
+  // Circle grows the row back.
   let {
     games,
+    ends,
     icons,
     selected,
     model,
     onSelect,
+    onOpen,
     onPlay,
     onClose,
   }: {
     games: (Game & { state: GameState })[];
+    ends: RailEnd[];
     icons: Record<string, string>;
     selected: number;
     model: LaunchBarModel;
     onSelect: (index: number) => void;
+    /** Cross on a tile of the row (App.svelte). */
+    onOpen: (index: number) => void;
     onPlay: (action: PlayAction) => void;
     onClose: () => void;
   } = $props();
@@ -95,6 +103,21 @@
       >
         {#if icons[g.id]}<img src={icons[g.id]} alt="" />{:else}<span class="short">{g.short}</span
           >{/if}
+      </button>
+    {/each}
+    {#each ends as end, i (end)}
+      <button
+        type="button"
+        class="mini end"
+        data-nav
+        aria-label={end === "add" ? "Add a game" : "Settings"}
+        onclick={() => onOpen(games.length + i)}
+      >
+        {#if end === "add"}<IconPlus
+            size={30}
+            stroke={1.4}
+            aria-hidden="true"
+          />{:else}<IconSettings size={28} stroke={1.4} aria-hidden="true" />{/if}
       </button>
     {/each}
   </div>
@@ -177,23 +200,23 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 18px 69px 0;
-    height: 92px;
+    padding: 10px 69px 0;
+    height: 112px;
     animation: shrink 320ms var(--ps-ease) both;
   }
   @keyframes shrink {
     from {
       opacity: 0;
-      transform: translateY(40px) scale(2.2);
+      transform: translateY(60px) scale(1.9);
       transform-origin: 69px 0;
     }
   }
   .mini {
     position: relative;
     flex: 0 0 auto;
-    width: 60px;
-    height: 60px;
-    border-radius: 8px;
+    width: 78px;
+    height: 78px;
+    border-radius: 9px;
     display: grid;
     place-items: center;
     color: var(--ps-text);
@@ -206,8 +229,14 @@
       opacity 160ms ease;
   }
   .mini.on {
-    width: 70px;
-    height: 70px;
+    width: 92px;
+    height: 92px;
+    opacity: 1;
+  }
+  .mini.end {
+    background: linear-gradient(rgba(74, 76, 86, 0.82), rgba(30, 31, 36, 0.86));
+  }
+  .mini:focus {
     opacity: 1;
   }
   .mini img {
@@ -218,13 +247,13 @@
   }
   .short {
     font-weight: 800;
-    font-size: 15px;
+    font-size: 18px;
     letter-spacing: 0.04em;
   }
   .body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 26px 69px 0;
+    padding: 18px 69px 0;
     display: flex;
     flex-direction: column;
     animation: rise 360ms var(--ps-ease) 60ms both;

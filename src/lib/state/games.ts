@@ -42,6 +42,17 @@ export function supportedGame(id: string): Game | null {
   return SUPPORTED.find((game) => game.id === id) ?? null;
 }
 
+/** A tile after the games on the home's row. */
+export type RailEnd = "add" | "settings";
+
+/**
+ * The tiles after the games: Add while a supported game is still to be
+ * added, then the launcher's Settings.
+ */
+export function railEnds(added: number): RailEnd[] {
+  return added < SUPPORTED.length ? ["add", "settings"] : ["settings"];
+}
+
 /** The rail's games: the supported ones the player has added, in list order. */
 export function addedGames(added: ReadonlySet<string>): Game[] {
   return SUPPORTED.filter((game) => added.has(game.id));

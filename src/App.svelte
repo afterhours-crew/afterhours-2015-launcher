@@ -9,7 +9,6 @@
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
-  import LauncherTabs from "$lib/components/LauncherTabs.svelte";
   import Stage from "$lib/components/Stage.svelte";
   import TopBar from "$lib/components/TopBar.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
@@ -17,7 +16,7 @@
   import Notification from "$lib/console/Notification.svelte";
   import { startPad } from "$lib/console/input.svelte";
   import { hasCapability } from "$lib/state/capabilities";
-  import { NFS16, addedGames, gameState } from "$lib/state/games";
+  import { NFS16, addedGames, gameState, railEnds } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
   import { sampleMode } from "$lib/state/preview";
   import { library } from "$lib/state/library.svelte";
@@ -137,11 +136,18 @@
     }),
   );
 
-  // Enter on the home's selected tile: the game's hub, or Add.
-  function onEnter(index: number) {
+  // The home's row ends with Add (while a supported game is still to be
+  // added) and Settings: the launcher's own pages, in place of a tab row.
+  let ends = $derived(railEnds(games.length));
+  let homeEnd = $derived(
+    view === "home" && !selected ? (ends[library.picked - games.length] ?? null) : null,
+  );
+
+  // Cross on one of the home's tiles: the game's hub, Add or Settings.
+  function onOpen(index: number) {
     library.picked = index;
-    if (index >= games.length) router.go("add");
-    else library.hub = true;
+    if (index < games.length) library.hub = true;
+    else router.go(ends[index - games.length] === "add" ? "add" : "settings");
   }
 
   function play() {
@@ -157,20 +163,21 @@
             { key: "Enter", label: "Select" },
             { key: "Esc", label: "Back", action: () => (library.hub = false) },
             { key: "O", label: "Options", action: () => router.go("garage") },
-            { key: "Q E", label: "Sections" },
           ]
         : selected
           ? [
-              { key: "Enter", label: "Open", action: () => onEnter(library.picked) },
+              { key: "Enter", label: "Open", action: () => onOpen(library.picked) },
               { key: "O", label: "Options", action: () => router.go("garage") },
-              { key: "Q E", label: "Sections" },
             ]
           : [
-              { key: "Enter", label: "Add a game", action: () => router.go("add") },
-              { key: "Q E", label: "Sections" },
+              {
+                key: "Enter",
+                label: homeEnd === "settings" ? "Settings" : "Add a game",
+                action: () => onOpen(library.picked),
+              },
             ]
       : launcherView
-        ? [{ key: "Q E", label: "Sections" }]
+        ? [{ key: "Esc", label: "Back", action: () => router.go("home") }]
         : [
             { key: "Enter", label: "Select" },
             { key: "Esc", label: "Back", action: () => router.go("home") },
@@ -298,12 +305,11 @@
       onCancel={() => router.go(games.length > 0 ? "home" : "add")}
     />
   {:else if launcherView}
-    <LauncherTabs {view} onNavigate={(v) => router.go(v)} />
     <!-- Changing view: the old one fades out, the new one rises 8px as its
          panels fade in (Stage, staggerIn). -->
     <Stage key={view} rise={8}>
       {#if view === "home"}
-        <Home {games} {model} {onEnter} {onPlay} />
+        <Home {games} {ends} {model} {onOpen} {onPlay} />
       {:else if view === "add"}
         <AddGame />
       {:else}

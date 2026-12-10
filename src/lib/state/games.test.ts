@@ -8,6 +8,7 @@ import {
   heroFor,
   iconMime,
   nfsCards,
+  railEnds,
   railStep,
   supportedGame,
 } from "./games";
@@ -140,6 +141,17 @@ describe("rail keys", () => {
   it("ignores other keys and an empty rail", () => {
     expect(railStep(1, "Enter", 4)).toBeNull();
     expect(railStep(0, "ArrowRight", 0)).toBeNull();
+  });
+});
+
+describe("rail ends", () => {
+  it("shows Add while a supported game is still to be added, then Settings", () => {
+    expect(railEnds(0)).toEqual(["add", "settings"]);
+    expect(railEnds(SUPPORTED.length - 1)).toEqual(["add", "settings"]);
+  });
+
+  it("drops Add once every supported game is added", () => {
+    expect(railEnds(SUPPORTED.length)).toEqual(["settings"]);
   });
 });
 

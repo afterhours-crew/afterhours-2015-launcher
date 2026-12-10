@@ -3,38 +3,47 @@
   import GameHub from "$lib/components/GameHub.svelte";
   import GameRail from "$lib/components/GameRail.svelte";
   import { lastSession } from "$lib/state/garage";
-  import { EMPTY_HERO, type Game, type GameState } from "$lib/state/games";
+  import { EMPTY_HERO, type Game, type GameState, type RailEnd } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
   import { library } from "$lib/state/library.svelte";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
+  import { SECTION_LABELS, SECTIONS } from "$lib/state/routes";
   import { session } from "$lib/state/session.svelte";
 
-  // The console home: the row of game tiles, then the selected game's name
-  // and three of its numbers (server, REP level, last session). Cross, or
-  // Down, on a game opens its hub (GameHub.svelte): the row shrinks to the
-  // top, with Play and the game's details below. Options (O, the Menu
-  // button) opens the game's page. Its buttons are the key hints along the
-  // bottom (App.svelte). The game's art, or the launcher's own animation,
-  // fills the window behind it.
+  // The console home: the row of game tiles, with Add and Settings at its
+  // end, then the selected tile's name: for a game, three of its numbers
+  // (server, REP level, last session). Cross, or Down, on a game opens its
+  // hub (GameHub.svelte): the row shrinks to the top, with Play and the
+  // game's details below; on Add or Settings it opens that page. Options
+  // (O, the Menu button) opens the game's page. Its buttons are the key
+  // hints along the bottom (App.svelte). The game's art, or the launcher's
+  // own animation, fills the window behind it.
   let {
     games,
+    ends,
     model,
-    onEnter,
+    onOpen,
     onPlay,
   }: {
     games: (Game & { state: GameState })[];
+    /** The tiles after the games (games.ts: railEnds). */
+    ends: RailEnd[];
     model: LaunchBarModel;
-    /** Enter on the selected tile (App.svelte: the hub, or Add). */
-    onEnter: (index: number) => void;
+    /** Cross on a tile (App.svelte: the hub, Add or Settings). */
+    onOpen: (index: number) => void;
     onPlay: (action: PlayAction) => void;
   } = $props();
 
-  let index = $derived(Math.min(library.picked, games.length));
+  let index = $derived(Math.min(library.picked, games.length + ends.length - 1));
   let rail: { step: (key: string) => boolean } | undefined = $state();
   let game = $derived(games[index] ?? null);
-  // The hub is a game's: on Add, or with no games, the row stays large.
+  let end = $derived(game ? null : (ends[index - games.length] ?? null));
+  // The hub is a game's: on Add or Settings the row stays large.
   let hub = $derived(library.hub && game !== null);
+  const SETTINGS_LINE = `The launcher's own settings: ${SECTIONS.settings
+    .map((s) => SECTION_LABELS[s].toLowerCase())
+    .join(", ")}.`;
 
   let profile = $derived(current(records.profile));
   let sessions = $derived(current(records.sessions)?.sessions ?? null);
@@ -44,13 +53,6 @@
   });
 
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
-
-  /** Cross or Down on a tile: a game's hub, or the supported games. */
-  function open(i: number) {
-    library.picked = i;
-    if (i < games.length) library.hub = true;
-    else router.go("add");
-  }
 
   // O opens the selected game's page (its options), as the key hint says.
   function keydown(event: KeyboardEvent) {
@@ -68,13 +70,13 @@
     const onItem = el instanceof Element ? el.closest("button, a, [data-nav]") : null;
     if (event.key === "Enter" && !onItem && !event.defaultPrevented) {
       event.preventDefault();
-      onEnter(index);
+      onOpen(index);
     }
     // The arrows move along the row and Down opens the tile, from anywhere.
     if (!onItem && !event.defaultPrevented) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        open(index);
+        onOpen(index);
       } else if (rail?.step(event.key)) {
         event.preventDefault();
       }
@@ -84,13 +86,15 @@
 
 <svelte:window onkeydown={keydown} />
 
-<main>
+<main class:hub>
   {#if hub}
     <GameHub
       {games}
+      {ends}
       icons={library.icons}
       selected={index}
       {model}
+      {onOpen}
       {onPlay}
       onSelect={(i) => (library.picked = i)}
       onClose={() => (library.hub = false)}
@@ -99,14 +103,17 @@
     <GameRail
       bind:this={rail}
       {games}
+      {ends}
       icons={library.icons}
       selected={index}
       onSelect={(i) => (library.picked = i)}
-      onOpen={open}
-      {onEnter}
+      {onOpen}
     />
 
-    <section class="info ah-on-art" aria-label={game?.name ?? "Add a game"}>
+    <section
+      class="info ah-on-art"
+      aria-label={game?.name ?? (end === "settings" ? "Settings" : "Add a game")}
+    >
       {#if game}
         <h1>{game.name}</h1>
         <dl class="stats">
@@ -123,6 +130,9 @@
             <dd>{last?.state ?? "None yet"}</dd>
           </div>
         </dl>
+      {:else if end === "settings"}
+        <h1>Settings</h1>
+        <p class="body">{SETTINGS_LINE}</p>
       {:else}
         <h1>{games.length === 0 ? EMPTY_HERO.title : "Add a game"}</h1>
         <p class="body">{EMPTY_HERO.body}</p>
@@ -132,16 +142,19 @@
 </main>
 
 <style>
-  /* Under the tab row, at the reference images' positions: the tiles' row
-     from y 192 at 1280 × 720. The tab row above carries the centring of the
-     whole block in a taller window. */
+  /* Under the top row: the tiles' row from y 140 at 1280 × 720. In a
+     taller window the whole block moves down by --centre (App.svelte). The
+     hub's small row sits right under the top row. */
   main {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     display: flex;
     flex-direction: column;
-    padding-top: 32px;
+    padding-top: calc(72px + var(--centre, 0px));
+  }
+  main.hub {
+    padding-top: 6px;
   }
   /* Measured from the concept at 1280 × 720: title caps from y 440, labels
      from 498, values 517 to 538; columns 68 px apart. */

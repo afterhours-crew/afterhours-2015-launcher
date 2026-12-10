@@ -1,49 +1,60 @@
 <script lang="ts">
   import "$lib/console/console.css";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
-  import { STATE_WORDS, railStep, type Game, type GameState } from "$lib/state/games";
+  import IconSettings from "@tabler/icons-svelte/icons/settings";
+  import { STATE_WORDS, railStep, type Game, type GameState, type RailEnd } from "$lib/state/games";
 
   // The row of large tiles on the console home: one per added game, then
-  // Add. The row slides so the selected tile always stands first, at the
-  // page margin, with the one before it peeking in from the left. The
-  // selected tile is larger and ringed. Arrow keys, Home and End move along
-  // the row (one tab stop, roving focus); Enter, Down, or a click on the
-  // selected tile opens it: the game's hub, or the supported list.
+  // Add (while a supported game is still to be added) and Settings. The row
+  // slides so the selected tile always stands first, at the page margin,
+  // with the one before it peeking in from the left. The selected tile is
+  // larger and ringed. Arrow keys, Home and End move along the row (one tab
+  // stop, roving focus); Enter, Down, or a click on the selected tile opens
+  // it: the game's hub, the supported list, or Settings.
   let {
     games,
+    ends,
     icons,
     selected,
     onSelect,
     onOpen,
-    onEnter,
   }: {
     games: (Game & { state: GameState })[];
+    /** The tiles after the games (games.ts: railEnds). */
+    ends: RailEnd[];
     /** The games' own icons, by id; letters until one is read. */
     icons: Record<string, string>;
-    /** The selected tile; `games.length` is Add. */
+    /** The selected tile: a game's index, or `games.length +` an end's. */
     selected: number;
     onSelect: (index: number) => void;
+    /** Enter, Down or a click on the selected tile. */
     onOpen: (index: number) => void;
-    /** Enter on the selected tile: a game's hub, or the supported list. */
-    onEnter: (index: number) => void;
   } = $props();
 
   /** An unselected tile's side and the gap between tiles. */
   const SIDE = 167;
   const GAP = 11;
+  const END_LABELS: Record<RailEnd, string> = { add: "Add a game", settings: "Settings" };
 
   let tiles: HTMLButtonElement[] = $state([]);
-  let count = $derived(games.length + 1);
-  let addIndex = $derived(games.length);
+  let count = $derived(games.length + ends.length);
   let shift = $derived(selected * (SIDE + GAP));
 
   // The selected tile holds the highlight from the start, so the arrows,
   // Enter and a controller act on the row at once.
+  // Coming back from a page, the page's own highlight goes only after the
+  // row is drawn, so the row looks again a moment later.
   $effect(() => {
     const tile = tiles[selected];
-    if (tile && (document.activeElement === document.body || !document.activeElement)) {
-      tile.focus({ preventScroll: true });
-    }
+    if (!tile) return;
+    const grab = () => {
+      if (document.activeElement === document.body || !document.activeElement) {
+        tile.focus({ preventScroll: true });
+      }
+    };
+    grab();
+    const later = setTimeout(grab, 60);
+    return () => clearTimeout(later);
   });
 
   /** Moves along the row from outside it (Home.svelte: nothing highlighted). */
@@ -56,13 +67,7 @@
   }
 
   function keydown(event: KeyboardEvent, index: number) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      onEnter(index);
-      return;
-    }
-    // Down opens the selected tile too.
-    if (event.key === "ArrowDown") {
+    if (event.key === "Enter" || event.key === "ArrowDown") {
       event.preventDefault();
       onOpen(index);
       return;
@@ -109,19 +114,27 @@
           ></span>{/if}
       </button>
     {/each}
-    <button
-      type="button"
-      class="tile add"
-      class:on={selected === addIndex}
-      bind:this={tiles[addIndex]}
-      tabindex={selected === addIndex ? 0 : -1}
-      aria-pressed={selected === addIndex}
-      aria-label="Add a game"
-      onclick={() => press(addIndex)}
-      onkeydown={(e) => keydown(e, addIndex)}
-    >
-      <IconPlus size={selected === addIndex ? 52 : 44} stroke={1.4} aria-hidden="true" />
-    </button>
+    {#each ends as end, i (end)}
+      {@const index = games.length + i}
+      {@const on = index === selected}
+      <button
+        type="button"
+        class="tile end"
+        class:on
+        bind:this={tiles[index]}
+        tabindex={on ? 0 : -1}
+        aria-pressed={on}
+        aria-label={END_LABELS[end]}
+        onclick={() => press(index)}
+        onkeydown={(e) => keydown(e, index)}
+      >
+        {#if end === "add"}
+          <IconPlus size={on ? 52 : 44} stroke={1.4} aria-hidden="true" />
+        {:else}
+          <IconSettings size={on ? 50 : 42} stroke={1.4} aria-hidden="true" />
+        {/if}
+      </button>
+    {/each}
   </div>
 </div>
 
@@ -217,7 +230,7 @@
     font-size: 36px;
   }
   /* No edge: a soft top-lit gradient, as the console's own tiles. */
-  .add {
+  .end {
     background: linear-gradient(rgba(74, 76, 86, 0.82), rgba(30, 31, 36, 0.86));
   }
   .badge {
