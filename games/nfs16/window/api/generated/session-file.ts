@@ -1,4 +1,4 @@
-// Generated from schemas/session-file.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/session-file.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `GET /v1/sessions/<id>/files/<name>`: the start of one session file.

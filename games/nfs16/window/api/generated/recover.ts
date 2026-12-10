@@ -1,4 +1,4 @@
-// Generated from schemas/recover.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/recover.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `recover --json`.

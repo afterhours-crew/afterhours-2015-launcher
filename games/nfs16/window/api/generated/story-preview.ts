@@ -1,4 +1,4 @@
-// Generated from schemas/story-preview.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/story-preview.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * The server owns the plan; the launcher adds installed names and cached images.

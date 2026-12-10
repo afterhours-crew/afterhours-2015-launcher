@@ -1,4 +1,4 @@
-// Generated from schemas/story.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/story.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 export interface StoryReport {
   account_id: string;

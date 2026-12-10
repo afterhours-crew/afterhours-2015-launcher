@@ -45,6 +45,7 @@ describe("latest.json", () => {
     tag: "v0.3.0",
     executable_sha256: "e".repeat(64),
   };
+  const games = [{ id: "racer", pin }];
   const repository = "afterhours-crew/afterhours-2015-launcher";
   const url = `https://github.com/${repository}/releases/download/v0.2.0/Afterhours_0.2.0_x64-setup.exe`;
   const manifest = (overrides = {}) => ({
@@ -62,13 +63,34 @@ describe("latest.json", () => {
   });
 
   it("gains the bundled server when everything matches", () => {
-    const out = annotateManifest(manifest(), { version: "0.2.0", repository, pin });
+    const out = annotateManifest(manifest(), { version: "0.2.0", repository, games });
+    expect(out.games).toEqual({ racer: { server: pin } });
+    // Launchers from before games had modules read one server at the top.
     expect(out.server).toEqual(pin);
     expect(out.platforms).toEqual(manifest().platforms);
   });
 
+  it("names each game's server by the game's id, the first also at the top", () => {
+    const kart = {
+      repository: "someone/kart-server",
+      tag: "v1.2.0",
+      executable_sha256: "f".repeat(64),
+    };
+    const out = annotateManifest(manifest(), {
+      version: "0.2.0",
+      repository,
+      games: [...games, { id: "kart", pin: kart }],
+    });
+    expect(out.games).toEqual({ racer: { server: pin }, kart: { server: kart } });
+    expect(out.server).toEqual(pin);
+    // A launcher that bundles no server names none.
+    const bare = annotateManifest(manifest(), { version: "0.2.0", repository, games: [] });
+    expect(bare.games).toEqual({});
+    expect("server" in bare).toBe(false);
+  });
+
   it("refuses a manifest for another version, place or signature", () => {
-    const check = (m) => () => annotateManifest(m, { version: "0.2.0", repository, pin });
+    const check = (m) => () => annotateManifest(m, { version: "0.2.0", repository, games });
     expect(check(manifest({ version: "0.1.0" }))).toThrow(/announces/);
     expect(check(manifest({ platforms: {} }))).toThrow(/windows-x86_64/);
     expect(
@@ -95,7 +117,7 @@ describe("latest.json", () => {
         "windows-x86_64-nsis": { signature: signature("0.2.0"), url: api },
       },
     });
-    const out = annotateManifest(draft, { version: "0.2.0", repository, pin });
+    const out = annotateManifest(draft, { version: "0.2.0", repository, games });
     expect(out.platforms["windows-x86_64"].url).toBe(url);
     expect(out.platforms["windows-x86_64-nsis"].url).toBe(url);
     expect(out.platforms["windows-x86_64"].signature).toBe(signature("0.2.0"));
@@ -110,7 +132,7 @@ describe("latest.json", () => {
         annotateManifest(manifest({ platforms: { "windows-x86_64": { signature: sig, url } } }), {
           version: "0.2.0",
           repository,
-          pin,
+          games,
         });
     expect(check("https://api.github.com/repos/someone/else/releases/assets/1")).toThrow(
       /downloads from/,

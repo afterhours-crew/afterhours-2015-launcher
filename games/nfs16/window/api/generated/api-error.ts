@@ -1,4 +1,4 @@
-// Generated from schemas/api-error.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/api-error.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * The body of every refused API request.

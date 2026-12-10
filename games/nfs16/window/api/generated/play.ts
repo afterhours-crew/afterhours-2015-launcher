@@ -1,4 +1,4 @@
-// Generated from schemas/play.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/play.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * What a session was asked to do.

@@ -1,4 +1,4 @@
-// Generated from schemas/map-images.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/map-images.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `map-images --json`.

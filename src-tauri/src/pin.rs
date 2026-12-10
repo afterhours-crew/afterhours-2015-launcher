@@ -369,7 +369,7 @@ mod tests {
         ] {
             assert!(Games::parse(bad).is_err(), "{bad}");
         }
-        assert!(is_game_id("nfs16") && !is_game_id(&"a".repeat(33)));
+        assert!(is_game_id("racer16") && !is_game_id(&"a".repeat(33)));
     }
 
     #[test]

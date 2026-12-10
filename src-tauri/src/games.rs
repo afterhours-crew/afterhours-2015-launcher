@@ -5,11 +5,15 @@
 pub mod nfs16;
 
 /// Add each game's backend plugin to the application.
-pub fn plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
-    builder.plugin(nfs16::plugin())
+pub fn plugins(mut builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder = builder.plugin(nfs16::plugin());
+    builder
 }
 
 /// Whether this process was started as a game's helper and has run as one.
 pub fn entry() -> bool {
-    nfs16::entry()
+    if nfs16::entry() {
+        return true;
+    }
+    false
 }

@@ -1,8 +1,13 @@
-import { BUNDLED_SERVER_NAME, BUNDLED_SERVER_STEM, sha256, SIDECAR_TARGET } from "./pin.mjs";
+// A preview distribution of one game: the launcher with a candidate build of
+// that game's server in place of the pinned one. Pure, so the layout is
+// tested; scripts/preview-package.mjs and scripts/portable-zip.mjs use it.
 import { join } from "node:path";
-import { LAUNCHER_NAME, MARKER_NAME } from "./portable.mjs";
+import { serverFile } from "./games.mjs";
+import { sha256, SIDECAR_TARGET } from "./pin.mjs";
+import { LAUNCHER_NAME, MARKER_NAME, serverLayout } from "./portable.mjs";
 
-export function validatePreviewServer(info, bytes) {
+/** `repository` is the game's server repository (`owner/name`), from its pin. */
+export function validatePreviewServer(info, bytes, repository) {
   if (
     info?.dirty_source !== false ||
     info.target !== SIDECAR_TARGET ||
@@ -12,7 +17,7 @@ export function validatePreviewServer(info, bytes) {
     !info.release ||
     info.executable_sha256 !== sha256(bytes) ||
     info.source?.toLowerCase() !==
-      `https://github.com/afterhours-crew/afterhours-2015/tree/${info.revision}`
+      `https://github.com/${repository}/tree/${info.revision}`.toLowerCase()
   ) {
     throw new Error(
       "Preview server needs a clean canonical package with matching target, source and executable hash.",
@@ -20,40 +25,36 @@ export function validatePreviewServer(info, bytes) {
   }
 }
 
-export function previewBundleConfig(input) {
-  // Merge-patch removes the production notice paths. Its release pin and
-  // verified sidecar remain intact; this explicit preview names its own files.
-  return {
-    bundle: {
-      externalBin: [`${input}/${BUNDLED_SERVER_STEM}`],
-      resources: {
-        "binaries/afterhours-server/LICENSE": null,
-        "binaries/afterhours-server/THIRD-PARTY-NOTICES.txt": null,
-        "binaries/afterhours-server/build-info.json": null,
-        [`${input}/LICENSE`]: "afterhours-server/LICENSE",
-        [`${input}/THIRD-PARTY-NOTICES.txt`]: "afterhours-server/THIRD-PARTY-NOTICES.txt",
-        [`${input}/build-info.json`]: "afterhours-server/build-info.json",
-      },
-    },
-  };
+/**
+ * The bundle configuration that takes game `id`'s server files from
+ * `input` (the candidate, under the names the game gives them) in place of
+ * the pinned ones.
+ */
+export function previewBundleConfig(input, id, server) {
+  // Merge-patch removes the production paths of this game. Its release pin
+  // and verified server remain intact; this explicit preview names its own
+  // files.
+  const resources = {};
+  for (const name of [server.file, ...server.notices]) {
+    resources[`binaries/${serverFile(id, name)}`] = null;
+    resources[`${input}/${name}`] = serverFile(id, name);
+  }
+  return { bundle: { resources } };
 }
 
 // This uses the candidate input already checked by preview-package.mjs, never
-// the release-pinned sidecar. Revalidate the bytes at the final packaging edge.
-export function previewPortableLayout({ root, exe, input, info, bytes }) {
-  validatePreviewServer(info, bytes);
+// the release-pinned server. Revalidate the bytes at the final packaging edge.
+export function previewPortableLayout({ root, exe, input, info, bytes, id, server, repository }) {
+  validatePreviewServer(info, bytes, repository);
   return [
     { from: exe, to: LAUNCHER_NAME },
-    {
-      from: join(input, `${BUNDLED_SERVER_STEM}-${SIDECAR_TARGET}.exe`),
-      to: BUNDLED_SERVER_NAME,
-      sha256: info.executable_sha256,
-    },
     { from: join(root, "packaging", "preview-portable.txt"), to: MARKER_NAME },
     { from: join(root, "LICENSE"), to: "LICENSE" },
-    ...["LICENSE", "THIRD-PARTY-NOTICES.txt", "build-info.json"].map((name) => ({
-      from: join(input, name),
-      to: `afterhours-server/${name}`,
-    })),
+    ...serverLayout({
+      id,
+      server,
+      sha256: info.executable_sha256,
+      from: (name) => join(input, name),
+    }),
   ];
 }

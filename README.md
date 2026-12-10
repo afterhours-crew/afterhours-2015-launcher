@@ -69,14 +69,14 @@ your Windows username. The native dialog uses the existing MIT-licensed `rfd`
    `pnpm dev` alone opens the window in a browser for styling work. Nothing
    runs there; add `?sample` to the address (`http://localhost:1420/?sample`)
    to look at the screens with the made-up records in
-   `src/lib/state/sample.ts`. A banner says so, and production builds leave
+   `games/nfs16/window/state/sample.ts`. A banner says so, and production builds leave
    that code out. `&hosting` adds a `serve` session without a game
    (`&hosting=game` with one playing in it), `&noplay` a server without
    `play`, `&portable` a launcher in the game folder and `&feed` a server
    log that keeps arriving. On the Map, sample cars lap a block of a made-up
    map four times a second; `&nomapfeed` is a server without `map-feed`.
 
-   `pnpm sidecar` downloads the server release pinned in `server-pin.json`,
+   `pnpm sidecar` downloads the server release pinned in `games/nfs16/server-pin.json`,
    checks its SHA-256 and stages `Afterhours2015Server-<target>.exe` in
    `src-tauri/binaries/`.
    Windows builds refuse to compile without it. To run another server build
@@ -105,7 +105,7 @@ your Windows username. The native dialog uses the existing MIT-licensed `rfd`
    serve session and runs `start`. Stop while in game closes the game, then
    the server. The phase comes from the session's `action` and
    `game_running` (from its game process ID in older records):
-   `sessionPhase` in `src/lib/state/launchbar.ts`.
+   `sessionPhase` in `games/nfs16/window/state/launchbar.ts`.
 
 `pnpm bundle` builds the per-user NSIS installer without updater artifacts
 (those need the signing key; see [RELEASING.md](RELEASING.md)).
@@ -115,7 +115,7 @@ your Windows username. The native dialog uses the existing MIT-licensed `rfd`
 Each release also has `Afterhours_<version>_x64-portable.zip`:
 `Afterhours2015Launcher.exe`, the pinned `Afterhours2015Server.exe` beside it, the
 licences and `portable.txt`. Its marker tells the launcher it was not
-installed (`src-tauri/src/updates.rs`). That copy still checks for updates,
+installed (`src-tauri/src/info.rs`). That copy still checks for updates,
 but cannot install them: it offers Ask me and Off, and **Download** opens the
 new version's release page, after copying the saves when the bundled server
 changes. `node scripts/portable-zip.mjs --exe <launcher.exe> --out <folder>`
@@ -134,7 +134,7 @@ first, then the usual install places. The launcher only reads the game
 folder: its settings, the data folder and logs stay where they always are.
 An installed launcher (per user, under `%LOCALAPPDATA%`) never sits next to
 the game and keeps the usual first run. The decision is
-`src-tauri/src/detect.rs` (`game_folder`).
+`games/nfs16/backend/detect.rs` (`game_folder`).
 
 ## How it works
 
@@ -325,7 +325,7 @@ it.
 
 Without `api`, older servers keep the earlier paths. With `events`, sessions
 run with `--events`: the server prints one JSON `event` record per line
-(`schemas/event.schema.json`) instead of console text, and `cli.rs` turns
+(`games/nfs16/schemas/event.schema.json`) instead of console text, and `cli.rs` turns
 `status`, `diagnostic`, `session` and a failed `final` into the same
 `session-output` lines the console text gave and forwards `map-feed`
 records as `map-feed` events; `status --json` is polled. A server without
@@ -335,7 +335,7 @@ window owns, so the window will not close while one runs.
 
 The Map draws the game's own world map from `map-images`. With `map-feed`
 the newest frame of the session's event stream becomes its markers
-(`src/lib/state/mapfeed.ts`): every driver in a local session is you,
+(`games/nfs16/window/state/mapfeed.ts`): every driver in a local session is you,
 then traffic and roaming rivals, keyed by world connection, kind and the
 server's id; the spawn ring is a circle at the traffic policy's radii
 around each driver, labelled approximate because the policy spawns ahead
@@ -357,7 +357,7 @@ when World opens and after a session ends, and saved on change
 `live` applies a save to a running session within about a second; on older
 servers a running session keeps the values it started with, so the controls
 rest while one runs. The scale and what a saved value shows as are
-`src/lib/state/world.ts`.
+`games/nfs16/window/state/world.ts`.
 
 Car pictures come from the server too. When `version --json` lists
 `car-images` and the profile reports no picture set (`car_images` is
@@ -365,10 +365,10 @@ Car pictures come from the server too. When `version --json` lists
 `car-images --json` in the background (`images.rs`) and reads the profile
 again; until then, and for any car without a picture, the screens show a
 graphite tile with a car icon. Which picture shows is
-`src/lib/state/carimages.ts`.
+`games/nfs16/window/state/carimages.ts`.
 
 The types for the server's JSON are generated from the JSON Schemas in
-`schemas/` (`pnpm types`), and CI runs the pinned executable's JSON commands
+`games/nfs16/schemas/` (`pnpm types`), and CI runs the pinned executable's JSON commands
 against those schemas (`pnpm contract`).
 
 **Support the project** (Settings → Support the project; `src/lib/state/support.ts`).
@@ -403,15 +403,15 @@ left out everywhere. Nothing is gated on it.
 
 ## Repository layout
 
-| Path                 | What                                                                                                                                                                                                                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `server-pin.json`    | the bundled server: release tag and SHA-256s                                                                                                                                                                                                                                                                |
-| `schemas/`           | JSON Schemas of the server's `--json` output                                                                                                                                                                                                                                                                |
-| `src/`               | Svelte app: `App.svelte`, `lib/api` (Tauri commands, generated types), `lib/state` (routes, update rules, view models, stores), `lib/components`, `lib/views`                                                                                                                                               |
-| `src-tauri/`         | Rust: `pin.rs`, `server.rs` (which executable), `cli.rs` (runs it, streams events), `connection.rs` (its session API, closing), `data.rs` (session records, save backups), `reads.rs` (profile, sessions, session files), `images.rs` (car pictures, asset scope), `updates.rs`, `settings.rs`, `detect.rs` |
-| `scripts/`           | `server-pin.mjs` (fetch, verify, bump), `gen-types.mjs`, `contract.mjs`, `versions.mjs`, `updater-manifest.mjs`, `tokens.mjs`, `release/` (versions, notes and tags of releases)                                                                                                                            |
-| `design/`            | `tokens.json` from the design system, the design rules, the app icon source                                                                                                                                                                                                                                 |
-| `.github/workflows/` | `ci.yml`, `pin-bump.yml` (hourly server check), `prepare-release.yml`, `release-tag.yml`, `release.yml` (`v*` tags; see RELEASING.md)                                                                                                                                                                       |
+| Path                 | What                                                                                                                                                                                                                                                                                                      |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `games/games.json`   | the games this launcher is built with: the one entry point (`docs/GAME-MODULES.md`)                                                                                                                                                                                                                       |
+| `games/<id>/`        | everything of one game: `window/` (its screens, hub, setup, state and sample records), `backend/` (its Rust plugin), `server-pin.json` (the server release it bundles), `schemas/` (that server's `--json` output), `contract/` (the check of that output) and `game.json` (what the build needs to know) |
+| `src/`               | the launcher's shell: `App.svelte`, `lib/console` (the console kit), `lib/games` (the game module interface and the generated registry), `lib/state` (routes, update rules, the launcher's own store), `lib/views` (home, Add a game, Settings), `lib/components`                                         |
+| `src-tauri/`         | the launcher's Rust core: `settings.rs` (the settings file: the launcher's own and a slice per game), `info.rs` (what this build is), `pin.rs` (pins and the games list), `games.rs` (generated: each game's plugin), `startup.rs`; `capabilities/` (window permissions)                                  |
+| `scripts/`           | `games.mjs` (derives the registries from `games/games.json`), `server-pin.mjs` (fetch, verify, bump, per game), `gen-types.mjs`, `contract.mjs` (runs each game's check), `versions.mjs`, `updater-manifest.mjs`, `tokens.mjs`, `release/`                                                                |
+| `design/`            | `tokens.json` from the design system, the design rules, the app icon source                                                                                                                                                                                                                               |
+| `.github/workflows/` | `ci.yml`, `pin-bump.yml` (hourly server check), `prepare-release.yml`, `release-tag.yml`, `release.yml` (`v*` tags; signed installer and `latest.json`)                                                                                                                                                   |
 
 ## Checks
 
@@ -459,7 +459,7 @@ and builds the Windows installer as an unsigned artifact. One Rust test is
 ignored by default because it needs a running server session: it follows a
 real `--api` session and stops it through the API (see
 `a_real_session_is_followed_and_stopped_through_its_api` in
-`src-tauri/src/connection.rs` for how to run it). See
+`games/nfs16/backend/connection.rs` for how to run it). See
 [CONTRIBUTING.md](CONTRIBUTING.md), [RELEASING.md](RELEASING.md) and
 [AGENTS.md](AGENTS.md).
 
@@ -473,7 +473,7 @@ the release pin. These checks do not establish game or physical-controller accep
 ## License
 
 [MPL-2.0](LICENSE). The bundled server is MPL-2.0 too; its license and
-third-party notices are installed beside it in `afterhours-server/`. Font:
+third-party notices are installed beside it in `games/nfs16/server/`. Font:
 DM Sans (`@fontsource/dm-sans` 5.3.0) under the SIL Open Font License 1.1,
 vendored through fontsource. Icons: [Tabler Icons](https://tabler.io/icons)
 (`@tabler/icons-svelte` 3.49.0, MIT), compiled into the app, so they work

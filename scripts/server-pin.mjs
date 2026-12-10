@@ -1,11 +1,14 @@
-// The bundled Afterhours server: fetch the pinned release, check for a newer
-// one, and move the pin to it.
+// A game's bundled server: fetch the pinned release, check for a newer one,
+// and move the pin to it. `--game <id>` names the game; without it, fetch
+// and verify cover every game that bundles a server, and latest and bump
+// act on the only one (with several, name it).
 //
-//   node scripts/server-pin.mjs fetch          download, verify and place the pinned Afterhours.exe
-//   node scripts/server-pin.mjs verify         check the placed executable against the pin
+//   node scripts/server-pin.mjs fetch          download, verify and place each pinned server
+//   node scripts/server-pin.mjs verify         check the placed executables against their pins
+//   node scripts/server-pin.mjs tag            print the pinned tag
 //   node scripts/server-pin.mjs latest         print the latest release tag if it is newer than the pin
 //   node scripts/server-pin.mjs bump <tag> [--summary <file>]
-//                                              move the pin to <tag>, refresh schemas/, place the exe
+//                                              move the pin to <tag>, refresh the game's schemas, place the exe
 //
 // Every byte is checked: the ZIP against the release's SHA256SUMS.txt (bump)
 // or the pin (fetch), the executable against build-info.json inside that ZIP
@@ -24,28 +27,53 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { isNewer } from "../src/lib/state/version.ts";
+import { readGames } from "./games.mjs";
+import { pinPath, placedPath, schemasDir } from "./lib/games.mjs";
 import { download, latestRelease, releaseByTag } from "./lib/github.mjs";
 import {
-  PIN_FILE,
-  SERVER_NOTICES,
   assetUrl,
   checkBuildInfo,
   formatPin,
   isReleaseTag,
-  noticesDir,
   parsePin,
   parseSums,
   schemaAssets,
   sha256,
-  sidecarPath,
 } from "./lib/pin.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const pinPath = join(root, PIN_FILE);
-const schemasDir = join(root, "schemas");
+const [command, ...rest] = process.argv.slice(2);
 
-function readPin() {
-  return parsePin(readFileSync(pinPath, "utf8"));
+function option(name) {
+  const at = rest.indexOf(name);
+  return at >= 0 ? rest[at + 1] : undefined;
+}
+
+/** The games that bundle a server: the one `--game` names, else all of them. */
+function servers() {
+  const wanted = option("--game");
+  const games = readGames(root).filter((game) => game.server);
+  if (!wanted) return games;
+  const game = games.find((g) => g.id === wanted);
+  if (!game) throw new Error(`${wanted} is not a listed game that bundles a server.`);
+  return [game];
+}
+
+/** The one game `latest` and `bump` act on. */
+function theServer() {
+  const games = servers();
+  if (games.length !== 1) {
+    throw new Error(
+      games.length === 0
+        ? "No listed game bundles a server."
+        : `Name the game: --game ${games.map((g) => g.id).join(" | ")}.`,
+    );
+  }
+  return games[0];
+}
+
+function readPin(game) {
+  return parsePin(readFileSync(pinPath(root, game.id), "utf8"));
 }
 
 function writeAtomically(path, bytes) {
@@ -56,8 +84,8 @@ function writeAtomically(path, bytes) {
 }
 
 /** Extract the executable and notices from a verified ZIP and check them. */
-function unpackServer(zip, pin) {
-  const wanted = new Set([pin.executable, ...SERVER_NOTICES]);
+function unpackServer(zip, pin, game) {
+  const wanted = new Set([pin.executable, ...game.server.notices]);
   const files = unzipSync(new Uint8Array(zip), { filter: (file) => wanted.has(file.name) });
   for (const name of wanted) {
     if (!files[name]) throw new Error(`${pin.asset} has no ${name} at its root.`);
@@ -71,22 +99,30 @@ function unpackServer(zip, pin) {
   return { files, info };
 }
 
-function placeServer(files, pin) {
-  writeAtomically(sidecarPath(root), files[pin.executable]);
-  for (const name of SERVER_NOTICES) writeAtomically(join(noticesDir(root), name), files[name]);
+/** The server's place for bundling: its name beside the launcher, in the game's folder. */
+const placed = (game) => placedPath(root, game.id, game.server.file);
+
+function placeServer(files, pin, game) {
+  writeAtomically(placed(game), files[pin.executable]);
+  for (const name of game.server.notices) {
+    writeAtomically(placedPath(root, game.id, name), files[name]);
+  }
 }
 
-function placedMatches(pin) {
-  const target = sidecarPath(root);
-  if (!existsSync(target)) return false;
-  if (!SERVER_NOTICES.every((name) => existsSync(join(noticesDir(root), name)))) return false;
-  return sha256(readFileSync(target)) === pin.executable_sha256;
+function placedMatches(pin, game) {
+  if (!existsSync(placed(game))) return false;
+  if (!game.server.notices.every((name) => existsSync(placedPath(root, game.id, name)))) {
+    return false;
+  }
+  return sha256(readFileSync(placed(game))) === pin.executable_sha256;
 }
 
-async function fetchPinned() {
-  const pin = readPin();
-  if (placedMatches(pin)) {
-    console.log(`${pin.executable} ${pin.tag} is already in place and matches the pin.`);
+async function fetchPinned(game) {
+  const pin = readPin(game);
+  if (placedMatches(pin, game)) {
+    console.log(
+      `${game.id}: ${pin.executable} ${pin.tag} is already in place and matches the pin.`,
+    );
     return;
   }
   console.log(`Downloading ${pin.asset} from ${pin.repository} ${pin.tag}…`);
@@ -95,21 +131,23 @@ async function fetchPinned() {
   if (actual !== pin.asset_sha256) {
     throw new Error(`${pin.asset} has SHA-256 ${actual}, the pin ${pin.asset_sha256}.`);
   }
-  const { files, info } = unpackServer(zip, pin);
-  placeServer(files, pin);
-  console.log(`Placed ${pin.executable} ${pin.tag} (${info.revision}) at ${sidecarPath(root)}.`);
+  const { files, info } = unpackServer(zip, pin, game);
+  placeServer(files, pin, game);
+  console.log(
+    `${game.id}: placed ${pin.executable} ${pin.tag} (${info.revision}) at ${placed(game)}.`,
+  );
 }
 
-function verifyPlaced() {
-  const pin = readPin();
-  if (!placedMatches(pin)) {
-    throw new Error(`${sidecarPath(root)} is missing or differs from the pin. Run pnpm sidecar.`);
+function verifyPlaced(game) {
+  const pin = readPin(game);
+  if (!placedMatches(pin, game)) {
+    throw new Error(`${placed(game)} is missing or differs from the pin. Run pnpm sidecar.`);
   }
-  console.log(`${pin.executable} ${pin.tag} matches the pin.`);
+  console.log(`${game.id}: ${pin.executable} ${pin.tag} matches the pin.`);
 }
 
-async function latest() {
-  const pin = readPin();
+async function latest(game) {
+  const pin = readPin(game);
   const release = await latestRelease(pin.repository);
   const tag = String(release.tag_name ?? "");
   const newer = isReleaseTag(tag) && isNewer(tag, pin.tag) ? tag : "";
@@ -143,8 +181,9 @@ async function releaseSchemas(release, sums) {
   return out;
 }
 
-async function bump(tag, summaryPath) {
-  const pin = readPin();
+async function bump(game, tag, summaryPath) {
+  const pin = readPin(game);
+  const schemas_ = schemasDir(root, game.id);
   if (!isReleaseTag(tag)) throw new Error(`${tag} is not a release tag like v1.2.3.`);
   if (!isNewer(tag, pin.tag))
     throw new Error(`${tag} is not newer than ${pin.tag}; pins only move forward.`);
@@ -164,25 +203,25 @@ async function bump(tag, summaryPath) {
   ];
   if (!exe) throw new Error(`${pin.asset} has no ${pin.executable}.`);
   const next = { ...pin, tag, asset_sha256: zipSha, executable_sha256: sha256(exe) };
-  const { files, info } = unpackServer(zip, next);
+  const { files, info } = unpackServer(zip, next, game);
 
   const warnings = [];
   const schemas = await releaseSchemas(release, sums);
   if (schemas.size > 0) {
-    mkdirSync(schemasDir, { recursive: true });
-    for (const name of readdirSync(schemasDir)) {
-      if (name.endsWith(".schema.json")) rmSync(join(schemasDir, name));
+    mkdirSync(schemas_, { recursive: true });
+    for (const name of readdirSync(schemas_)) {
+      if (name.endsWith(".schema.json")) rmSync(join(schemas_, name));
     }
-    for (const [name, text] of schemas) writeFileSync(join(schemasDir, name), text);
+    for (const [name, text] of schemas) writeFileSync(join(schemas_, name), text);
     next.schemas = "release";
   } else {
     warnings.push(
-      `${tag} attaches no schemas; schemas/ is unchanged (${pin.schemas}). The contract check still runs against them.`,
+      `${tag} attaches no schemas; games/${game.id}/schemas is unchanged (${pin.schemas}). The contract check still runs against them.`,
     );
   }
 
-  writeFileSync(pinPath, formatPin(next));
-  placeServer(files, next);
+  writeFileSync(pinPath(root, game.id), formatPin(next));
+  placeServer(files, next, game);
 
   const summary = [
     `Bundles [Afterhours ${tag}](${release.html_url}) in place of ${pin.tag}.`,
@@ -197,7 +236,7 @@ async function bump(tag, summaryPath) {
     ...warnings.map((w) => `> **Note:** ${w}`),
     "",
     "Before merging: CI's contract job must pass (it runs the pinned executable's JSON commands",
-    "against a temporary data folder and validates them against `schemas/`), and the release notes",
+    `against a temporary data folder and validates them against \`games/${game.id}/schemas\`), and the release notes`,
     "must not require a save migration the backup rule does not cover. A launcher release",
     "(RELEASING.md) then delivers this server to testers. Never auto-merge.",
   ].join("\n");
@@ -205,16 +244,17 @@ async function bump(tag, summaryPath) {
   if (summaryPath) writeFileSync(summaryPath, summary + "\n");
 }
 
-const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === "fetch") await fetchPinned();
-  else if (command === "verify") verifyPlaced();
-  else if (command === "latest") await latest();
-  else if (command === "bump" && rest[0]) {
-    const at = rest.indexOf("--summary");
-    await bump(rest[0], at >= 0 ? rest[at + 1] : undefined);
+  if (command === "fetch") for (const game of servers()) await fetchPinned(game);
+  else if (command === "verify") for (const game of servers()) verifyPlaced(game);
+  else if (command === "tag") console.log(readPin(theServer()).tag);
+  else if (command === "latest") await latest(theServer());
+  else if (command === "bump" && rest[0] && !rest[0].startsWith("--")) {
+    await bump(theServer(), rest[0], option("--summary"));
   } else {
-    console.error("usage: server-pin.mjs fetch | verify | latest | bump <tag> [--summary <file>]");
+    console.error(
+      "usage: server-pin.mjs fetch | verify | tag | latest | bump <tag> [--summary <file>]  [--game <id>]",
+    );
     process.exit(2);
   }
 } catch (error) {

@@ -93,16 +93,32 @@ try {
     $installedGui = Join-Path $install 'Afterhours2015Launcher.exe'
     $builtGui = Join-Path $root 'src-tauri/target/release/Afterhours2015Launcher.exe'
     if ((Get-FileHash -LiteralPath $installedGui).Hash -cne (Get-ExpectedInstalledHash $builtGui)) { throw 'Installed GUI differs from the expected NSIS-marked build.' }
-    $pin = Get-Content -Raw -LiteralPath (Join-Path $root 'server-pin.json') | ConvertFrom-Json
-    $server = Join-Path $install 'Afterhours2015Server.exe'
-    if ((Get-FileHash -LiteralPath $server).Hash.ToLowerInvariant() -cne $pin.executable_sha256) { throw 'Installed server differs from the pin.' }
+    # Each game's server ships in the game's own folder, as its pin names it.
+    $games = (Get-Content -Raw -LiteralPath (Join-Path $root 'games/games.json') | ConvertFrom-Json).games
+    $checkedServers = 0
+    foreach ($game in $games) {
+        $manifest = Get-Content -Raw -LiteralPath (Join-Path $root "games/$game/game.json") | ConvertFrom-Json
+        if ($null -eq $manifest.PSObject.Properties['server'] -or $null -eq $manifest.server) { continue }
+        $pin = Get-Content -Raw -LiteralPath (Join-Path $root "games/$game/server-pin.json") | ConvertFrom-Json
+        $server = Join-Path $install "games/$game/server/$($manifest.server.file)"
+        if ((Get-FileHash -LiteralPath $server).Hash.ToLowerInvariant() -cne $pin.executable_sha256) { throw "Installed $game server differs from its pin." }
+        foreach ($notice in $manifest.server.notices) {
+            if (!(Test-Path -LiteralPath (Join-Path $install "games/$game/server/$notice") -PathType Leaf)) { throw "Installed $game server notice missing: $notice" }
+        }
+        $checkedServers++
+    }
+    if ($checkedServers -lt 1) { throw 'No bundled server was checked.' }
+    # What the legacy version kept beside the launcher is gone.
+    foreach ($left in @('Afterhours.exe', 'Afterhours2015Server.exe', 'afterhours-server')) {
+        if (Test-Path -LiteralPath (Join-Path $install $left)) { throw "A server file of the old layout remains: $left" }
+    }
     foreach ($link in $shortcuts) {
         if ($shell.CreateShortcut($link).TargetPath -ine $installedGui) { throw 'Shortcut target was not migrated.' }
     }
     if ((Get-FileHash -LiteralPath $settings).Hash -cne $settingsHash -or (Get-FileHash -LiteralPath $save).Hash -cne $saveHash) { throw 'Settings or save bytes changed during update.' }
     if (Test-Path -LiteralPath (Join-Path $install 'portable.txt')) { throw 'Installer incorrectly carries the portable marker.' }
     $report.status = 'passed'
-    $report.checks = @('legacy v0.5.0 installed', 'updater-mode install succeeded', 'old GUI removed', 'NSIS-marked GUI and pinned server hashes match', 'desktop and start-menu shortcuts migrated', 'settings and save bytes preserved', 'installed update mode retained')
+    $report.checks = @('legacy v0.5.0 installed', 'updater-mode install succeeded', 'old GUI removed', 'NSIS-marked GUI and each game''s pinned server in its own folder match', 'old server layout removed', 'desktop and start-menu shortcuts migrated', 'settings and save bytes preserved', 'installed update mode retained')
     $report.candidate_sha256 = (Get-FileHash -LiteralPath $candidates[0].FullName).Hash.ToLowerInvariant()
 } finally {
     $report.finished_utc = [DateTime]::UtcNow.ToString('o')

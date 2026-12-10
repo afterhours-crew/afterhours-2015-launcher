@@ -10,12 +10,13 @@ import { describe, expect, it } from "vitest";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const REGISTRY = "src/lib/games/registry.ts";
+const BACKEND = "src-tauri/src/games.rs";
 
-function files(dir: string): string[] {
+function files(dir: string, kinds = /\.(ts|svelte)$/): string[] {
   return readdirSync(join(root, dir)).flatMap((name) => {
     const path = `${dir}/${name}`;
-    if (statSync(join(root, path)).isDirectory()) return files(path);
-    return /\.(ts|svelte)$/.test(name) ? [path] : [];
+    if (statSync(join(root, path)).isDirectory()) return files(path, kinds);
+    return kinds.test(name) ? [path] : [];
   });
 }
 
@@ -82,8 +83,10 @@ describe("the boundary between the launcher and its games", () => {
   it("keeps a game's name out of the shell's own files", () => {
     // The shell shows whatever the registry holds; a game's id in its code
     // means it has learned one by name.
-    const named = files("src").flatMap((file) => {
-      if (file === REGISTRY || file.endsWith(".test.ts")) return [];
+    // The backend's core the same: only its generated list names games.
+    const shell = [...files("src"), ...files("src-tauri/src", /\.rs$/), "src-tauri/build.rs"];
+    const named = shell.flatMap((file) => {
+      if (file === REGISTRY || file === BACKEND || file.endsWith(".test.ts")) return [];
       const text = readFileSync(join(root, file), "utf8");
       return folders
         .filter((id) => new RegExp(`\\b${id}\\b`, "i").test(text))

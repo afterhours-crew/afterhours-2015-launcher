@@ -1,4 +1,4 @@
-// Generated from schemas/car-images.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/car-images.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * Which of a car's two images.

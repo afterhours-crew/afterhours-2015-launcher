@@ -169,7 +169,7 @@ What is not established, and how it is treated:
 ## Sync model
 
 - **One launcher, one server.** Each launcher version bundles exactly one
-  afterhours-crew/afterhours-2015 release, named in `server-pin.json` by tag
+  afterhours-crew/afterhours-2015 release, named in `games/nfs16/server-pin.json` by tag
   and SHA-256 (the ZIP's, from that release's `SHA256SUMS.txt`, and the
   executable's, from the ZIP's `build-info.json`). The build refuses any other
   executable. There is no separate server download and no server updater:
@@ -180,7 +180,7 @@ What is not established, and how it is treated:
   generates its TypeScript types from the pinned release's schemas
   (`pnpm types`), which 1b attaches as `Afterhours-contract.zip`. Until a
   release carries them, minimal schemas for `status` and `check` are
-  vendored in `schemas/` (see `schemas/README.md`).
+  vendored in `games/nfs16/schemas/` (see `games/nfs16/schemas/README.md`).
 - **Lockstep until the first release.** Until the launcher's first published
   release, the CLI's JSON may change freely, moving together with the pin.
   After it, breaking changes bump the record `version`, because installed
@@ -203,7 +203,7 @@ afterhours-2015 release vX.Y.Z           Afterhours-windows-x64.zip, SHA256SUMS.
         │  hourly or manual "Server pin bump" workflow
         │  (launcher changes: manual "Prepare release")
         ▼
-release pull request                      server-pin.json, schemas/, src/lib/api/generated,
+release pull request                      games/nfs16/server-pin.json, games/nfs16/schemas/, games/nfs16/window/api/generated,
                                           the version (patch for a server, minor for
                                           launcher changes), draft notes in its description
         │  a person approves its CI run (GitHub holds runs on workflow-opened pull requests)

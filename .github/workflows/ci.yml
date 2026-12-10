@@ -43,7 +43,8 @@ jobs:
         run: |
           pnpm tokens
           pnpm types
-          git diff --exit-code -- src/lib/styles/tokens.css src/lib/api/generated
+          git diff --exit-code -- src/lib/styles/tokens.css games
+          pnpm games --check
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
@@ -103,7 +104,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Download and verify the pinned Afterhours.exe
+      - name: Download and verify each game's pinned server
         run: pnpm sidecar
       - name: Run its JSON commands against temporary data folders
         run: pnpm contract

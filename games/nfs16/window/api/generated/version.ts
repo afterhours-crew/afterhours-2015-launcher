@@ -1,4 +1,4 @@
-// Generated from schemas/version.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/version.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * Optional features a build provides. Screens whose capability is absent

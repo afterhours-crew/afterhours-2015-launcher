@@ -67,7 +67,9 @@ export function signedFile(signature) {
 
 /**
  * Check tauri-action's latest.json for this release and add the server it
- * bundles, which the launcher reads before offering the update.
+ * bundles for each game (`games.<id>.server`), which the launcher reads
+ * before offering the update. Launchers from before games had modules read
+ * one `server` at the top: the first game's, the only one they had.
  *
  * On a draft release tauri-action links each update to the GitHub API
  * (`api.github.com/repos/<repository>/releases/assets/<id>`), since a
@@ -75,7 +77,7 @@ export function signedFile(signature) {
  * the release's public download link for the file the signature names,
  * which works once the draft is published as `v<version>`.
  */
-export function annotateManifest(manifest, { version, repository, pin }) {
+export function annotateManifest(manifest, { version, repository, games }) {
   const problems = [];
   const bare = (v) => String(v ?? "").replace(/^v/, "");
   if (bare(manifest.version) !== version) {
@@ -103,13 +105,15 @@ export function annotateManifest(manifest, { version, repository, pin }) {
     linked[name] = { ...entry, url };
   }
   if (problems.length > 0) throw new Error(problems.join("\n"));
+  const server = (pin) => ({
+    repository: pin.repository,
+    tag: pin.tag,
+    executable_sha256: pin.executable_sha256,
+  });
   return {
     ...manifest,
     platforms: linked,
-    server: {
-      repository: pin.repository,
-      tag: pin.tag,
-      executable_sha256: pin.executable_sha256,
-    },
+    ...(games.length > 0 ? { server: server(games[0].pin) } : {}),
+    games: Object.fromEntries(games.map((game) => [game.id, { server: server(game.pin) }])),
   };
 }

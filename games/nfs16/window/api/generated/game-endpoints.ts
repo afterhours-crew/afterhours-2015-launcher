@@ -1,4 +1,4 @@
-// Generated from schemas/game-endpoints.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/game-endpoints.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `GET /v1/game`: where a game, on this computer or another, reaches this

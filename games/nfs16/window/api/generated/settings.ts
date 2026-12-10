@@ -1,4 +1,4 @@
-// Generated from schemas/settings.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/settings.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `settings --json`: the saved traffic and rival amounts, which every later

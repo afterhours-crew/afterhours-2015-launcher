@@ -1,4 +1,4 @@
-// Generated from schemas/profile.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/profile.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * Where an owned car is kept.

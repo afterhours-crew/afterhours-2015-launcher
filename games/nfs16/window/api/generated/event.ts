@@ -1,4 +1,4 @@
-// Generated from schemas/event.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/event.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * One line of the event stream.

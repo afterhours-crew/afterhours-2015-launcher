@@ -360,7 +360,7 @@ mod tests {
         let path = scratch("legacy");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let old = json!({
-            "game_dir": "F:\\EA Games\\Need for Speed",
+            "game_dir": "F:\\Games\\Racer",
             "first_run_done": true,
             "player_name": "Driver_01",
             "updates": {"mode": "auto", "skipped_version": "0.2.0"},
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(
             racer,
             Racer {
-                game_dir: Some("F:\\EA Games\\Need for Speed".into()),
+                game_dir: Some("F:\\Games\\Racer".into()),
                 first_run_done: true,
             }
         );
@@ -387,7 +387,7 @@ mod tests {
         // Saving the launcher's settings alone loses nothing of the older file.
         store.save_launcher(store.launcher()).unwrap();
         assert_eq!(on_disk(&path)["player_name"], "Driver_01");
-        assert_eq!(on_disk(&path)["game_dir"], "F:\\EA Games\\Need for Speed");
+        assert_eq!(on_disk(&path)["game_dir"], "F:\\Games\\Racer");
         // Nor does another game's save.
         store.save_game("kart", &json!({"track": "Bay"})).unwrap();
         assert_eq!(on_disk(&path)["first_run_done"], true);
@@ -401,7 +401,7 @@ mod tests {
                 "launches": 12,
                 "support_shown_utc": null,
                 "games": {
-                    "racer": {"game_dir": "F:\\EA Games\\Need for Speed", "first_run_done": true},
+                    "racer": {"game_dir": "F:\\Games\\Racer", "first_run_done": true},
                     "kart": {"track": "Bay"},
                 },
             })

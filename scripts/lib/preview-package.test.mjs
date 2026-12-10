@@ -9,6 +9,11 @@ import {
 } from "./preview-package.mjs";
 
 describe("explicit preview package", () => {
+  const repository = "afterhours-crew/afterhours-2015";
+  const server = {
+    file: "Afterhours2015Server.exe",
+    notices: ["LICENSE", "THIRD-PARTY-NOTICES.txt", "build-info.json"],
+  };
   const bytes = Buffer.from("constructed server package");
   const revision = "1".repeat(40);
   const good = {
@@ -20,8 +25,10 @@ describe("explicit preview package", () => {
     source: `https://github.com/afterhours-crew/afterhours-2015/tree/${revision}`,
   };
   it("refuses changed bytes, dirty sources and unrelated provenance", () => {
-    expect(() => validatePreviewServer(good, bytes)).not.toThrow();
-    expect(() => validatePreviewServer(good, Buffer.from("changed"))).toThrow();
+    expect(() => validatePreviewServer(good, bytes, repository)).not.toThrow();
+    expect(() => validatePreviewServer(good, Buffer.from("changed"), repository)).toThrow();
+    // A package of another game's server is not this game's.
+    expect(() => validatePreviewServer(good, bytes, "someone/kart-server")).toThrow();
     for (const patch of [
       { dirty_source: true },
       { target: "another-target" },
@@ -29,17 +36,32 @@ describe("explicit preview package", () => {
       { release: "development" },
       { source: "https://example.com/unrelated" },
     ]) {
-      expect(() => validatePreviewServer({ ...good, ...patch }, bytes)).toThrow();
+      expect(() => validatePreviewServer({ ...good, ...patch }, bytes, repository)).toThrow();
     }
   });
   it("bundles only the explicit server and its notices without changing the pin", () => {
-    const config = previewBundleConfig("C:/test package/input");
-    expect(config.bundle.externalBin).toEqual(["C:/test package/input/Afterhours2015Server"]);
-    expect(config.bundle.resources["binaries/afterhours-server/build-info.json"]).toBeNull();
+    const config = previewBundleConfig("C:/test package/input", "nfs16", server);
+    expect(config.bundle.externalBin).toBeUndefined();
+    // The pinned server and its notices are taken out; the candidate's go in their places.
+    expect(
+      config.bundle.resources["binaries/games/nfs16/server/Afterhours2015Server.exe"],
+    ).toBeNull();
+    expect(config.bundle.resources["binaries/games/nfs16/server/build-info.json"]).toBeNull();
+    expect(config.bundle.resources["C:/test package/input/Afterhours2015Server.exe"]).toBe(
+      "games/nfs16/server/Afterhours2015Server.exe",
+    );
     expect(config.bundle.resources["C:/test package/input/build-info.json"]).toBe(
-      "afterhours-server/build-info.json",
+      "games/nfs16/server/build-info.json",
     );
     expect(Object.keys(config)).toEqual(["bundle"]);
+    // It replaces exactly the files the installer takes for this game.
+    const windows = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../../src-tauri/tauri.windows.conf.json")),
+    );
+    const removed = Object.entries(config.bundle.resources)
+      .filter(([, to]) => to === null)
+      .map(([from]) => from);
+    expect(removed).toEqual(Object.keys(windows.bundle.resources));
   });
   it("ships the candidate in the portable ZIP and rejects replaced candidate bytes", () => {
     const options = {
@@ -48,22 +70,23 @@ describe("explicit preview package", () => {
       input: "/candidate/input",
       info: good,
       bytes,
+      id: "nfs16",
+      server,
+      repository,
     };
     const layout = previewPortableLayout(options);
     expect(layout.map((file) => file.to)).toEqual([
       "Afterhours2015Launcher.exe",
-      "Afterhours2015Server.exe",
       "portable.txt",
       "LICENSE",
-      "afterhours-server/LICENSE",
-      "afterhours-server/THIRD-PARTY-NOTICES.txt",
-      "afterhours-server/build-info.json",
+      "games/nfs16/server/Afterhours2015Server.exe",
+      "games/nfs16/server/LICENSE",
+      "games/nfs16/server/THIRD-PARTY-NOTICES.txt",
+      "games/nfs16/server/build-info.json",
     ]);
-    expect(layout[1].from.replaceAll("\\", "/")).toBe(
-      "/candidate/input/Afterhours2015Server-x86_64-pc-windows-msvc.exe",
-    );
-    expect(layout[1].sha256).toBe(good.executable_sha256);
-    expect(layout[2].from.replaceAll("\\", "/")).toBe("/checkout/packaging/preview-portable.txt");
+    expect(layout[3].from.replaceAll("\\", "/")).toBe("/candidate/input/Afterhours2015Server.exe");
+    expect(layout[3].sha256).toBe(good.executable_sha256);
+    expect(layout[1].from.replaceAll("\\", "/")).toBe("/checkout/packaging/preview-portable.txt");
     expect(layout[6].from.replaceAll("\\", "/")).toBe("/candidate/input/build-info.json");
     expect(() =>
       previewPortableLayout({ ...options, bytes: Buffer.from("wrong server") }),

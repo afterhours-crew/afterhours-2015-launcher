@@ -54,7 +54,7 @@ is not Authenticode code signing, which was decided against for now
 updater key is still mandatory.
 
 **Done on 2026-10-20:** minisign key ID `7C31722E0AB52793`. Its public key is
-in `tauri.conf.json`, pinned by a test in `src-tauri/src/updates.rs`, and the
+in `tauri.conf.json`, pinned by a test in `src-tauri/src/info.rs`, and the
 two repository secrets are set. The steps below are for replacing it, which
 strands every installed launcher.
 
@@ -136,13 +136,13 @@ approves.
 
 The "Server pin bump" workflow runs every hour and on demand (Actions →
 Server pin bump → Run workflow). When afterhours-crew/afterhours-2015 has a
-published, non-prerelease release newer than `server-pin.json`, it:
+published, non-prerelease release newer than `games/nfs16/server-pin.json`, it:
 
 1. downloads `SHA256SUMS.txt` and `Afterhours-windows-x64.zip`, checks the ZIP
    against the sums and `Afterhours.exe` against the ZIP's `build-info.json`;
 2. takes the release's schemas (`Afterhours-contract.zip` or
-   `*.schema.json` assets, each listed in `SHA256SUMS.txt`) into `schemas/`
-   and regenerates `src/lib/api/generated`;
+   `*.schema.json` assets, each listed in `SHA256SUMS.txt`) into `games/nfs16/schemas/`
+   and regenerates `games/nfs16/window/api/generated`;
 3. sets the next launcher version (the patch, or the minor when launcher
    changes merged since the previous release) in `package.json`,
    `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
@@ -163,7 +163,7 @@ pnpm types
 node scripts/release/cli.mjs prepare --for-pin --body pr-body.md
 ```
 
-Never edit `server-pin.json` by hand to match a file.
+Never edit `games/nfs16/server-pin.json` by hand to match a file.
 
 ## Launcher changes (Prepare release)
 

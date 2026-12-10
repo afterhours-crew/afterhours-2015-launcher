@@ -1,4 +1,4 @@
-// Generated from schemas/story-apply.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/story-apply.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 export interface Applied {
   account_id: string;

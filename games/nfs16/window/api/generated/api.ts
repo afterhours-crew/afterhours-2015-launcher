@@ -1,4 +1,4 @@
-// Generated from schemas/api.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/api.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * How to reach a session's API: `api.json` and `nfs-afterhours api --json`.

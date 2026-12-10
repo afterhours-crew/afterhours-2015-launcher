@@ -1,4 +1,4 @@
-// Generated from schemas/check.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
+// Generated from games/nfs16/schemas/check.schema.json by scripts/gen-types.mjs. Do not edit; run `pnpm types`.
 
 /**
  * `check` output.

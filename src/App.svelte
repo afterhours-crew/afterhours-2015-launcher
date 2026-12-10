@@ -42,17 +42,22 @@
   let lift = $derived(Math.max(0, innerHeight / scale - DESIGN.height) / 2);
 
   // The launcher's own settings first, then each game loads what it needs.
-  let started = $state(false);
   $effect(() => {
     untrack(() => {
-      void launcher.load().then(async () => {
-        await Promise.all(GAMES.map((game) => game.start()));
-        started = true;
+      void launcher.load().then(() => {
+        for (const game of GAMES) void game.start();
         updater.start();
-        // The support line counts opens once a game has been added.
-        if (GAMES.some((game) => library.isAdded(game))) void launcher.countOpen();
       });
     });
+  });
+
+  // The support line counts opens once a game has been added, which a game
+  // knows only after it has read its own settings.
+  let counted = false;
+  $effect(() => {
+    if (counted || !launcher.loaded || !GAMES.some((game) => library.isAdded(game))) return;
+    counted = true;
+    untrack(() => void launcher.countOpen());
   });
 
   // The launcher starts with no games: the home shows Add until a game's
@@ -76,9 +81,10 @@
   let setupGame = $derived(
     route.view === "setup" ? (GAMES.find((game) => game.id === route.game) ?? null) : null,
   );
-  // A game's page before its game is added (or loaded) is the home.
+  // A game's page before its game is added (or has read its settings) is
+  // the home; the page shows once the game is there.
   let view = $derived(
-    (route.view === "game" && !pageGame && started) || (route.view === "setup" && !setupGame)
+    (route.view === "game" && !pageGame) || (route.view === "setup" && !setupGame)
       ? "home"
       : route.view,
   );
