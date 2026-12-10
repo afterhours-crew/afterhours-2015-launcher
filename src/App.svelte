@@ -116,10 +116,6 @@
       : null,
   );
 
-  // The console background shows everywhere but on the home with games
-  // (its own art and animation) and the component kit (its own copy).
-  let consoleShown = $derived(view !== "kit" && !(view === "home" && games.length > 0));
-
   let model = $derived(
     launchBarModel({
       platform,
@@ -141,6 +137,13 @@
   let ends = $derived(railEnds(games.length));
   let homeEnd = $derived(
     view === "home" && !selected ? (ends[library.picked - games.length] ?? null) : null,
+  );
+
+  // The console background shows everywhere but on a game's tile of the
+  // home (its art and animation) and the component kit (its own copy). On
+  // the home's Add and Settings tiles it fades in, full, as on their pages.
+  let consoleShown = $derived(
+    view !== "kit" && !(view === "home" && games.length > 0 && homeEnd === null),
   );
 
   // Cross on one of the home's tiles: the game's hub, Add or Settings.
@@ -228,7 +231,7 @@
       <Backdrop art={pageGame.art ?? null} />
     {/if}
     <div class="console" class:shown={consoleShown}>
-      <ConsoleBackdrop over={!launcherView} />
+      <ConsoleBackdrop over={!launcherView && homeEnd === null} />
     </div>
     {#if setup}
       <ArtWash src={COVERS[NFS16.id]!} />
@@ -238,7 +241,6 @@
   </div>
   {#if !setup && view !== "kit"}
     <TopBar
-      {view}
       onNavigate={(v, section) => router.go(v, section)}
       updateReady={updater.canInstall}
       bare={!launcherView}
