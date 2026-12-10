@@ -162,17 +162,21 @@ fn collection(manifest: &str, icon: &[u8], shots: &[&[u8]]) -> Vec<u8> {
 fn link_dir(target: &Path, link: &Path) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
+    // `mklink` takes only backslashes; the tests join "ModData/Pack/Data".
     #[cfg(windows)]
-    assert!(
-        std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success()
-    );
+    {
+        let windows = |p: &Path| p.to_string_lossy().replace('/', "\\");
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(windows(link))
+                .arg(windows(target))
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
 }
 
 fn mods_json(entries: &[(&str, &str)]) -> String {
