@@ -38,7 +38,10 @@ function imports(file: string): string[] {
   });
 }
 
-const enabled: string[] = JSON.parse(readFileSync(join(root, "games/games.json"), "utf8")).games;
+const listed: { id: string }[] = JSON.parse(
+  readFileSync(join(root, "games/games.json"), "utf8"),
+).games;
+const enabled = listed.map((game) => game.id);
 const folders = readdirSync(join(root, "games")).filter((name) =>
   statSync(join(root, "games", name)).isDirectory(),
 );

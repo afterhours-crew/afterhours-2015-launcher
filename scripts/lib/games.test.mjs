@@ -21,18 +21,59 @@ const root = resolve(import.meta.dirname, "..", "..");
 const slashes = (path) => path.replaceAll("\\", "/");
 
 describe("the list of games", () => {
-  it("names each game once, by a plain id", () => {
-    expect(parseGames('{"games": ["racer", "kart2"]}')).toEqual(["racer", "kart2"]);
+  const server = {
+    id: "server",
+    name: "Server",
+    repository: "someone/racer-server",
+    public_key: null,
+  };
+  const list = (...games) => JSON.stringify({ games });
+
+  it("names each game once, by a plain id, with its components", () => {
+    expect(
+      parseGames(list({ id: "racer", components: [server] }, { id: "kart2", components: [] })),
+    ).toEqual([
+      { id: "racer", components: [server] },
+      { id: "kart2", components: [] },
+    ]);
     expect(parseGames('{"games": []}')).toEqual([]);
     for (const bad of [
-      '{"games": ["racer", "racer"]}',
-      '{"games": ["Racer"]}',
-      '{"games": ["2kart"]}',
-      '{"games": ["../racer"]}',
-      '{"games": [""]}',
-      '{"games": ["racer"], "extra": 1}',
+      list({ id: "racer", components: [] }, { id: "racer", components: [] }),
+      list({ id: "Racer", components: [] }),
+      list({ id: "2kart", components: [] }),
+      list({ id: "../racer", components: [] }),
+      list({ id: "", components: [] }),
+      list({ id: "racer" }),
+      list({ id: "racer", components: [], extra: 1 }),
+      list("racer"),
+      '{"games": [], "extra": 1}',
       '["racer"]',
       "{",
+    ]) {
+      expect(() => parseGames(bad), bad).toThrow();
+    }
+  });
+
+  it("says where each component comes from and whose signature its updates carry", () => {
+    const key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDMzE3MjJFMEFCNTI3OTMK";
+    const signed = { ...server, public_key: key };
+    expect(parseGames(list({ id: "racer", components: [signed] }))[0].components[0]).toEqual(
+      signed,
+    );
+    const component = (patch) => list({ id: "racer", components: [{ ...server, ...patch }] });
+    for (const bad of [
+      component({ repository: "racer-server" }),
+      component({ repository: "https://github.com/someone/racer-server" }),
+      component({ public_key: "" }),
+      component({ public_key: "not a key!" }),
+      component({ public_key: 7 }),
+      component({ name: "" }),
+      component({ id: "Server" }),
+      component({ extra: 1 }),
+      list({ id: "racer", components: [server, server] }),
+      list({ id: "racer", components: ["server"] }),
+      // Every field is said, even the key that is not there yet.
+      list({ id: "racer", components: [{ id: "server", name: "Server", repository: "a/b" }] }),
     ]) {
       expect(() => parseGames(bad), bad).toThrow();
     }
@@ -65,8 +106,18 @@ describe("the list of games", () => {
 });
 
 describe("what is derived from the list", () => {
-  const racer = { id: "racer", server: { file: "RacerServer.exe", notices: ["LICENSE"] } };
-  const kart = { id: "kart", server: null };
+  const source = (repository, public_key = null) => ({
+    id: "server",
+    name: "Server",
+    repository,
+    public_key,
+  });
+  const racer = {
+    id: "racer",
+    components: [source("someone/racer-server")],
+    server: { file: "RacerServer.exe", notices: ["LICENSE"] },
+  };
+  const kart = { id: "kart", components: [], server: null };
 
   it("imports each game's module into the window's registry, in order", () => {
     const text = registryTs(["racer", "kart"]);
@@ -75,6 +126,9 @@ describe("what is derived from the list", () => {
     expect(text).toContain("export const GAMES: readonly GameModule[] = [racer, kart];");
     expect(registryTs([])).toContain("export const GAMES: readonly GameModule[] = [];");
     expect(registryTs([])).not.toContain("game as");
+    // Where components come from is read from the list itself, not copied.
+    expect(text).toContain('import index from "../../../games/games.json";');
+    expect(text).not.toContain("someone/racer-server");
   });
 
   it("declares each game's backend and adds its plugin", () => {
@@ -100,9 +154,26 @@ describe("what is derived from the list", () => {
   });
 
   it("lets the window call each game's plugin and no other", () => {
-    expect(capability(["racer", "kart"]).permissions).toEqual(["racer:default", "kart:default"]);
+    const other = {
+      id: "boat",
+      components: [source("someone/racer-server"), { ...source("x/y"), id: "maps" }],
+    };
+    expect(capability([racer, kart, other]).permissions).toEqual([
+      "racer:default",
+      "kart:default",
+      "boat:default",
+      // The release pages of the games' components, each repository once.
+      {
+        identifier: "opener:allow-open-url",
+        allow: [
+          { url: "https://github.com/someone/racer-server/*" },
+          { url: "https://github.com/x/y/*" },
+        ],
+      },
+    ]);
     expect(capability([]).permissions).toEqual([]);
-    expect(capability(["racer"]).windows).toEqual(["main"]);
+    expect(capability([kart]).permissions).toEqual(["kart:default"]);
+    expect(capability([racer]).windows).toEqual(["main"]);
   });
 
   it("ships each game's server files from where they are placed to the game's folder", () => {
@@ -128,8 +199,12 @@ describe("this checkout", () => {
   it("lists games that have their folders, and its derived files are current", async () => {
     const games = readGames(root);
     expect(games.map((game) => game.id)).toEqual(
-      parseGames(readFileSync(join(root, GAMES_FILE), "utf8")),
+      parseGames(readFileSync(join(root, GAMES_FILE), "utf8")).map((game) => game.id),
     );
+    // A game that bundles a server says where it comes from, and its pin agrees.
+    for (const game of games) {
+      expect(Boolean(game.server), game.id).toBe(game.components.some((c) => c.id === "server"));
+    }
     // Stale after an edit of games/games.json: run `pnpm games`.
     expect(await stale(root)).toEqual([]);
   });
@@ -162,7 +237,7 @@ describe("this checkout", () => {
     const copy = mkdtempSync(join(tmpdir(), "afterhours-games-"));
     try {
       cpSync(join(root, GAMES_FILE), join(copy, GAMES_FILE));
-      writeFileSync(join(copy, GAMES_FILE), '{ "games": ["ghost"] }\n');
+      writeFileSync(join(copy, GAMES_FILE), '{ "games": [{ "id": "ghost", "components": [] }] }\n');
       expect(() => readGames(copy)).toThrow(/games\/ghost\/.* is missing/);
     } finally {
       rmSync(copy, { recursive: true, force: true });

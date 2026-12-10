@@ -94,7 +94,7 @@ try {
     $builtGui = Join-Path $root 'src-tauri/target/release/Afterhours2015Launcher.exe'
     if ((Get-FileHash -LiteralPath $installedGui).Hash -cne (Get-ExpectedInstalledHash $builtGui)) { throw 'Installed GUI differs from the expected NSIS-marked build.' }
     # Each game's server ships in the game's own folder, as its pin names it.
-    $games = (Get-Content -Raw -LiteralPath (Join-Path $root 'games/games.json') | ConvertFrom-Json).games
+    $games = @((Get-Content -Raw -LiteralPath (Join-Path $root 'games/games.json') | ConvertFrom-Json).games | ForEach-Object { $_.id })
     $checkedServers = 0
     foreach ($game in $games) {
         $manifest = Get-Content -Raw -LiteralPath (Join-Path $root "games/$game/game.json") | ConvertFrom-Json

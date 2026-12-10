@@ -1,3 +1,15 @@
 {
-  "games": ["nfs16"]
+  "games": [
+    {
+      "id": "nfs16",
+      "components": [
+        {
+          "id": "server",
+          "name": "Server",
+          "repository": "afterhours-crew/afterhours-2015",
+          "public_key": null
+        }
+      ]
+    }
+  ]
 }

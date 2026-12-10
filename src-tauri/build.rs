@@ -32,7 +32,7 @@ fn main() {
         pin::Games::parse(&read(&root.join(pin::GAMES_FILE))).unwrap_or_else(|e| panic!("{e}"));
 
     let mut attributes = tauri_build::Attributes::new();
-    for id in &games.games {
+    for id in games.ids() {
         let dir = root.join("games").join(id);
 
         // The window may call exactly the commands the game's plugin handles.
@@ -42,7 +42,7 @@ fn main() {
         }
         let commands: Vec<&'static str> = commands.into_iter().map(keep).collect();
         attributes = attributes.plugin(
-            keep(id.clone()),
+            keep(id.to_owned()),
             tauri_build::InlinedPlugin::new()
                 .commands(Box::leak(commands.into_boxed_slice()))
                 .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),

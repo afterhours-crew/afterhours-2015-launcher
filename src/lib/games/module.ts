@@ -36,6 +36,30 @@ export interface PlayModel {
 /** Whether a launcher update may install now, as one game sees it. */
 export type Gate = { allowed: true } | { allowed: false; reason: string; message: string };
 
+/**
+ * Where a part of a game with releases of its own (its server) comes from,
+ * as games/games.json says and the registry carries it.
+ */
+export interface ComponentSource {
+  id: string;
+  name: string;
+  /** `owner/name` of the GitHub repository that publishes it. */
+  repository: string;
+  /**
+   * The minisign public key its own updates must be signed with; `null`
+   * while it only ever arrives with the launcher.
+   */
+  publicKey: string | null;
+}
+
+/** A component as the game has it on this PC. */
+export interface GameComponent {
+  /** As in games/games.json. */
+  id: string;
+  /** The version in use, such as `v0.5.0`; `null` when not known. Reactive. */
+  version: () => string | null;
+}
+
 /** What the launcher's updater has to know about a game's bundled server. */
 export interface GameUpdates {
   /** The server version this build bundles for the game, such as `v0.5.0`. */
@@ -91,6 +115,12 @@ export interface GameModule {
   Settings?: Component;
   /** The game's rows on the launcher's Settings → About. */
   About?: Component;
+
+  /**
+   * The game's components on this PC, for the launcher's Downloads: the
+   * ones games/games.json lists for it.
+   */
+  components?: readonly GameComponent[];
 
   /** Called once when the window opens: load what the game needs. */
   start: () => void | Promise<void>;

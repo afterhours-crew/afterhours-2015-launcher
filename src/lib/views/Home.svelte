@@ -1,6 +1,6 @@
 <script lang="ts">
   import GameRail from "$lib/components/GameRail.svelte";
-  import { navScope } from "$lib/console/focus";
+  import { navScope, toTop } from "$lib/console/focus";
   import { EMPTY_HOME, type RailEnd, type ShownGame } from "$lib/state/games";
   import { library } from "$lib/state/library.svelte";
   import { SETTINGS_LABELS, SETTINGS_PAGES } from "$lib/state/routes";
@@ -87,11 +87,22 @@
       if (event.key === "ArrowDown") {
         event.preventDefault();
         onOpen(index);
+      } else if (event.key === "ArrowUp") {
+        // Above the row is the window's top row (Downloads).
+        if (toTop(rail?.current())) event.preventDefault();
       } else if (rail?.step(event.key)) {
         event.preventDefault();
       }
     }
   }
+
+  // Down from the top row comes back to the row's selected tile
+  // (console/focus.ts sends this when no scope holds the highlight).
+  $effect(() => {
+    const fromTop = () => rail?.current()?.focus({ preventScroll: true });
+    window.addEventListener("console-from-top", fromTop);
+    return () => window.removeEventListener("console-from-top", fromTop);
+  });
 </script>
 
 <svelte:window onkeydown={keydown} />

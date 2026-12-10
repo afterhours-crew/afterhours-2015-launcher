@@ -21,26 +21,49 @@ import {
   gameDir,
   gamesRs,
   gamesTestsRs,
+  SERVER_COMPONENT,
   parseGame,
   parseGames,
+  pinPath,
   registryTs,
   windowsConf,
 } from "./lib/games.mjs";
+import { parsePin } from "./lib/pin.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The listed games with their manifests; a listed game must have its folder. */
 export function readGames(from = root) {
-  return parseGames(readFileSync(join(from, GAMES_FILE), "utf8")).map((id) => {
+  return parseGames(readFileSync(join(from, GAMES_FILE), "utf8")).map(({ id, components }) => {
     const dir = gameDir(from, id);
     for (const needed of ["window/index.ts", "backend/mod.rs", GAME_FILE]) {
       if (!existsSync(join(dir, needed))) {
         throw new Error(`${GAMES_FILE} lists ${id}, but games/${id}/${needed} is missing.`);
       }
     }
+    const game = parseGame(readFileSync(join(dir, GAME_FILE), "utf8"));
+    // The list says where a game's server comes from; the game's folder
+    // says what is bundled. They have to tell the same story.
+    const source = components.find((component) => component.id === SERVER_COMPONENT);
+    if (Boolean(source) !== Boolean(game.server)) {
+      throw new Error(
+        game.server
+          ? `games/${id} bundles a server, but ${GAMES_FILE} lists no "${SERVER_COMPONENT}" component for it.`
+          : `${GAMES_FILE} lists a "${SERVER_COMPONENT}" component for ${id}, but games/${id}/${GAME_FILE} bundles none.`,
+      );
+    }
+    if (source) {
+      const pin = parsePin(readFileSync(pinPath(from, id), "utf8"));
+      if (pin.repository !== source.repository) {
+        throw new Error(
+          `games/${id} pins its server from ${pin.repository}, but ${GAMES_FILE} says it comes from ${source.repository}.`,
+        );
+      }
+    }
     return {
       id,
-      ...parseGame(readFileSync(join(dir, GAME_FILE), "utf8")),
+      components,
+      ...game,
       // Tests the game runs against the built launcher, if it has some.
       tests: existsSync(join(dir, "backend", "tests", "mod.rs")),
     };
@@ -52,15 +75,20 @@ async function json(path, value) {
   return prettier.format(JSON.stringify(value), { ...config, filepath: path });
 }
 
+async function ts(path, text) {
+  const config = await prettier.resolveConfig(path);
+  return prettier.format(text, { ...config, filepath: path });
+}
+
 /** Each derived file's text for `games`, by path from the repository root. */
 export async function derive(games, from = root) {
   const ids = games.map((game) => game.id);
   const windows = JSON.parse(readFileSync(join(from, DERIVED.windows), "utf8"));
   return {
-    [DERIVED.registry]: registryTs(ids),
+    [DERIVED.registry]: await ts(join(from, DERIVED.registry), registryTs(ids)),
     [DERIVED.backend]: gamesRs(ids),
     [DERIVED.tests]: gamesTestsRs(games.filter((game) => game.tests).map((game) => game.id)),
-    [DERIVED.capability]: await json(join(from, DERIVED.capability), capability(ids)),
+    [DERIVED.capability]: await json(join(from, DERIVED.capability), capability(games)),
     [DERIVED.windows]: await json(join(from, DERIVED.windows), windowsConf(windows, games)),
   };
 }

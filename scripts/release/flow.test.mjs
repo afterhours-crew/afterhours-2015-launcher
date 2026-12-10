@@ -502,10 +502,11 @@ describe("the server a release names", () => {
     return files[path];
   };
   const server = '{"server": {"file": "RacerServer.exe", "notices": []}}';
+  const listOf = (...ids) => JSON.stringify({ games: ids.map((id) => ({ id, components: [] })) });
 
   it("is the first listed game's that bundles one", () => {
     const read = reader({
-      "games/games.json": '{"games": ["menu", "racer", "kart"]}',
+      "games/games.json": listOf("menu", "racer", "kart"),
       "games/menu/game.json": "{}",
       "games/racer/game.json": server,
       "games/racer/server-pin.json": pin("v0.4.1"),
@@ -522,9 +523,7 @@ describe("the server a release names", () => {
   it("is refused when the list is damaged or no game bundles a server", () => {
     expect(() => releasePin(reader({ "games/games.json": "{" }))).toThrow(/not JSON/);
     expect(() =>
-      releasePin(
-        reader({ "games/games.json": '{"games": ["menu"]}', "games/menu/game.json": "{}" }),
-      ),
+      releasePin(reader({ "games/games.json": listOf("menu"), "games/menu/game.json": "{}" })),
     ).toThrow(/no server to name/);
     expect(() => releasePin(reader({}))).toThrow(/no server-pin.json/);
   });
@@ -533,7 +532,7 @@ describe("the server a release names", () => {
     const { deps } = repository({
       working: {
         ...versionFiles("0.1.2"),
-        "games/games.json": '{"games": ["racer"]}',
+        "games/games.json": listOf("racer"),
         "games/racer/game.json": server,
         "games/racer/server-pin.json": pin("v0.4.1"),
       },

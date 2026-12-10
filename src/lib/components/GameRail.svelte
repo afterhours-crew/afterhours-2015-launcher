@@ -1,5 +1,6 @@
 <script lang="ts">
   import "$lib/console/console.css";
+  import { toTop } from "$lib/console/focus";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
   import IconSettings from "@tabler/icons-svelte/icons/settings";
   import { STATE_WORDS, railStep, type RailEnd, type ShownGame } from "$lib/state/games";
@@ -85,6 +86,11 @@
     if (event.key === "Enter" || event.key === "ArrowDown") {
       event.preventDefault();
       onOpen(index);
+      return;
+    }
+    // Above the row is the window's top row (Downloads).
+    if (event.key === "ArrowUp") {
+      if (toTop(tiles[index])) event.preventDefault();
       return;
     }
     const next = railStep(index, event.key, count);

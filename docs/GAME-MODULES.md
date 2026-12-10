@@ -6,24 +6,50 @@ server. The shell knows no game by name.
 
 ## The one entry point
 
-`games/games.json` lists the games this launcher is built with:
+`games/games.json` lists the games this launcher is built with, and for
+each game its components: the parts of it that are published and updated on
+their own, such as its server.
 
 ```json
-{ "games": ["nfs16"] }
+{
+  "games": [
+    {
+      "id": "nfs16",
+      "components": [
+        {
+          "id": "server",
+          "name": "Server",
+          "repository": "afterhours-crew/afterhours-2015",
+          "public_key": null
+        }
+      ]
+    }
+  ]
+}
 ```
+
+A component says where it comes from (`repository`, a GitHub `owner/name`)
+and the minisign public key its own updates must be signed with
+(`public_key`). `null` means it has no updates of its own yet and only ever
+arrives with the launcher; the field is always written out. A game that
+bundles a server lists it as the component `server`, and its pin must name
+the same repository (`pnpm games` refuses otherwise).
+
+The file is read where it is: the backend's build reads it, and the
+window's registry imports it. Nothing copies what it says.
 
 Everything else that has to know the list is derived from it by
 `pnpm games` and committed, as the design tokens and the generated types
 are. `pnpm games --check` (part of the checks before pushing, and of CI)
 fails when a derived file is stale; so does a test.
 
-| Derived file                        | What it holds                                         |
-| ----------------------------------- | ----------------------------------------------------- |
-| `src/lib/games/registry.ts`         | The window's imports of each game's module            |
-| `src-tauri/src/games.rs`            | The backend's game modules and their registration     |
-| `src-tauri/tests/games.rs`          | The tests each game runs against the built launcher   |
-| `src-tauri/capabilities/games.json` | Permission for the window to call each game's backend |
-| `src-tauri/tauri.windows.conf.json` | Each game's server files in the installer             |
+| Derived file                        | What it holds                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------ |
+| `src/lib/games/registry.ts`         | The window's imports of each game's module                                     |
+| `src-tauri/src/games.rs`            | The backend's game modules and their registration                              |
+| `src-tauri/tests/games.rs`          | The tests each game runs against the built launcher                            |
+| `src-tauri/capabilities/games.json` | The window may call each game's backend and open its components' release pages |
+| `src-tauri/tauri.windows.conf.json` | Each game's server files in the installer                                      |
 
 To take a game out: remove its id from `games/games.json` and run
 `pnpm games`. Its folder can stay or go; nothing else refers to it.
@@ -88,7 +114,24 @@ imports another, and the shell's files name no game.
 - what it has to say (its notifications and prompts), and its rows on the
   launcher's Settings;
 - what the launcher's updater must know (the bundled server's version,
-  whether an update may install now, and the copy of the saves made first).
+  whether an update may install now, and the copy of the saves made first);
+- its components on this PC: the version of each in use.
+
+## Downloads
+
+The icon in the middle of the top row opens Downloads, as the console's: the
+launcher and each game's components, the version each is at and what can be
+had for it (`src/lib/components/Downloads.svelte`; what its rows say is in
+`src/lib/state/downloads.ts`). The icon carries a dot while something
+waits. The keys and a controller reach it with Up from a screen's top edge
+and leave it with Down (`data-nav-top`, `src/lib/console/focus.ts`).
+
+Today a component arrives with the launcher, so its row shows the version
+in use, what the launcher update on offer brings for it, and opens its
+release page. A component with a `public_key` is the one that will get
+updates of its own there: checking its repository for a signed release
+newer than the one in use, and downloading it into the game's folder. That
+check and download are not built yet; the row says so.
 
 Addresses name the game: `#/games/nfs16/profile/cars`. Older addresses
 without a game (`#/profile/cars`) open the first game that has that section.

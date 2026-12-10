@@ -8,16 +8,21 @@
   // language: the Afterhours mark and name on the left (where a console puts
   // its user; the driver belongs to the game), the time on the right, then
   // the window's own buttons. Settings and About are on the home's row
-  // (its Settings tile), so the middle holds only the update icon, and only
-  // while an update waits.
+  // (its Settings tile), so the middle holds one icon: Downloads, as the
+  // console's, with a dot while something there waits. The keys and a
+  // controller reach it with Up from a screen's top edge (`data-nav-top`,
+  // console/focus.ts) and leave it with Down.
   let {
     onNavigate,
-    updateReady = false,
+    onDownloads,
+    waiting = false,
     bare = false,
   }: {
     onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
-    /** A launcher update is downloaded and waits on Settings → Updates. */
-    updateReady?: boolean;
+    /** Open Downloads (components/Downloads.svelte). */
+    onDownloads: () => void;
+    /** Something in Downloads waits: an update that can be had. */
+    waiting?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */
     bare?: boolean;
   } = $props();
@@ -41,18 +46,18 @@
   {/if}
 
   <div class="icons">
-    {#if updateReady}
-      <button
-        type="button"
-        class="icon"
-        aria-label="Update ready"
-        onclick={() => onNavigate("settings", "updates")}
-      >
-        <IconDownload size={19} stroke={2.4} aria-hidden="true" />
-        <span class="tip" aria-hidden="true">Update Ready</span>
-        <span class="ping" aria-hidden="true"></span>
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="icon"
+      data-nav-top
+      aria-haspopup="dialog"
+      aria-label={waiting ? "Downloads, an update is ready" : "Downloads"}
+      onclick={onDownloads}
+    >
+      <IconDownload size={19} stroke={2.4} aria-hidden="true" />
+      <span class="tip" aria-hidden="true">Downloads</span>
+      {#if waiting}<span class="ping" aria-hidden="true"></span>{/if}
+    </button>
   </div>
 
   <div class="right">
@@ -108,6 +113,14 @@
   .icon:hover {
     background: var(--hover);
   }
+  /* Highlighted with the keys or a controller: the console's ring, on
+     :focus as the kit's items are (a controller moves the highlight
+     without the browser calling it keyboard focus). */
+  .icon:focus {
+    outline: none;
+    background: var(--ps-focus-fill, rgba(255, 255, 255, 0.07));
+    box-shadow: 0 0 0 1.5px var(--ps-focus-line, rgba(255, 255, 255, 0.5));
+  }
   /* The console names a top-row icon in a small label under it while it
      is pointed at, in place of a tooltip. */
   .tip {
@@ -128,7 +141,7 @@
       transform 160ms ease-out;
   }
   .icon:hover .tip,
-  .icon:focus-visible .tip {
+  .icon:focus .tip {
     opacity: 1;
     transform: translate(-50%, 0);
     transition-delay: 250ms;

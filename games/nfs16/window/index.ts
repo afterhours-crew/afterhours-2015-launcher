@@ -80,6 +80,9 @@ export const game: GameModule = {
   Settings: SettingsRows,
   About: AboutRows,
 
+  // Its server, as games/games.json lists it.
+  components: [{ id: "server", version: () => session.serverTag }],
+
   start,
   updates: {
     serverTag: () => session.serverTag,

@@ -41,27 +41,99 @@ pub const GAME_FILE: &str = "game.json";
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Games {
-    /// Each game's id: its folder under `games/`, its backend plugin's name
-    /// and its key in the settings file.
-    pub games: Vec<String>,
+    pub games: Vec<Game>,
+}
+
+/// A game in the list, and the parts of it that are published and updated
+/// on their own.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Game {
+    /// Its folder under `games/`, its backend plugin's name and its key in
+    /// the settings file.
+    pub id: String,
+    pub components: Vec<Component>,
+}
+
+/// A part of a game with releases of its own, such as its server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Component {
+    pub id: String,
+    /// As the window names it.
+    pub name: String,
+    /// `owner/name` of the repository that publishes it.
+    pub repository: String,
+    /// The minisign public key its updates must be signed with; `None`
+    /// while it only ever arrives with the launcher. Always said, as
+    /// `null` when there is none, so a key is never left out by accident.
+    #[serde(deserialize_with = "said")]
+    pub public_key: Option<String>,
+}
+
+/// An optional value that has to be written out, `null` included.
+fn said<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Option::deserialize(deserializer)
 }
 
 impl Games {
     pub fn parse(text: &str) -> Result<Games, String> {
         let games: Games = serde_json::from_str(text)
             .map_err(|e| format!("{GAMES_FILE} is not a list of games: {e}"))?;
-        for (at, id) in games.games.iter().enumerate() {
+        for (at, game) in games.games.iter().enumerate() {
+            let id = &game.id;
             if !is_game_id(id) {
                 return Err(format!(
                     "{GAMES_FILE}: {id:?} is not a game id (a lowercase letter, then lowercase letters and digits)."
                 ));
             }
-            if games.games[..at].contains(id) {
+            if games.games[..at].iter().any(|earlier| &earlier.id == id) {
                 return Err(format!("{GAMES_FILE} lists {id} twice."));
+            }
+            for (at, component) in game.components.iter().enumerate() {
+                let name = &component.id;
+                let key_ok = component.public_key.as_deref().is_none_or(is_public_key);
+                if !is_game_id(name)
+                    || game.components[..at].iter().any(|c| &c.id == name)
+                    || component.name.trim().is_empty()
+                    || !is_repository(&component.repository)
+                    || !key_ok
+                {
+                    return Err(format!(
+                        "{GAMES_FILE}: {id}'s component {name:?} needs a plain id of its own, a name, an owner/name repository and a public key that is null or base64."
+                    ));
+                }
             }
         }
         Ok(games)
     }
+
+    /// The games' ids, in order.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.games.iter().map(|game| game.id.as_str())
+    }
+}
+
+/// `owner/name`.
+pub fn is_repository(text: &str) -> bool {
+    text.split_once('/').is_some_and(|(owner, name)| {
+        [owner, name].iter().all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        })
+    })
+}
+
+/// A minisign public key as Tauri's updater takes one: base64, on one line.
+pub fn is_public_key(text: &str) -> bool {
+    let body = text.trim_end_matches('=');
+    (40..=400).contains(&body.len())
+        && text.len() - body.len() <= 2
+        && body
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+/".contains(&b))
 }
 
 /// A lowercase letter, then lowercase letters and digits; at most 32.
@@ -180,18 +252,7 @@ impl Pin {
     }
 
     fn validate(&self) -> Result<(), String> {
-        let repository_ok = self
-            .repository
-            .split_once('/')
-            .is_some_and(|(owner, name)| {
-                [owner, name].iter().all(|part| {
-                    !part.is_empty()
-                        && part
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-                })
-            });
-        if !repository_ok {
+        if !is_repository(&self.repository) {
             return Err(format!("{FILE_NAME}: repository must be owner/name."));
         }
         if !is_release_tag(&self.tag) {
@@ -327,7 +388,7 @@ mod tests {
     fn every_listed_game_has_a_manifest_and_a_pin_that_parse() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let games = Games::parse(&std::fs::read_to_string(root.join(GAMES_FILE)).unwrap()).unwrap();
-        for id in &games.games {
+        for id in games.ids() {
             let dir = root.join("games").join(id);
             let manifest =
                 GameManifest::parse(&std::fs::read_to_string(dir.join(GAME_FILE)).unwrap())
@@ -349,25 +410,62 @@ mod tests {
     }
 
     #[test]
-    fn the_games_list_names_each_game_once_by_a_plain_id() {
+    fn the_games_list_names_each_game_once_with_where_its_components_come_from() {
+        let component = r#"{"id": "server", "name": "Server", "repository": "someone/racer-server", "public_key": null}"#;
+        let list = |games: &str| format!(r#"{{"games": [{games}]}}"#);
+        let game = |id: &str, components: &str| {
+            format!(r#"{{"id": "{id}", "components": [{components}]}}"#)
+        };
+        let parsed = Games::parse(&list(&format!(
+            "{}, {}",
+            game("racer", component),
+            game("kart2", "")
+        )))
+        .unwrap();
+        assert_eq!(parsed.ids().collect::<Vec<_>>(), ["racer", "kart2"]);
         assert_eq!(
-            Games::parse(r#"{"games": ["racer", "kart2"]}"#)
-                .unwrap()
-                .games,
-            ["racer", "kart2"]
+            parsed.games[0].components[0].repository,
+            "someone/racer-server"
         );
+        assert_eq!(parsed.games[0].components[0].public_key, None);
+        assert!(parsed.games[1].components.is_empty());
         assert_eq!(Games::parse(r#"{"games": []}"#).unwrap().games.len(), 0);
+
+        let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDMzE3MjJFMEFCNTI3OTMK";
+        let signed = component.replace("null", &format!("\"{key}\""));
+        assert_eq!(
+            Games::parse(&list(&game("racer", &signed))).unwrap().games[0].components[0]
+                .public_key
+                .as_deref(),
+            Some(key)
+        );
+
         for bad in [
-            r#"{"games": ["racer", "racer"]}"#,
-            r#"{"games": ["Racer"]}"#,
-            r#"{"games": ["2kart"]}"#,
-            r#"{"games": ["../racer"]}"#,
-            r#"{"games": [""]}"#,
-            r#"{"games": ["racer"], "extra": 1}"#,
-            r#"["racer"]"#,
-            "{",
+            list(&format!("{}, {}", game("racer", ""), game("racer", ""))),
+            list(&game("Racer", "")),
+            list(&game("2kart", "")),
+            list(&game("../racer", "")),
+            list(&game("", "")),
+            list(r#"{"id": "racer"}"#),
+            list(r#"{"id": "racer", "components": [], "extra": 1}"#),
+            list(r#""racer""#),
+            list(&game("racer", &format!("{component}, {component}"))),
+            list(&game(
+                "racer",
+                &component.replace("someone/racer-server", "racer-server"),
+            )),
+            list(&game("racer", &component.replace("null", "\"\""))),
+            list(&game("racer", &component.replace("null", "\"not a key!\""))),
+            list(&game("racer", &component.replace("\"Server\"", "\" \""))),
+            list(&game(
+                "racer",
+                r#"{"id": "server", "name": "Server", "repository": "a/b"}"#,
+            )),
+            r#"{"games": [], "extra": 1}"#.to_owned(),
+            r#"["racer"]"#.to_owned(),
+            "{".to_owned(),
         ] {
-            assert!(Games::parse(bad).is_err(), "{bad}");
+            assert!(Games::parse(&bad).is_err(), "{bad}");
         }
         assert!(is_game_id("racer16") && !is_game_id(&"a".repeat(33)));
     }

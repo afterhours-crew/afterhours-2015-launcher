@@ -4,6 +4,7 @@
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ArtWash from "$lib/components/ArtWash.svelte";
+  import Downloads from "$lib/components/Downloads.svelte";
   import { addPage } from "$lib/views/add/page.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
@@ -12,7 +13,8 @@
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import Notification from "$lib/console/Notification.svelte";
   import { startPad } from "$lib/console/input.svelte";
-  import { GAMES } from "$lib/games/registry";
+  import { GAMES, SOURCES } from "$lib/games/registry";
+  import { downloadSections, somethingWaits } from "$lib/state/downloads";
   import { gameState, railEnds, type ShownGame } from "$lib/state/games";
   import { launcher } from "$lib/state/launcher.svelte";
   import { library } from "$lib/state/library.svelte";
@@ -156,6 +158,32 @@
         : [{ key: "Esc", label: "Back", action: () => router.go("home") }],
   );
 
+  // Downloads, behind the top row's icon: the launcher and each game's
+  // components, what each is at and what can be had for it.
+  let downloadsOpen = $state(false);
+  let downloads = $derived(
+    downloadSections({
+      launcher: {
+        version: launcher.info?.launcher_version ?? null,
+        phase: updater.phase,
+        candidate: updater.candidate,
+        offer: updater.offer,
+        canInstall: updater.canInstall,
+        message: updater.message,
+        progress: updater.progress,
+        checkedAt: updater.checkedAt,
+      },
+      games: GAMES.map((game) => ({
+        id: game.id,
+        name: game.name,
+        sources: SOURCES[game.id] ?? [],
+        versions: Object.fromEntries(
+          (game.components ?? []).map((component) => [component.id, component.version()]),
+        ),
+      })),
+    }),
+  );
+
   // Back from a game's page: the home, on that game's tile.
   function leaveGame(id: string) {
     library.picked = Math.max(
@@ -207,7 +235,8 @@
   {#if !setup && view !== "kit"}
     <TopBar
       onNavigate={(v, page) => router.go(v, page)}
-      updateReady={updater.canInstall}
+      onDownloads={() => (downloadsOpen = true)}
+      waiting={somethingWaits(downloads)}
       bare={gameView}
     />
   {/if}
@@ -222,6 +251,9 @@
         <code>?sample</code>
       {/if}
     </p>
+  {/if}
+  {#if downloadsOpen}
+    <Downloads sections={downloads} onClose={() => (downloadsOpen = false)} />
   {/if}
   <!-- Questions a game asks over the whole window. -->
   {#each GAMES as game (game.id)}

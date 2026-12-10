@@ -144,7 +144,7 @@ export function releasePin(read) {
   } catch {
     return parsePin(read("server-pin.json"));
   }
-  for (const id of parseGames(list)) {
+  for (const { id } of parseGames(list)) {
     if (parseGame(read(`games/${id}/game.json`)).server) {
       return parsePin(read(`games/${id}/server-pin.json`));
     }
