@@ -1,46 +1,45 @@
 <script lang="ts">
-  import IconPuzzle from "@tabler/icons-svelte/icons/puzzle";
   import { api, pickFolder } from "$lib/api/tauri";
   import type { ModsReport } from "$lib/api/types";
+  import ModIcon from "$lib/components/ModIcon.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
   import Select from "$lib/console/Select.svelte";
+  import { featureReady } from "$lib/state/capabilities";
   import { formatBytes, formatSaved } from "$lib/state/format";
+  import { isLive } from "$lib/state/launchbar";
   import {
     firstChoice,
-    kindLabel,
-    kindNote,
-    linkText,
     modChoices,
     modRows,
     packOf,
     packProblem,
     packStateLabel,
-    packsWith,
     playChoices,
     playProblem,
     summaryLine,
     type ModChoice,
     type ModRow,
   } from "$lib/state/mods";
-  import { featureReady } from "$lib/state/capabilities";
-  import { isLive } from "$lib/state/launchbar";
-  import { reducedMotion } from "$lib/state/motion";
   import { loadSample, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
   import { UPCOMING } from "$lib/state/upcoming";
+  import ModPanel from "./mods/ModPanel.svelte";
 
   // A game's Mods: the packs Frosty Mod Manager built into the game's
-  // ModData and the mods in each, in load order. With Frosty's mods folder
-  // known, each mod also shows its author, description, page and pictures,
-  // and "All Mod Files" lists every mod file there. Everything is only
+  // ModData, each pack's mods as a grid of tiles in load order, and the pack
+  // the game starts with. Cross (or a click) on a tile opens its details in
+  // a panel from the right edge. With Frosty's mods folder known, tiles show
+  // each mod's own icon and the panel its author, description, page and
+  // pictures; "All Mod Files" lists every mod file there. Everything is only
   // read (src-tauri/src/mods.rs).
   let report = $state<ModsReport | null>(null);
   let failure = $state<string | null>(null);
   let choice = $state<ModChoice | null>(null);
-  let selectedKey = $state<string | null>(null);
-  /** Screenshots by mod file, loaded when a mod with pictures is picked. */
+  /** The tile whose details panel is open. */
+  let openKey = $state<string | null>(null);
+  /** Screenshots by mod file, loaded when a mod with pictures is opened. */
   let shots = $state<Record<string, string[] | "loading" | "failed">>({});
 
   async function load() {
@@ -69,9 +68,7 @@
   let choices = $derived(report ? modChoices(report) : []);
   let pack = $derived(report ? packOf(report, choice) : null);
   let rows = $derived(report ? modRows(report, choice) : []);
-  let selected = $derived<ModRow | null>(
-    rows.find((r) => r.key === selectedKey) ?? rows[0] ?? null,
-  );
+  let opened = $derived<ModRow | null>(rows.find((r) => r.key === openKey) ?? null);
   let problem = $derived(pack ? packProblem(pack) : null);
 
   // The pack the game starts with: the server's `--mod-pack`, which a
@@ -98,31 +95,26 @@
   }
 
   $effect(() => {
-    const details = selected?.details;
+    const details = opened?.details;
     if (details && details.screenshots > 0) void loadShots(details.file);
   });
 
   let pictures = $derived.by(() => {
-    const file = selected?.details?.file;
+    const file = opened?.details?.file;
     const found = file ? shots[file] : undefined;
     return Array.isArray(found) ? found : [];
   });
 
-  // The pictures show one at a time and fade to the next every few
-  // seconds, as the console's game art does, so a controller sees them all
-  // without a row to scroll. The dots under them pick one with the mouse.
-  const SHOT_SECONDS = 5;
-  let shot = $state(0);
-  $effect(() => {
-    void selected?.key;
-    shot = 0;
-  });
-  $effect(() => {
-    const count = pictures.length;
-    if (count < 2 || reducedMotion()) return;
-    const timer = setInterval(() => (shot = (shot + 1) % count), SHOT_SECONDS * 1000);
-    return () => clearInterval(timer);
-  });
+  /** Back to the tile that opened the panel, so the keys carry on from it. */
+  function close() {
+    const key = openKey;
+    openKey = null;
+    if (key) {
+      queueMicrotask(() =>
+        document.querySelector<HTMLElement>(`[data-mod-key="${CSS.escape(key)}"]`)?.focus(),
+      );
+    }
+  }
 
   async function pickFrosty() {
     const chosen = await pickFolder("Choose the Frosty Mod Manager folder");
@@ -178,7 +170,7 @@
         value={choice ?? choices[0]!.value}
         onchange={(next) => {
           choice = next;
-          selectedKey = null;
+          openKey = null;
         }}
       />
       {#if pack}
@@ -189,105 +181,33 @@
 
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
 
-    <div class="split">
-      <div class="list" role="group" aria-label="Mod list" data-nav-group>
-        <div class="grid header" aria-hidden="true">
-          <span></span>
-          <span>Mod</span>
-          <span>Category</span>
-          <span class="right">{pack ? "In This Pack" : "Used By"}</span>
-        </div>
-        {#each rows as row (row.key)}
-          <button
-            type="button"
-            class="mod grid ps-hl"
-            data-nav
-            aria-pressed={selected?.key === row.key}
-            onfocus={() => (selectedKey = row.key)}
-            onclick={() => (selectedKey = row.key)}
-          >
-            <span class="icon" aria-hidden="true">
-              {#if row.details?.icon}<img src={row.details.icon} alt="" />{:else}<IconPuzzle
-                  size={20}
-                  stroke={1.6}
-                />{/if}
-            </span>
-            <span class="name"
-              >{row.title}{#if row.version}<span class="soft version">{row.version}</span
-                >{/if}</span
+    <div class="tiles" role="group" aria-label="Mods" data-nav-group>
+      {#each rows as row (row.key)}
+        <button
+          type="button"
+          class="tile ps-hl"
+          data-nav
+          data-mod-key={row.key}
+          aria-haspopup="dialog"
+          aria-expanded={openKey === row.key}
+          onclick={() => (openKey = row.key)}
+        >
+          <span class="info">
+            <span class="name">{row.title}</span>
+            <span class="meta"
+              >{[row.version, row.category].filter(Boolean).join(" · ") || "\u00a0"}</span
             >
-            <span class="category">{row.category ?? "—"}</span>
             <span class="status {row.tone}">{row.status}</span>
-          </button>
-        {:else}
-          <Notice
-            >{pack
-              ? "Frosty Mod Manager did not record a mod list in this pack."
-              : "No mod files in Frosty's mods folder."}</Notice
-          >
-        {/each}
-      </div>
-
-      {#if selected}
-        {@const details = selected.details}
-        <aside aria-label="Selected mod">
-          {#if pictures.length > 0}
-            <div class="shots" role="group" aria-label="Screenshots">
-              {#each pictures as src, i (i)}<img
-                  {src}
-                  alt="Screenshot {i + 1} of {pictures.length}"
-                  class:on={i === shot % pictures.length}
-                  aria-hidden={i === shot % pictures.length ? undefined : "true"}
-                />{/each}
-              {#if pictures.length > 1}
-                <div class="dots">
-                  {#each pictures as _, i (i)}<button
-                      type="button"
-                      class:on={i === shot % pictures.length}
-                      aria-label="Show screenshot {i + 1}"
-                      onclick={() => (shot = i)}
-                    ></button>{/each}
-                </div>
-              {/if}
-            </div>
-          {:else if details?.icon}
-            <img class="big-icon" src={details.icon} alt="" />
-          {/if}
-          <span class="title">
-            <span class="soft">{details ? kindLabel(details.kind) : "Mod"}</span>
-            <span class="mod-title">{selected.title}</span>
           </span>
-          <div class="facts">
-            <InfoRow label="Version" value={selected.version} />
-            {#if details?.author}<InfoRow label="Author" value={details.author} />{/if}
-            <InfoRow label="Category" value={selected.category} />
-            {#if report && !pack}
-              {@const used = packsWith(report, selected.file)}
-              <InfoRow label="Packs" value={used.length > 0 ? used.join(", ") : "None"} />
-            {/if}
-            {#if details}<InfoRow label="Size" value={formatBytes(details.size_bytes)} />{/if}
-            {#if details?.kind === "collection" && details.contains.length > 0}
-              <InfoRow label="Mods" value={details.contains.join(", ")} stack />
-            {/if}
-            {#if linkText(details?.link ?? selected.entry?.link ?? null)}
-              <InfoRow
-                label="Mod Page"
-                value={linkText(details?.link ?? selected.entry?.link ?? null)}
-                stack
-              />
-            {/if}
-            <InfoRow label="File" value={selected.file} mono stack />
-          </div>
-          {#if details && kindNote(details)}<p class="note">{kindNote(details)}</p>{/if}
-          {#if details?.description}<p class="description">{details.description}</p>{/if}
-          {#if !details && !report?.library}
-            <p class="note">
-              Pick the Frosty Mod Manager folder below to see each mod's author, description and
-              pictures.
-            </p>
-          {/if}
-        </aside>
-      {/if}
+          <span class="art"><ModIcon icon={row.details?.icon} name={row.title} /></span>
+        </button>
+      {:else}
+        <Notice
+          >{pack
+            ? "Frosty Mod Manager did not record a mod list in this pack."
+            : "No mod files in Frosty's mods folder."}</Notice
+        >
+      {/each}
     </div>
 
     {#if pack}
@@ -332,6 +252,10 @@
       : "Not found"}
   />
   <InfoRow label="Packs Folder" value={report.mod_data} mono stack />
+
+  {#if opened}
+    <ModPanel row={opened} {report} {pack} {pictures} onClose={close} />
+  {/if}
 {/if}
 
 <style>
@@ -341,199 +265,71 @@
     gap: 0 10px;
     align-items: center;
   }
-  .split {
-    display: flex;
-    align-items: flex-start;
-    gap: 20px;
-    margin-top: 14px;
+  /* Small cards: the mod's name and details, its icon to their right. */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 8px;
+    margin: 14px 0 6px;
   }
-  .list {
+  .tiles > :global(.notice) {
+    grid-column: 1 / -1;
+  }
+  .tile {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 8px 8px 12px;
+    border-radius: 10px;
+    color: var(--ps-text);
+    text-align: left;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .info {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 1px;
   }
-  aside {
-    position: sticky;
-    top: 0;
-    flex: 0 0 260px;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px 16px;
-    border-radius: var(--ps-radius);
-    background: rgba(255, 255, 255, 0.04);
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: 36px minmax(0, 1fr) 92px 132px;
-    gap: 10px;
-    align-items: center;
-    padding: 0 14px;
-  }
-  .header {
-    padding-bottom: 6px;
-    font-size: 13px;
-    color: var(--ps-dim);
-  }
-  .mod {
-    min-height: 52px;
-    padding-top: 6px;
-    padding-bottom: 6px;
-    border-radius: var(--ps-radius);
-    color: var(--ps-text);
-    text-align: left;
-    font-size: 16px;
-    background: transparent;
-  }
-  .mod::after {
-    content: "";
-    position: absolute;
-    left: 14px;
-    right: 14px;
-    bottom: -1px;
-    height: 1px;
-    background: var(--ps-line);
-  }
-  .mod:focus::after {
-    opacity: 0;
-  }
-  .mod[aria-pressed="true"]:not(:focus) {
-    background-color: rgba(255, 255, 255, 0.04);
-  }
-  .icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 6px;
+  .art {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 7px;
     overflow: hidden;
-    display: grid;
-    place-items: center;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--ps-soft);
+    transition: transform 200ms var(--ps-spring);
   }
-  .icon img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  .tile:focus .art {
+    transform: scale(1.06);
   }
   .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .soft {
-    color: var(--ps-soft);
     font-size: 14px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .version {
-    margin-left: 8px;
-  }
-  .category {
-    font-size: 15px;
+  .meta,
+  .status {
+    font-size: 12px;
+    line-height: 1.3;
     color: var(--ps-soft);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .right,
-  .status {
-    text-align: right;
-  }
-  .status {
-    font-size: 15px;
-  }
-  .status.soft {
-    color: var(--ps-soft);
+  .status.plain {
+    color: var(--ps-text);
+    opacity: 0.8;
   }
   .status.warn {
     color: #ffd772;
   }
-  /* One picture at a time, fading into the next. */
-  .shots {
-    position: relative;
-    aspect-ratio: 16 / 9;
-    border-radius: 6px;
-    overflow: hidden;
-    background: rgba(0, 0, 0, 0.3);
-  }
-  .shots img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-    transition: opacity 700ms var(--ps-ease);
-  }
-  .shots img.on {
-    opacity: 1;
-  }
-  .dots {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 8px;
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-  }
-  .dots button {
-    width: 6px;
-    height: 6px;
-    padding: 0;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.45);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-    transition:
-      width 200ms var(--ps-ease),
-      background 200ms ease;
-  }
-  .dots button.on {
-    width: 16px;
-    border-radius: 3px;
-    background: #fff;
-  }
   @media (prefers-reduced-motion: reduce) {
-    .shots img,
-    .dots button {
+    .art {
       transition: none;
     }
-  }
-  .big-icon {
-    width: 96px;
-    height: 96px;
-    border-radius: 10px;
-    object-fit: cover;
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .mod-title {
-    font-size: 20px;
-    line-height: 1.25;
-    overflow-wrap: anywhere;
-  }
-  .facts {
-    margin: 0 -16px;
-  }
-  .facts :global(.info) {
-    min-height: 0;
-    padding: 9px 16px;
-  }
-  .note,
-  .description {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--ps-soft);
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-  }
-  .description {
-    color: var(--ps-text);
   }
 </style>
