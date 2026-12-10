@@ -1,129 +1,111 @@
-// The window's screens and their addresses. Hash routes (`#/profile/cars`,
-// `#/logs/viewer`, `#/settings/about`) keep links working in the desktop window and in the
-// browser preview.
+// The window's screens and their addresses. Hash routes keep links working
+// in the desktop window and in the browser preview. The launcher's own
+// screens are `#/home`, `#/add`, `#/setup/<game>`, `#/settings/<page>` and
+// `#/kit`; a game's are `#/games/<game>/<section>/<sub-page>`, where the
+// sections and sub-pages are the game module's own (games/module.ts).
 
-import type { Feature } from "./capabilities";
+/** The launcher's own screens. */
+export const LAUNCHER_VIEWS = ["home", "add", "setup", "settings", "kit"] as const;
+export type LauncherView = (typeof LAUNCHER_VIEWS)[number];
+export type View = LauncherView | "game";
 
-export const VIEWS = [
-  "home",
-  "add",
-  "setup",
-  "garage",
-  "profile",
-  "world",
-  "mods",
-  "server",
-  "logs",
-  "files",
-  "settings",
-  "kit",
-] as const;
-export type View = (typeof VIEWS)[number];
+/** The pages of the launcher's Settings; the first is where it opens. */
+export const SETTINGS_PAGES = ["general", "updates", "about"] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
-/** Views with sub-views; the first one is where the view opens. */
-export const SECTIONS = {
-  profile: ["overview", "cars", "story", "save-data", "edit-driver"],
-  logs: ["sessions", "viewer", "connections"],
-  settings: ["general", "updates", "about"],
-} as const;
-export type ProfileSection = (typeof SECTIONS.profile)[number];
-export type LogsSection = (typeof SECTIONS.logs)[number];
-export type SettingsSection = (typeof SECTIONS.settings)[number];
-export type Section = ProfileSection | LogsSection | SettingsSection;
-type Sectioned = keyof typeof SECTIONS;
-
-export interface Route {
-  view: View;
-  /** Profile, Logs and Settings only. */
-  section: Section | null;
-}
-
-export interface NavItem {
-  id: View;
-  label: string;
-  /** The screen needs this feature; without it the tab carries the clock mark. */
-  feature?: Feature;
-  /** The screen is coming in a future update: its tab carries the clock mark. */
-  upcoming?: boolean;
-}
-
-/**
- * The console home, the supported-games list, a game's setup and Settings
- * belong to the launcher; every other view is a tab of an added game.
- */
-export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
-  "home",
-  "add",
-  "setup",
-  "settings",
-  "kit",
-]);
-
-/**
- * The sections of a game's page, in its side menu: everything that belongs to
- * the game (its driver, world, mods, server, logs and files). Settings belongs to
- * the launcher.
- */
-export const NAV: NavItem[] = [
-  { id: "garage", label: "Overview" },
-  { id: "profile", label: "Driver" },
-  { id: "world", label: "World" },
-  { id: "mods", label: "Mods" },
-  { id: "server", label: "Server" },
-  { id: "logs", label: "Logs" },
-  { id: "files", label: "Game files" },
-];
-
-/** The tabs, each marked as coming while `ready` says its feature is not there. */
-export function navItems(ready: (feature: Feature) => boolean): NavItem[] {
-  return NAV.map((item) =>
-    item.feature && !ready(item.feature) ? { ...item, upcoming: true } : item,
-  );
-}
-
-export const SECTION_LABELS: Record<Section, string> = {
-  overview: "Overview",
-  cars: "Cars",
-  story: "Story",
-  "save-data": "Save data",
-  "edit-driver": "Edit driver",
-  sessions: "Sessions",
-  viewer: "Log viewer",
-  connections: "Connections",
+export const SETTINGS_LABELS: Record<SettingsPage, string> = {
   general: "General",
   updates: "Updates",
   about: "About",
 };
 
-export const HOME: Route = { view: "home", section: null };
-
-function isView(text: string | undefined): text is View {
-  return (VIEWS as readonly string[]).includes(text ?? "");
+export interface Route {
+  view: View;
+  /** The game of a game page or of a setup; else `null`. */
+  game: string | null;
+  /** A game's section, or the Settings page; else `null`. */
+  section: string | null;
+  /** The sub-page of a game's section that has some; else `null`. */
+  sub: string | null;
 }
 
-function hasSections(view: View): view is Sectioned {
-  return view in SECTIONS;
+/** What addresses need to know of a game: its sections and their sub-pages. */
+export interface GameRoutes {
+  id: string;
+  sections: readonly { id: string; subs?: readonly { id: string }[] }[];
 }
 
-/** The section to show for `view`: `wanted` if it belongs there, else the first. */
-export function sectionFor(view: View, wanted: string | null | undefined): Section | null {
-  if (!hasSections(view)) return null;
-  const sections: readonly Section[] = SECTIONS[view];
-  return sections.find((s) => s === wanted) ?? sections[0]!;
+export const HOME: Route = { view: "home", game: null, section: null, sub: null };
+
+function isLauncherView(text: string | undefined): text is LauncherView {
+  return (LAUNCHER_VIEWS as readonly string[]).includes(text ?? "");
 }
 
-/** `#/settings/updates` → settings, updates. Anything unknown is the console home. */
-export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  // The first run became the game's setup.
-  if (parts[0] === "first-run") return { view: "setup", section: null };
+/** The Settings page to show: `wanted` if there is one, else the first. */
+export function settingsPage(wanted: string | null | undefined): SettingsPage {
+  return SETTINGS_PAGES.find((page) => page === wanted) ?? SETTINGS_PAGES[0];
+}
+
+/**
+ * A game's page at `section` and `sub`: an unknown section opens the game's
+ * first, an unknown sub-page the section's first.
+ */
+export function gameRoute(
+  game: GameRoutes,
+  section: string | null | undefined = null,
+  sub: string | null | undefined = null,
+): Route {
+  const found = game.sections.find((s) => s.id === section) ?? game.sections[0];
+  const subs = found?.subs ?? [];
+  return {
+    view: "game",
+    game: game.id,
+    section: found?.id ?? null,
+    sub: subs.length > 0 ? (subs.find((s) => s.id === sub) ?? subs[0]!).id : null,
+  };
+}
+
+/** Section names older addresses used. */
+const RENAMED: Record<string, string> = {
   // The Server screen was called Host before it picked servers.
-  if (parts[0] === "host") parts[0] = "server";
-  if (!isView(parts[0])) return HOME;
-  return { view: parts[0], section: sectionFor(parts[0], parts[1]) };
+  host: "server",
+};
+
+/**
+ * `#/games/<game>/profile/cars` → that game's Driver, Cars. An address from
+ * before games had modules (`#/profile/cars`) opens the first game with
+ * that section. Anything unknown is the home.
+ */
+export function parseRoute(hash: string, games: readonly GameRoutes[]): Route {
+  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const [first, second, third, fourth] = parts;
+  if (first === "games") {
+    const game = games.find((g) => g.id === second);
+    return game ? gameRoute(game, third, fourth) : HOME;
+  }
+  // The first run became a game's setup.
+  if (first === "setup" || first === "first-run") {
+    const game = games.find((g) => g.id === second) ?? games[0];
+    return game ? { view: "setup", game: game.id, section: null, sub: null } : HOME;
+  }
+  if (first === "settings") {
+    return { view: "settings", game: null, section: settingsPage(second), sub: null };
+  }
+  if (isLauncherView(first)) return { view: first, game: null, section: null, sub: null };
+  const section = first ? (RENAMED[first] ?? first) : undefined;
+  const owner = games.find((g) => g.sections.some((s) => s.id === section));
+  return owner ? gameRoute(owner, section, second) : HOME;
 }
 
 export function formatRoute(route: Route): string {
-  const section = sectionFor(route.view, route.section);
-  return section ? `#/${route.view}/${section}` : `#/${route.view}`;
+  switch (route.view) {
+    case "game":
+      return `#/${["games", route.game, route.section, route.sub].filter(Boolean).join("/")}`;
+    case "setup":
+      return route.game ? `#/setup/${route.game}` : "#/setup";
+    case "settings":
+      return `#/settings/${settingsPage(route.section)}`;
+    default:
+      return `#/${route.view}`;
+  }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import IconDownload from "@tabler/icons-svelte/icons/download";
-  import type { Section, View } from "$lib/state/routes";
+  import type { SettingsPage } from "$lib/state/routes";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
@@ -15,7 +15,7 @@
     updateReady = false,
     bare = false,
   }: {
-    onNavigate: (view: View, section?: Section | null) => void;
+    onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */

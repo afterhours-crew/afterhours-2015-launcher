@@ -4,45 +4,29 @@
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ArtWash from "$lib/components/ArtWash.svelte";
-  import { COVERS } from "$lib/state/covers";
   import { addPage } from "$lib/views/add/page.svelte";
-  import ClosePrompt from "$lib/components/ClosePrompt.svelte";
   import GamePage from "$lib/components/GamePage.svelte";
   import HintBar from "$lib/components/HintBar.svelte";
   import Stage from "$lib/components/Stage.svelte";
   import TopBar from "$lib/components/TopBar.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
-  import Button from "$lib/console/Button.svelte";
   import Notification from "$lib/console/Notification.svelte";
   import { startPad } from "$lib/console/input.svelte";
-  import { hasCapability } from "$lib/state/capabilities";
-  import { NFS16, addedGames, gameState, railEnds } from "$lib/state/games";
-  import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
-  import { sampleMode } from "$lib/state/preview";
+  import { GAMES } from "$lib/games/registry";
+  import { gameState, railEnds, type ShownGame } from "$lib/state/games";
+  import { launcher } from "$lib/state/launcher.svelte";
   import { library } from "$lib/state/library.svelte";
-  import { preparationLine } from "$lib/state/preparation";
-  import { records } from "$lib/state/records.svelte";
+  import { sampleMode } from "$lib/state/preview";
   import { router } from "$lib/state/router.svelte";
-  import { LAUNCHER_VIEWS } from "$lib/state/routes";
-  import { entryAddress, inUseEntry } from "$lib/state/serverpicker";
-  import { servers } from "$lib/state/servers.svelte";
-  import { session } from "$lib/state/session.svelte";
   import { updater } from "$lib/state/updater.svelte";
-  import { serverChangeNotice } from "$lib/state/updates";
   import AddGame from "$lib/views/AddGame.svelte";
-  import Garage from "$lib/views/Garage.svelte";
-  import GameFiles from "$lib/views/GameFiles.svelte";
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
-  import Logs from "$lib/views/Logs.svelte";
-  import Mods from "$lib/views/Mods.svelte";
-  import Profile from "$lib/views/Profile.svelte";
-  import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
-  import Setup from "$lib/views/Setup.svelte";
-  import World from "$lib/views/World.svelte";
 
-  const platform = detectPlatform(navigator.userAgent);
+  // The launcher's shell. It shows the games in the registry
+  // ($lib/games/registry) and knows none of them by name: a game's screens,
+  // hub, Play, notifications and setup are its module's (docs/GAME-MODULES.md).
 
   // The console design is drawn at 1280 × 720 and, like a television
   // interface, scales with the window: everything keeps its place and size
@@ -56,86 +40,60 @@
   // edges and centres the middle of the design (tab row, tiles, name,
   // numbers) as one block: half the extra height goes above it.
   let lift = $derived(Math.max(0, innerHeight / scale - DESIGN.height) / 2);
-  let noticeDismissed = $state(false);
 
+  // The launcher's own settings first, then each game loads what it needs.
+  let started = $state(false);
   $effect(() => {
-    untrack(() => void servers.load());
-    void session.load().then(() => {
-      updater.start();
-      // The header and the Garage show the active save's REP and bank.
-      void records.loadProfile();
+    untrack(() => {
+      void launcher.load().then(async () => {
+        await Promise.all(GAMES.map((game) => game.start()));
+        started = true;
+        updater.start();
+        // The support line counts opens once a game has been added.
+        if (GAMES.some((game) => library.isAdded(game))) void launcher.countOpen();
+      });
     });
   });
 
-  // The launch bar names the server picked on Server.
-  let inUse = $derived(inUseEntry(servers.list));
-
-  // A session that ends has changed the save and the session list.
-  let wasRunning = false;
-  $effect(() => {
-    const running = session.running || isLive(session.status?.state);
-    if (wasRunning && !running) untrack(() => void records.refreshAfterSession());
-    wasRunning = running;
-  });
-
   // The launcher starts with no games: the home shows Add until a game's
-  // setup has finished. A game's tabs open only for an added game.
-  let games = $derived(
-    addedGames(library.added).map((game) => ({
+  // setup has finished. A game's page opens only for an added game.
+  let games = $derived<ShownGame[]>(
+    GAMES.filter((game) => library.isAdded(game)).map((game) => ({
       ...game,
       state: gameState({
-        gameChosen: session.settings.game_dir !== null || !inTauri,
+        gameChosen: game.installed || !inTauri,
         updating: updater.holdsPlay,
       }),
     })),
   );
   let selected = $derived(games[library.picked] ?? null);
-  // The game whose page is open: the selected one, else the first added.
-  let pageGame = $derived(selected ?? games[0] ?? null);
-  let wanted = $derived(router.route.view);
-  let view = $derived(
-    LAUNCHER_VIEWS.has(wanted) || games.length > 0 || !session.loaded ? wanted : "home",
+  let route = $derived(router.route);
+  // The game whose page is open, when it is an added one.
+  let pageGame = $derived(
+    route.view === "game" ? (games.find((game) => game.id === route.game) ?? null) : null,
   );
-  // Home, Add, Setup and Settings belong to the launcher; every other view is
-  // a section of an added game's page.
-  let launcherView = $derived(LAUNCHER_VIEWS.has(view));
+  // The game being set up: any supported one.
+  let setupGame = $derived(
+    route.view === "setup" ? (GAMES.find((game) => game.id === route.game) ?? null) : null,
+  );
+  // A game's page before its game is added (or loaded) is the home.
+  let view = $derived(
+    (route.view === "game" && !pageGame && started) || (route.view === "setup" && !setupGame)
+      ? "home"
+      : route.view,
+  );
+  let section = $derived(
+    pageGame ? (pageGame.sections.find((s) => s.id === route.section) ?? null) : null,
+  );
   let setup = $derived(view === "setup");
-
-  // An added game shows its executable's own icon on its tile.
-  $effect(() => {
-    for (const game of games) {
-      if (!library.icons[game.id]) untrack(() => void library.loadIcon(game.id));
-    }
-  });
+  let gameView = $derived(view === "game");
 
   // A controller drives the window as the keys do, from the start.
   $effect(() => startPad());
 
-  let notice = $derived(
-    session.serverTag && !noticeDismissed
-      ? serverChangeNotice(session.settings.last_server_tag, session.serverTag)
-      : null,
-  );
-
-  let model = $derived(
-    launchBarModel({
-      platform,
-      serverReady: session.serverReady || !inTauri,
-      updating: updater.holdsPlay,
-      gameChosen: session.settings.game_dir !== null || !inTauri,
-      status: session.status,
-      // Restart with game holds Play between stopping and starting again.
-      running: session.running || session.restarting,
-      canPlay: hasCapability(session.info?.server, "play"),
-      preparation:
-        session.running && !session.adopted && !inUse ? preparationLine(session.console) : null,
-      server: inUse ? { name: inUse.name, address: entryAddress(inUse) } : null,
-    }),
-  );
-
   // The home's row ends with Add (while a supported game is still to be
   // added) and Settings: the launcher's own pages, in place of a tab row.
-  let ends = $derived(railEnds(games.length));
+  let ends = $derived(railEnds(games.length, GAMES.length));
   let homeEnd = $derived(
     view === "home" && !selected ? (ends[library.picked - games.length] ?? null) : null,
   );
@@ -154,9 +112,10 @@
     else router.go(ends[index - games.length] === "add" ? "add" : "settings");
   }
 
-  function play() {
-    if (model.play.action && !model.play.disabled) onPlay(model.play.action);
-  }
+  // The art behind Add a game's open page.
+  let addCover = $derived(
+    view === "add" ? (GAMES.find((game) => game.id === addPage.game)?.cover ?? null) : null,
+  );
 
   // The keys each screen answers to, along the bottom, as the console design
   // shows its buttons. Those with an action are buttons for the mouse too.
@@ -166,12 +125,12 @@
         ? [
             { key: "Enter", label: "Select" },
             { key: "Esc", label: "Back", action: () => (library.hub = false) },
-            { key: "O", label: "Options", action: () => router.go("garage") },
+            { key: "O", label: "Options", action: () => router.game(selected.id) },
           ]
         : selected
           ? [
               { key: "Enter", label: "Open", action: () => onOpen(library.picked) },
-              { key: "O", label: "Options", action: () => router.go("garage") },
+              { key: "O", label: "Options", action: () => router.game(selected.id) },
             ]
           : [
               {
@@ -180,31 +139,24 @@
                 action: () => onOpen(library.picked),
               },
             ]
-      : launcherView
-        ? [{ key: "Esc", label: "Back", action: () => router.go("home") }]
-        : [
+      : pageGame
+        ? [
             { key: "Enter", label: "Select" },
             { key: "Esc", label: "Back", action: () => router.go("home") },
-            { key: "P", label: model.play.label, action: play },
-            // Driver and Logs have tabs across the top: the shoulders switch them.
-            ...(view === "profile" || view === "logs" ? [{ key: "Q E", label: "Tabs" }] : []),
-          ],
+            { key: "P", label: pageGame.play.label, action: () => pageGame.play.run() },
+            // A section with pages has tabs across the top: the shoulders switch them.
+            ...(section?.subs ? [{ key: "Q E", label: "Tabs" }] : []),
+          ]
+        : [{ key: "Esc", label: "Back", action: () => router.go("home") }],
   );
 
-  function onPlay(action: PlayAction) {
-    switch (action) {
-      case "stop":
-        void session.stop();
-        break;
-      case "play":
-        void session.play();
-        break;
-      case "restart":
-        void session.restartWithGame();
-        break;
-      default:
-        void session.start(action);
-    }
+  // Back from a game's page: the home, on that game's tile.
+  function leaveGame(id: string) {
+    library.picked = Math.max(
+      0,
+      games.findIndex((game) => game.id === id),
+    );
+    router.go("home");
   }
 </script>
 
@@ -232,25 +184,25 @@
         tint={selected?.tint ?? null}
         hub={library.hub && selected !== null}
       />
-    {:else if pageGame && !launcherView}
+    {:else if pageGame && gameView}
       <!-- A game's page: its art under the settings background, which is
            faded so the art shows through. -->
-      <Backdrop art={pageGame.art ?? null} />
+      <Backdrop art={pageGame.art} />
     {/if}
     <div class="console" class:shown={consoleShown}>
-      <ConsoleBackdrop over={!launcherView && homeEnd === null} />
+      <ConsoleBackdrop over={gameView && homeEnd === null} />
     </div>
-    {#if setup}
-      <ArtWash src={COVERS[NFS16.id]!} />
-    {:else if view === "add" && addPage.game && COVERS[addPage.game]}
-      <ArtWash src={COVERS[addPage.game]!} />
+    {#if setupGame?.cover}
+      <ArtWash src={setupGame.cover} />
+    {:else if addCover}
+      <ArtWash src={addCover} />
     {/if}
   </div>
   {#if !setup && view !== "kit"}
     <TopBar
-      onNavigate={(v, section) => router.go(v, section)}
+      onNavigate={(v, page) => router.go(v, page)}
       updateReady={updater.canInstall}
-      bare={!launcherView}
+      bare={gameView}
     />
   {/if}
 
@@ -265,123 +217,67 @@
       {/if}
     </p>
   {/if}
-  {#if session.closeAsk}<div class="prompt-layer"><ClosePrompt /></div>{/if}
-  <!-- What the launcher has to say, as console notifications at the top
-       right, newest on top. -->
+  <!-- Questions a game asks over the whole window. -->
+  {#each GAMES as game (game.id)}
+    {#if game.Prompts}
+      {@const Prompts = game.Prompts}
+      <div class="prompt-layer"><Prompts /></div>
+    {/if}
+  {/each}
+  <!-- What the launcher and its games have to say, as console notifications
+       at the top right, newest on top. -->
   <div class="ps-notifications" aria-live="polite">
     {#if !setup && updater.bannerVisible}<UpdateBanner />{/if}
-    {#if session.closeBlocked}
-      <Notification title="A session is running" kind="warn">
-        Stop it before closing the launcher: closing now would end your game.
-        {#snippet actions()}
-          <Button label="OK" small onclick={() => (session.closeBlocked = false)} />
-        {/snippet}
-      </Notification>
+    {#if launcher.error}
+      <Notification title="Something went wrong" kind="warn">{launcher.error}</Notification>
     {/if}
-    {#if session.refusal}
-      {@const refusal = session.refusal}
-      <!-- Why the session or Play did not start, in plain words, with what
-           to do; the program's own line stays in the log (refusals.ts). -->
-      <Notification title={refusal.title} kind="warn">
-        {refusal.text}
-        {#snippet actions()}
-          {#if refusal.retry && model.play.action && !model.play.disabled}
-            <Button
-              label="Try Again"
-              small
-              onclick={() => {
-                session.refusal = null;
-                onPlay(model.play.action!);
-              }}
-            />
-          {/if}
-          <Button
-            label="Show Log"
-            small
-            onclick={() => {
-              session.refusal = null;
-              router.go("logs", "sessions");
-            }}
-          />
-          <Button label="OK" small onclick={() => (session.refusal = null)} />
-        {/snippet}
-      </Notification>
-    {/if}
-    {#if session.error}
-      <Notification title="Something went wrong" kind="warn">{session.error}</Notification>
-    {/if}
-    {#if session.closing}
-      <Notification title="Closing" kind="busy">
-        Stopping your server before the launcher closes. This takes a few seconds.
-      </Notification>
-    {/if}
-    {#if session.switching && view !== "server"}
-      <Notification title="Switching servers" kind="busy">{session.switching}</Notification>
-    {/if}
-    {#if !setup && notice}
-      <Notification title="Server updated">
-        {notice}
-        {#snippet actions()}
-          <Button label="OK" small onclick={() => (noticeDismissed = true)} />
-        {/snippet}
-      </Notification>
-    {/if}
+    {#each GAMES as game (game.id)}
+      {#if game.Notices}
+        {@const Notices = game.Notices}
+        <Notices />
+      {/if}
+    {/each}
   </div>
 
   {#if view === "kit"}
     <Kit />
-  {:else if setup}
+  {:else if setupGame && setup}
+    {@const Setup = setupGame.Setup}
     <Setup
-      {platform}
       onDone={() => {
         library.picked = Math.max(
           0,
-          games.findIndex((g) => g.id === NFS16.id),
+          games.findIndex((g) => g.id === setupGame.id),
         );
         router.go("home");
       }}
       onCancel={() => router.go(games.length > 0 ? "home" : "add")}
     />
-  {:else if launcherView}
-    <!-- Changing view: the old one fades out, the new one rises 8px as its
-         panels fade in (Stage, staggerIn). -->
-    <Stage key={view} rise={8}>
-      {#if view === "home"}
-        <Home {games} {ends} {model} {onOpen} {onPlay} />
-      {:else if view === "add"}
-        <AddGame />
-      {:else}
-        <Settings />
-      {/if}
-    </Stage>
-    <HintBar {hints} />
-  {:else if pageGame}
+  {:else if pageGame && section && gameView}
+    {@const Screen = section.screen}
     <GamePage
       game={pageGame}
-      icon={library.icons[pageGame.id] ?? null}
-      {view}
-      {model}
-      {onPlay}
-      onNavigate={(v) => router.go(v)}
+      section={section.id}
+      onSection={(id) => router.game(pageGame.id, id)}
+      onBack={() => leaveGame(pageGame.id)}
     >
-      <Stage key={view} rise={8}>
-        {#if view === "garage"}
-          <Garage />
-        {:else if view === "profile"}
-          <Profile />
-        {:else if view === "world"}
-          <World />
-        {:else if view === "mods"}
-          <Mods />
-        {:else if view === "server"}
-          <Server />
-        {:else if view === "logs"}
-          <Logs />
-        {:else}
-          <GameFiles />
-        {/if}
+      <!-- Changing section: the old one fades out, the new one rises 8px as
+           its panels fade in (Stage, staggerIn). -->
+      <Stage key={section.id} rise={8}>
+        <Screen />
       </Stage>
     </GamePage>
+    <HintBar {hints} />
+  {:else}
+    <Stage key={view} rise={8}>
+      {#if view === "add"}
+        <AddGame />
+      {:else if view === "settings"}
+        <Settings />
+      {:else}
+        <Home {games} {ends} {onOpen} onOptions={(game) => router.game(game.id)} />
+      {/if}
+    </Stage>
     <HintBar {hints} />
   {/if}
 </div>
@@ -427,11 +323,15 @@
     position: absolute;
     z-index: 30;
   }
-  /* The close prompt covers the window instead of taking a place in it. */
+  /* A game's prompt covers the window instead of taking a place in it;
+     with nothing to ask it is empty and lets everything through. */
   .window > .prompt-layer {
     position: fixed;
     inset: 0;
     z-index: 20;
+  }
+  .window > .prompt-layer:empty {
+    display: none;
   }
   .preview {
     position: absolute;

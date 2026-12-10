@@ -2,21 +2,14 @@
   import Button from "$lib/console/Button.svelte";
   import Notification from "$lib/console/Notification.svelte";
   import { router } from "$lib/state/router.svelte";
-  import { session } from "$lib/state/session.svelte";
   import { updater } from "$lib/state/updater.svelte";
+  import { serverLine as serverSentence } from "$lib/state/updates";
 
   // A launcher update that is ready, as a console notification: what it
   // brings in a line or two, and Update (Download where this copy cannot
   // install itself), Later, Details and Skip.
   let candidate = $derived(updater.candidate);
-  let serverLine = $derived.by(() => {
-    const server = candidate?.server;
-    const current = session.serverTag;
-    if (!server || !current) return null;
-    return server.tag === current
-      ? `Same server, ${current}.`
-      : `Server ${current} → ${server.tag}. Your saves are copied first.`;
-  });
+  let serverLine = $derived(serverSentence(updater.offer, updater.bundled, true));
   let firstNotes = $derived(
     (candidate?.notes ?? "")
       .split(/\r?\n/)

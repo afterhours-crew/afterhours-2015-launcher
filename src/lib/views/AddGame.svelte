@@ -3,10 +3,10 @@
   import Button from "$lib/console/Button.svelte";
   import { navScope } from "$lib/console/focus";
   import "$lib/console/console.css";
-  import { SUPPORTED, type Game } from "$lib/state/games";
+  import type { GameModule } from "$lib/games/module";
+  import { GAMES } from "$lib/games/registry";
   import { library } from "$lib/state/library.svelte";
   import { router } from "$lib/state/router.svelte";
-  import { COVERS, FACTS } from "$lib/state/covers";
   import { addPage } from "./add/page.svelte";
 
   // Add a game, laid out as the console's game rows: each supported game as
@@ -18,11 +18,11 @@
   // The rows first; the open game's id is shared with the window's
   // background, which shows its art behind the page.
   addPage.game = null;
-  let open = $derived(SUPPORTED.find((g) => g.id === addPage.game) ?? null);
+  let open = $derived(GAMES.find((g) => g.id === addPage.game) ?? null);
   let opener: HTMLElement | null = null;
-  let isAdded = (game: Game) => library.added.has(game.id);
+  let isAdded = (game: GameModule) => library.isAdded(game);
 
-  function show(game: Game, from: HTMLElement) {
+  function show(game: GameModule, from: HTMLElement) {
     opener = from;
     addPage.game = game.id;
   }
@@ -33,13 +33,13 @@
     requestAnimationFrame(() => back?.isConnected && back.focus());
   }
 
-  function go(game: Game) {
+  function go(game: GameModule) {
     if (isAdded(game)) {
-      const added = SUPPORTED.filter(isAdded);
+      const added = GAMES.filter(isAdded);
       library.picked = added.findIndex((g) => g.id === game.id);
       router.go("home");
     } else {
-      router.go("setup");
+      router.setup(game.id);
     }
   }
 </script>
@@ -49,7 +49,7 @@
     <section class="rows ps-enter" aria-label="Supported games">
       <h2>Supported Games</h2>
       <div class="row" data-nav-group>
-        {#each SUPPORTED as game (game.id)}
+        {#each GAMES as game (game.id)}
           <div class="slot">
             <button
               type="button"
@@ -59,8 +59,8 @@
               style="--tint: {game.tint}"
               onclick={(e) => show(game, e.currentTarget)}
             >
-              {#if COVERS[game.id]}
-                <img src={COVERS[game.id]} alt="" />
+              {#if game.cover}
+                <img src={game.cover} alt="" />
               {:else}
                 <span class="short">{game.short}</span>
               {/if}
@@ -80,15 +80,15 @@
     {@const game = open}
     <section class="page ps-enter" aria-label={game.name}>
       <div class="art">
-        {#if COVERS[game.id]}
-          <img src={COVERS[game.id]} alt="{game.name} cover" />
+        {#if game.cover}
+          <img src={game.cover} alt="{game.name} cover" />
         {:else}
           <span class="short">{game.short}</span>
         {/if}
       </div>
       <div class="info">
         <h1>{game.name}</h1>
-        {#if FACTS[game.id]}<p class="facts">{FACTS[game.id]}</p>{/if}
+        {#if game.facts}<p class="facts">{game.facts}</p>{/if}
         <p class="blurb">{game.blurb}</p>
         <div class="buttons">
           <Button

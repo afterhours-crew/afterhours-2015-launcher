@@ -1,0 +1,94 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// The rule game modules stand on (docs/GAME-MODULES.md): a game may import
+// the shell, the shell never imports a game except through the registry,
+// and one game never imports another. Checked from the files themselves, so
+// a stray import fails here and not in a review.
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const REGISTRY = "src/lib/games/registry.ts";
+
+function files(dir: string): string[] {
+  return readdirSync(join(root, dir)).flatMap((name) => {
+    const path = `${dir}/${name}`;
+    if (statSync(join(root, path)).isDirectory()) return files(path);
+    return /\.(ts|svelte)$/.test(name) ? [path] : [];
+  });
+}
+
+/** Where each import of a file leads, as a path from the repository root; packages are left out. */
+function imports(file: string): string[] {
+  const text = readFileSync(join(root, file), "utf8");
+  const found = [
+    ...text.matchAll(/(?:from|import)\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']/g),
+  ];
+  return found.flatMap((match) => {
+    const spec = (match[1] ?? match[2])!;
+    if (spec.startsWith("$lib/")) return [join("src/lib", spec.slice(5)).split(sep).join("/")];
+    if (!spec.startsWith(".")) return [];
+    return [
+      relative(root, resolve(root, dirname(file), spec))
+        .split(sep)
+        .join("/"),
+    ];
+  });
+}
+
+const enabled: string[] = JSON.parse(readFileSync(join(root, "games/games.json"), "utf8")).games;
+const folders = readdirSync(join(root, "games")).filter((name) =>
+  statSync(join(root, "games", name)).isDirectory(),
+);
+
+describe("the boundary between the launcher and its games", () => {
+  it("lists only games that have a folder with a window module", () => {
+    expect(enabled.length).toBe(new Set(enabled).size);
+    for (const id of enabled) {
+      expect(id).toMatch(/^[a-z][a-z0-9]{1,31}$/);
+      expect(folders).toContain(id);
+      expect(() => statSync(join(root, "games", id, "window/index.ts"))).not.toThrow();
+    }
+  });
+
+  it("names its games in the registry and nowhere else in the shell", () => {
+    const registry = readFileSync(join(root, REGISTRY), "utf8");
+    const named = [...registry.matchAll(/games\/([a-z0-9]+)\/window\/index/g)].map((m) => m[1]);
+    // Stale after an edit of games/games.json: run `pnpm games`.
+    expect(named).toEqual(enabled);
+
+    const crossing = files("src").flatMap((file) =>
+      file === REGISTRY
+        ? []
+        : imports(file)
+            .filter((target) => target.startsWith("games/"))
+            .map((target) => `${file} imports ${target}`),
+    );
+    expect(crossing).toEqual([]);
+  });
+
+  it("lets a game import the shell and itself, never another game", () => {
+    const crossing = folders.flatMap((id) =>
+      files(`games/${id}`).flatMap((file) =>
+        imports(file)
+          .filter((target) => !target.startsWith(`games/${id}/`) && !target.startsWith("src/"))
+          .map((target) => `${file} imports ${target}`),
+      ),
+    );
+    expect(crossing).toEqual([]);
+  });
+
+  it("keeps a game's name out of the shell's own files", () => {
+    // The shell shows whatever the registry holds; a game's id in its code
+    // means it has learned one by name.
+    const named = files("src").flatMap((file) => {
+      if (file === REGISTRY || file.endsWith(".test.ts")) return [];
+      const text = readFileSync(join(root, file), "utf8");
+      return folders
+        .filter((id) => new RegExp(`\\b${id}\\b`, "i").test(text))
+        .map((id) => `${file} names ${id}`);
+    });
+    expect(named).toEqual([]);
+  });
+});

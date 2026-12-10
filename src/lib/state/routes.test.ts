@@ -2,102 +2,151 @@ import { describe, expect, it } from "vitest";
 import {
   HOME,
   LAUNCHER_VIEWS,
-  NAV,
-  VIEWS,
   formatRoute,
-  navItems,
+  gameRoute,
   parseRoute,
-  sectionFor,
+  settingsPage,
+  type GameRoutes,
 } from "./routes";
 
+/** Two made-up games: the shell's addresses know no real one. */
+const RACER: GameRoutes = {
+  id: "racer",
+  sections: [
+    { id: "garage" },
+    { id: "profile", subs: [{ id: "overview" }, { id: "cars" }, { id: "save-data" }] },
+    { id: "world" },
+    { id: "server" },
+    { id: "logs", subs: [{ id: "sessions" }, { id: "viewer" }] },
+  ],
+};
+const KART: GameRoutes = { id: "kart", sections: [{ id: "tracks" }, { id: "world" }] };
+const GAMES = [RACER, KART];
+const parse = (hash: string) => parseRoute(hash, GAMES);
+
 describe("routes", () => {
-  it("parses every view and their sections", () => {
-    for (const view of VIEWS) {
-      expect(parseRoute(`#/${view}`).view).toBe(view);
+  it("parses the launcher's own screens and the Settings pages", () => {
+    for (const view of LAUNCHER_VIEWS) {
+      expect(parse(`#/${view}`).view).toBe(view);
     }
-    expect(parseRoute("#/settings/updates")).toEqual({
+    expect(parse("#/settings/updates")).toEqual({
       view: "settings",
+      game: null,
       section: "updates",
+      sub: null,
     });
-    expect(parseRoute("#/settings/about").section).toBe("about");
-    expect(parseRoute("#/profile/cars").section).toBe("cars");
-    expect(parseRoute("#/profile/save-data").section).toBe("save-data");
-    expect(parseRoute("#/profile/edit-driver").section).toBe("edit-driver");
-    expect(parseRoute("#/logs/viewer").section).toBe("viewer");
+    expect(parse("#/settings/about").section).toBe("about");
   });
 
-  it("opens a view with sub-views on its first one", () => {
-    expect(parseRoute("#/settings").section).toBe("general");
-    expect(parseRoute("#/settings/nope").section).toBe("general");
-    expect(parseRoute("#/profile").section).toBe("overview");
-    expect(parseRoute("#/logs").section).toBe("sessions");
-    expect(parseRoute("#/logs/cars").section).toBe("sessions");
-    // A section of another view does not carry over.
-    expect(parseRoute("#/profile/updates").section).toBe("overview");
-    expect(parseRoute("#/world/cars").section).toBeNull();
-    expect(sectionFor("server", "about")).toBeNull();
-    expect(parseRoute("#/logs/connections").section).toBe("connections");
+  it("parses a game's sections and their pages", () => {
+    expect(parse("#/games/racer/profile/cars")).toEqual({
+      view: "game",
+      game: "racer",
+      section: "profile",
+      sub: "cars",
+    });
+    expect(parse("#/games/racer/profile/save-data").sub).toBe("save-data");
+    expect(parse("#/games/racer/logs/viewer").sub).toBe("viewer");
+    expect(parse("#/games/kart/tracks")).toEqual({
+      view: "game",
+      game: "kart",
+      section: "tracks",
+      sub: null,
+    });
+  });
+
+  it("opens a view with pages on its first one", () => {
+    expect(parse("#/settings").section).toBe("general");
+    expect(parse("#/settings/nope").section).toBe("general");
+    expect(settingsPage(null)).toBe("general");
+    expect(parse("#/games/racer/profile").sub).toBe("overview");
+    expect(parse("#/games/racer/logs").sub).toBe("sessions");
+    expect(parse("#/games/racer/logs/cars").sub).toBe("sessions");
+    // A page of another section does not carry over.
+    expect(parse("#/games/racer/profile/viewer").sub).toBe("overview");
+    expect(parse("#/games/racer/world/cars").sub).toBeNull();
+    expect(gameRoute(RACER, "server", "about").sub).toBeNull();
+  });
+
+  it("opens a game's page on its first section, and an unknown section there too", () => {
+    expect(parse("#/games/racer")).toMatchObject({ game: "racer", section: "garage" });
+    expect(parse("#/games/racer/nope")).toMatchObject({ game: "racer", section: "garage" });
+    expect(parse("#/games/kart")).toMatchObject({ game: "kart", section: "tracks" });
+  });
+
+  it("opens an address from before games had modules on the first game with that section", () => {
+    expect(parse("#/profile/cars")).toEqual(parse("#/games/racer/profile/cars"));
+    expect(parse("#/logs")).toEqual(parse("#/games/racer/logs/sessions"));
+    expect(parse("#/tracks")).toEqual(parse("#/games/kart/tracks"));
+    // Both games have a World: the first one's opens.
+    expect(parse("#/world").game).toBe("racer");
   });
 
   it("still opens the Server screen at its old Host address", () => {
-    expect(parseRoute("#/host")).toEqual({ view: "server", section: null });
-    expect(formatRoute(parseRoute("#/host"))).toBe("#/server");
+    expect(parse("#/host")).toMatchObject({ view: "game", game: "racer", section: "server" });
+    expect(formatRoute(parse("#/host"))).toBe("#/games/racer/server");
   });
 
   it("sends anything unknown home", () => {
     // The Map screen was removed (2026-12-09); an old link to it goes home.
     for (const hash of ["", "#", "#/", "#/servers", "#/plugins", "#/map", "garbage"]) {
-      expect(parseRoute(hash)).toEqual(HOME);
+      expect(parse(hash)).toEqual(HOME);
     }
+    expect(parse("#/games/boat/garage")).toEqual(HOME);
+    expect(parse("#/games")).toEqual(HOME);
+    // Without games there are no game pages at all.
+    expect(parseRoute("#/profile/cars", [])).toEqual(HOME);
+    expect(parseRoute("#/games/racer/garage", [])).toEqual(HOME);
   });
 
   it("round-trips", () => {
     for (const hash of [
-      "#/garage",
-      "#/world",
-      "#/mods",
-      "#/logs/sessions",
-      "#/logs/viewer",
-      "#/profile/overview",
-      "#/profile/cars",
+      "#/games/racer/garage",
+      "#/games/racer/world",
+      "#/games/racer/logs/sessions",
+      "#/games/racer/logs/viewer",
+      "#/games/racer/profile/overview",
+      "#/games/racer/profile/cars",
+      "#/games/kart/world",
       "#/settings/general",
       "#/settings/about",
     ]) {
-      expect(formatRoute(parseRoute(hash))).toBe(hash);
+      expect(formatRoute(parse(hash))).toBe(hash);
     }
-  });
-
-  it("lists a game's sections in the designed order", () => {
-    expect(NAV.map((n) => n.label)).toEqual([
-      "Overview",
-      "Driver",
-      "World",
-      "Mods",
-      "Server",
-      "Logs",
-      "Game files",
-    ]);
   });
 });
 
 describe("console home", () => {
   it("opens on the games home", () => {
-    expect(HOME).toEqual({ view: "home", section: null });
+    expect(HOME).toEqual({ view: "home", game: null, section: null, sub: null });
   });
 
-  it("opens the old first run address as the game's setup", () => {
-    expect(parseRoute("#/first-run")).toEqual({ view: "setup", section: null });
+  it("opens a game's setup, and the old first run address as the first game's", () => {
+    expect(parse("#/setup/kart")).toEqual({
+      view: "setup",
+      game: "kart",
+      section: null,
+      sub: null,
+    });
+    expect(parse("#/first-run")).toEqual({
+      view: "setup",
+      game: "racer",
+      section: null,
+      sub: null,
+    });
+    expect(parse("#/setup")).toMatchObject({ view: "setup", game: "racer" });
+    // No games, nothing to set up.
+    expect(parseRoute("#/setup", [])).toEqual(HOME);
   });
 
-  it("round-trips the home, the supported list and the setup", () => {
-    for (const hash of ["#/home", "#/add", "#/setup"]) {
-      expect(formatRoute(parseRoute(hash))).toBe(hash);
+  it("round-trips the home, the supported list and a setup", () => {
+    for (const hash of ["#/home", "#/add", "#/setup/racer", "#/kit"]) {
+      expect(formatRoute(parse(hash))).toBe(hash);
     }
   });
 
   it("keeps Settings out of a game's sections: it belongs to the launcher", () => {
-    const ids = navItems(() => true).map((n) => n.id);
-    expect(ids).not.toContain("settings");
-    expect(ids.every((id) => !LAUNCHER_VIEWS.has(id))).toBe(true);
+    expect(parse("#/settings").view).toBe("settings");
+    expect(parse("#/games/racer/settings")).toMatchObject({ view: "game", section: "garage" });
   });
 });

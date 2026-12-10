@@ -1,0 +1,99 @@
+// What a game gives the launcher (docs/GAME-MODULES.md). The shell (the home
+// row, the hub and game page frames, the router, the updater) works only
+// with this: it knows no game by name. A game's module, games/<id>/window,
+// exports one of these as `game`.
+
+import type { Component } from "svelte";
+import type { BackupReport } from "$lib/api/types";
+
+/** A section of a game's page: an entry of its side menu and its screen. */
+export interface GameSection {
+  id: string;
+  label: string;
+  /** The section's screen. It reads its open sub-page from the router. */
+  screen: Component;
+  /**
+   * The section's own sub-pages (tabs across its top); the first is where
+   * the section opens.
+   */
+  subs?: readonly { id: string; label: string }[];
+  /** The section is coming in a future update: its menu entry carries the clock. */
+  upcoming?: () => boolean;
+}
+
+/** The game's one button: Play, or what a press does right now. */
+export interface PlayModel {
+  label: string;
+  /** Nothing to run now; `reason` says why. */
+  disabled: boolean;
+  busy: boolean;
+  reason: string | null;
+  /** A press stops what is running. */
+  live: boolean;
+  run: () => void;
+}
+
+/** Whether a launcher update may install now, as one game sees it. */
+export type Gate = { allowed: true } | { allowed: false; reason: string; message: string };
+
+/** What the launcher's updater has to know about a game's bundled server. */
+export interface GameUpdates {
+  /** The server version this build bundles for the game, such as `v0.5.0`. */
+  serverTag: () => string | null;
+  /** Whether replacing the game's server now is safe (no session runs). */
+  gate: () => Promise<Gate>;
+  /** Copy the game's saves aside before its server changes. */
+  backup: (from: string, to: string) => Promise<BackupReport>;
+}
+
+export interface GameModule {
+  /** Its folder under `games/`, its backend plugin's name and its key in settings. */
+  id: string;
+  name: string;
+  /** Letters on the tile until the game's own icon is read; never a logo. */
+  short: string;
+  /** The game's world, under its name. */
+  place: string;
+  /** One line for the supported-games list. */
+  blurb: string;
+  /** The game's maker, year and kind, under its name; or none. */
+  facts: string | null;
+  /** The game's colour as "r,g,b": tile and backdrop glow. */
+  tint: string;
+  /** Backdrop art behind the home and the game's page; or none (a tinted floor). */
+  art: string | null;
+  /** Portrait key art for Add a game and behind the setup; or none (the letters). */
+  cover: string | null;
+
+  /** The game page's side menu, in order; the first is where the page opens. */
+  sections: readonly GameSection[];
+
+  /** Its setup has finished on this PC. Reactive. */
+  readonly added: boolean;
+  /** Its game folder is still known. Reactive. */
+  readonly installed: boolean;
+  /** The game's own icon as a `data:` address, once read. Reactive. */
+  readonly icon: string | null;
+  /** Reactive. */
+  readonly play: PlayModel;
+  /** A few numbers under the game's name on the home, most telling first. Reactive. */
+  readonly stats: readonly { label: string; value: string }[];
+
+  /** The hub under the home's row: Play and what is worth knowing before playing. */
+  Hub: Component;
+  /** The setup that adds the game. */
+  Setup: Component<{ onDone: () => void; onCancel: () => void }>;
+  /** What the game has to say, in the window's notifications column. */
+  Notices?: Component;
+  /** Questions the game asks over the whole window. */
+  Prompts?: Component;
+  /** The game's rows on the launcher's Settings → General. */
+  Settings?: Component;
+  /** The game's rows on the launcher's Settings → About. */
+  About?: Component;
+
+  /** Called once when the window opens: load what the game needs. */
+  start: () => void | Promise<void>;
+  /** The game bundles a server the launcher's updater has to respect. */
+  updates?: GameUpdates;
+}

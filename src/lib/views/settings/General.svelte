@@ -1,33 +1,15 @@
 <script lang="ts">
   import Notice from "$lib/console/Notice.svelte";
-  import SwitchRow from "$lib/console/SwitchRow.svelte";
-  import { session } from "$lib/state/session.svelte";
+  import { GAMES } from "$lib/games/registry";
 
-  // General: the launcher's own settings. A game's files and servers are on
-  // the game's page.
-  let saving = $state(false);
-  let error = $state<string | null>(null);
-
-  async function setDiscord(enabled: boolean) {
-    saving = true;
-    error = null;
-    try {
-      await session.save({ discord_presence: enabled });
-    } catch (e) {
-      error = String(e instanceof Error ? e.message : e);
-    } finally {
-      saving = false;
-    }
-  }
+  // General: the launcher's own settings, then the rows each game brings
+  // here. A game's files and servers are on the game's page.
+  let rows = GAMES.filter((game) => game.Settings);
 </script>
 
-<div class="ps-section">Discord</div>
-<SwitchRow
-  label="Show Activity on Discord"
-  description="Shares whether you are in the launcher, starting the game, playing or hosting. Discord must be open with activity sharing on. Your driver name, save and server address are never shared."
-  checked={session.settings.discord_presence}
-  onchange={(on) => {
-    if (!saving) void setDiscord(on);
-  }}
-/>
-{#if error}<Notice kind="warn">{error}</Notice>{/if}
+{#each rows as game (game.id)}
+  {@const Rows = game.Settings!}
+  <Rows />
+{:else}
+  <Notice>Nothing to set here yet. A game's settings are on the game's page.</Notice>
+{/each}

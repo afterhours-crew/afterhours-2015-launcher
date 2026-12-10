@@ -15,5 +15,12 @@
     "types": ["vite/client"],
     "paths": { "$lib": ["./src/lib"], "$lib/*": ["./src/lib/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.mjs", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "games/**/*.ts",
+    "games/**/*.svelte",
+    "scripts/**/*.mjs",
+    "vite.config.ts"
+  ]
 }
