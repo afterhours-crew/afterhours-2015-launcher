@@ -35,6 +35,7 @@
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
   import Logs from "$lib/views/Logs.svelte";
+  import Mods from "$lib/views/Mods.svelte";
   import Profile from "$lib/views/Profile.svelte";
   import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
@@ -333,6 +334,8 @@
           <Profile />
         {:else if view === "world"}
           <World />
+        {:else if view === "mods"}
+          <Mods />
         {:else if view === "server"}
           <Server />
         {:else if view === "logs"}

@@ -50,6 +50,9 @@ pub struct Settings {
     pub launches: u32,
     /// When the Garage last showed the support line, UTC; `None` never.
     pub support_shown_utc: Option<String>,
+    /// The Frosty Mod Manager folder the player picked, so the game's Mods
+    /// section can read the mod files in its `Mods\NFS16`. Only read.
+    pub frosty_dir: Option<PathBuf>,
 }
 
 /// This PC's IPv4 address on its network: the source a UDP socket would
@@ -385,6 +388,7 @@ mod tests {
             share_address: Some([192, 168, 1, 20].into()),
             launches: 12,
             support_shown_utc: Some("2026-10-23T08:00:00Z".into()),
+            frosty_dir: Some(PathBuf::from("C:/Frosty Mod Manager")),
         };
         write(&path, &settings).unwrap();
         assert_eq!(read(&path), settings);

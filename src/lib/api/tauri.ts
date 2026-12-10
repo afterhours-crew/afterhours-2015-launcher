@@ -9,6 +9,7 @@ import type {
   CliResult,
   CloseAction,
   Folder,
+  ModsReport,
   OutputLine,
   Preflight,
   Recorded,
@@ -70,6 +71,10 @@ export const api = {
   detectGameDirs: () => invoke<string[]>("detect_game_dirs"),
   /** The game executable's own icon: `.ico` or PNG file bytes. */
   gameIcon: () => invoke<ArrayBuffer>("game_icon"),
+  /** The game's Frosty mod packs and mod files (src-tauri/src/mods.rs); only read. */
+  gameMods: () => invoke<ModsReport>("game_mods"),
+  /** One mod file's screenshots as `data:` addresses. */
+  modScreenshots: (file: string) => invoke<string[]>("mod_screenshots", { file }),
   runCheck: () => invoke<CliResult>("run_check"),
   sessionStatus: () => invoke<CliResult>("session_status"),
   /**

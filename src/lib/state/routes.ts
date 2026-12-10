@@ -11,6 +11,7 @@ export const VIEWS = [
   "garage",
   "profile",
   "world",
+  "mods",
   "server",
   "logs",
   "files",
@@ -60,13 +61,14 @@ export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
 
 /**
  * The sections of a game's page, in its side menu: everything that belongs to
- * the game (its driver, world, server, logs and files). Settings belongs to
+ * the game (its driver, world, mods, server, logs and files). Settings belongs to
  * the launcher.
  */
 export const NAV: NavItem[] = [
   { id: "garage", label: "Overview" },
   { id: "profile", label: "Driver" },
   { id: "world", label: "World" },
+  { id: "mods", label: "Mods" },
   { id: "server", label: "Server" },
   { id: "logs", label: "Logs" },
   { id: "files", label: "Game files" },

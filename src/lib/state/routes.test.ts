@@ -46,7 +46,7 @@ describe("routes", () => {
 
   it("sends anything unknown home", () => {
     // The Map screen was removed (2026-12-09); an old link to it goes home.
-    for (const hash of ["", "#", "#/", "#/servers", "#/mods", "#/map", "garbage"]) {
+    for (const hash of ["", "#", "#/", "#/servers", "#/plugins", "#/map", "garbage"]) {
       expect(parseRoute(hash)).toEqual(HOME);
     }
   });
@@ -55,6 +55,7 @@ describe("routes", () => {
     for (const hash of [
       "#/garage",
       "#/world",
+      "#/mods",
       "#/logs/sessions",
       "#/logs/viewer",
       "#/profile/overview",
@@ -71,6 +72,7 @@ describe("routes", () => {
       "Overview",
       "Driver",
       "World",
+      "Mods",
       "Server",
       "Logs",
       "Game files",
