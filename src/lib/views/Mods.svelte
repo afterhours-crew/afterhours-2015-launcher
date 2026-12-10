@@ -22,6 +22,7 @@
     type ModChoice,
     type ModRow,
   } from "$lib/state/mods";
+  import { reducedMotion } from "$lib/state/motion";
   import { loadSample, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
   import { UPCOMING } from "$lib/state/upcoming";
@@ -94,6 +95,22 @@
     const file = selected?.details?.file;
     const found = file ? shots[file] : undefined;
     return Array.isArray(found) ? found : [];
+  });
+
+  // The pictures show one at a time and fade to the next every few
+  // seconds, as the console's game art does, so a controller sees them all
+  // without a row to scroll. The dots under them pick one with the mouse.
+  const SHOT_SECONDS = 5;
+  let shot = $state(0);
+  $effect(() => {
+    void selected?.key;
+    shot = 0;
+  });
+  $effect(() => {
+    const count = pictures.length;
+    if (count < 2 || reducedMotion()) return;
+    const timer = setInterval(() => (shot = (shot + 1) % count), SHOT_SECONDS * 1000);
+    return () => clearInterval(timer);
   });
 
   async function pickFrosty() {
@@ -190,8 +207,23 @@
         {@const details = selected.details}
         <aside aria-label="Selected mod">
           {#if pictures.length > 0}
-            <div class="shots" aria-label="Screenshots">
-              {#each pictures as src, i (i)}<img {src} alt="Screenshot {i + 1}" />{/each}
+            <div class="shots" role="group" aria-label="Screenshots">
+              {#each pictures as src, i (i)}<img
+                  {src}
+                  alt="Screenshot {i + 1} of {pictures.length}"
+                  class:on={i === shot % pictures.length}
+                  aria-hidden={i === shot % pictures.length ? undefined : "true"}
+                />{/each}
+              {#if pictures.length > 1}
+                <div class="dots">
+                  {#each pictures as _, i (i)}<button
+                      type="button"
+                      class:on={i === shot % pictures.length}
+                      aria-label="Show screenshot {i + 1}"
+                      onclick={() => (shot = i)}
+                    ></button>{/each}
+                </div>
+              {/if}
             </div>
           {:else if details?.icon}
             <img class="big-icon" src={details.icon} alt="" />
@@ -393,19 +425,56 @@
   .status.warn {
     color: #ffd772;
   }
+  /* One picture at a time, fading into the next. */
   .shots {
-    display: flex;
-    gap: 8px;
-    min-width: 0;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
+    position: relative;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.3);
   }
   .shots img {
-    flex: 0 0 100%;
-    aspect-ratio: 16 / 9;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    border-radius: 6px;
-    scroll-snap-align: start;
+    opacity: 0;
+    transition: opacity 700ms var(--ps-ease);
+  }
+  .shots img.on {
+    opacity: 1;
+  }
+  .dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 8px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  .dots button {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    transition:
+      width 200ms var(--ps-ease),
+      background 200ms ease;
+  }
+  .dots button.on {
+    width: 16px;
+    border-radius: 3px;
+    background: #fff;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shots img,
+    .dots button {
+      transition: none;
+    }
   }
   .big-icon {
     width: 96px;
