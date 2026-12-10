@@ -1,9 +1,11 @@
 <script lang="ts">
   import { navScope } from "./focus";
+  import { portal } from "./portal";
   import "./console.css";
 
   // The Options menu, as the console's: a panel that slides in from the
   // right edge with a list of actions for the screen. Circle closes it.
+  // Lifted to the window (portal), so it and its dimming cover all of it.
   let {
     items,
     onClose,
@@ -13,23 +15,25 @@
   } = $props();
 </script>
 
-<div class="ps-scrim light" role="presentation" onclick={onClose}></div>
-<div class="panel ps-enter" role="menu" aria-label="Options" use:navScope={{ onBack: onClose }}>
-  {#each items as item (item.label)}
-    <button
-      type="button"
-      class="item ps-hl"
-      data-nav
-      role="menuitem"
-      onclick={() => {
-        onClose();
-        item.action();
-      }}
-    >
-      <span>{item.label}</span>
-      {#if item.value}<span class="value">{item.value}</span>{/if}
-    </button>
-  {/each}
+<div class="ps-layer" use:portal>
+  <div class="ps-scrim light" role="presentation" onclick={onClose}></div>
+  <div class="panel ps-enter" role="menu" aria-label="Options" use:navScope={{ onBack: onClose }}>
+    {#each items as item (item.label)}
+      <button
+        type="button"
+        class="item ps-hl"
+        data-nav
+        role="menuitem"
+        onclick={() => {
+          onClose();
+          item.action();
+        }}
+      >
+        <span>{item.label}</span>
+        {#if item.value}<span class="value">{item.value}</span>{/if}
+      </button>
+    {/each}
+  </div>
 </div>
 
 <style>

@@ -324,7 +324,14 @@ function install() {
  * Svelte action: the element becomes the scope the highlight stays in until
  * it goes away. `onBack` runs on Circle (Escape or Backspace).
  */
-export function navScope(node: HTMLElement, options: { onBack?: () => void } = {}) {
+export interface ScopeOptions {
+  onBack?: () => void;
+  /** Where the highlight goes when the scope closes, if not to its opener
+   * (the home's hub: the row's selected tile, which may have changed). */
+  returnTo?: () => HTMLElement | null | undefined;
+}
+
+export function navScope(node: HTMLElement, options: ScopeOptions = {}) {
   install();
   node.setAttribute("data-nav-scope", "");
   if (scopes.length > 0) play("open");
@@ -338,13 +345,14 @@ export function navScope(node: HTMLElement, options: { onBack?: () => void } = {
     if (top() === scope) highlight(first(scope));
   });
   return {
-    update(next: { onBack?: () => void } = {}) {
+    update(next: ScopeOptions = {}) {
       scope.onBack = next.onBack;
+      options = next;
     },
     destroy() {
       const i = scopes.indexOf(scope);
       if (i >= 0) scopes.splice(i, 1);
-      const back = scope.restore;
+      const back = options.returnTo?.() ?? scope.restore;
       if (back && back.isConnected) requestAnimationFrame(() => highlight(back));
     },
   };

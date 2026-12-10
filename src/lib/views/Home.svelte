@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import GameHub from "$lib/components/GameHub.svelte";
   import GameRail from "$lib/components/GameRail.svelte";
+  import { navScope } from "$lib/console/focus";
   import { lastSession } from "$lib/state/garage";
   import { EMPTY_HERO, type Game, type GameState, type RailEnd } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
@@ -16,7 +17,9 @@
   // (server, REP level, last session). Cross, or Down, on a game opens its
   // hub (GameHub.svelte): the row shrinks to the top, with Play and the
   // game's details below; on Add or Settings it opens that page. Options
-  // (O, the Menu button) opens the game's page. Its buttons are the key
+  // (O, the Menu button) opens the game's page. The row is one and the same
+  // in both: it shrinks into the hub and grows back, never drawn anew. Its
+  // buttons are the key
   // hints along the bottom (App.svelte). The game's art, or the launcher's
   // own animation, fills the window behind it.
   let {
@@ -36,7 +39,8 @@
   } = $props();
 
   let index = $derived(Math.min(library.picked, games.length + ends.length - 1));
-  let rail: { step: (key: string) => boolean } | undefined = $state();
+  let rail: { step: (key: string) => boolean; current: () => HTMLElement | undefined } | undefined =
+    $state();
   let game = $derived(games[index] ?? null);
   let end = $derived(game ? null : (ends[index - games.length] ?? null));
   // The hub is a game's: on Add or Settings the row stays large.
@@ -53,6 +57,27 @@
   });
 
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
+
+  // While the hub is open the page is one highlight scope: the small row
+  // and the hub's buttons. Circle closes it, and the highlight goes back to
+  // the row's selected tile, which may be another game by then.
+  function hubScope(node: HTMLElement, open: boolean) {
+    let scope: ReturnType<typeof navScope> | null = null;
+    const set = (on: boolean) => {
+      if (on && !scope) {
+        scope = navScope(node, {
+          onBack: () => (library.hub = false),
+          returnTo: () => rail?.current(),
+        });
+      } else if (!on && scope) {
+        scope.destroy();
+        scope = null;
+        node.removeAttribute("data-nav-scope");
+      }
+    };
+    set(open);
+    return { update: set, destroy: () => set(false) };
+  }
 
   // O opens the selected game's page (its options), as the key hint says.
   function keydown(event: KeyboardEvent) {
@@ -86,30 +111,21 @@
 
 <svelte:window onkeydown={keydown} />
 
-<main class:hub>
-  {#if hub}
-    <GameHub
-      {games}
-      {ends}
-      icons={library.icons}
-      selected={index}
-      {model}
-      {onOpen}
-      {onPlay}
-      onSelect={(i) => (library.picked = i)}
-      onClose={() => (library.hub = false)}
-    />
-  {:else}
-    <GameRail
-      bind:this={rail}
-      {games}
-      {ends}
-      icons={library.icons}
-      selected={index}
-      onSelect={(i) => (library.picked = i)}
-      {onOpen}
-    />
+<main class:hub use:hubScope={hub}>
+  <GameRail
+    bind:this={rail}
+    {games}
+    {ends}
+    icons={library.icons}
+    selected={index}
+    compact={hub}
+    onSelect={(i) => (library.picked = i)}
+    {onOpen}
+  />
 
+  {#if hub && game}
+    <GameHub {game} {model} {onPlay} />
+  {:else}
     <section
       class="info ah-on-art"
       aria-label={game?.name ?? (end === "settings" ? "Settings" : "Add a game")}
@@ -146,20 +162,48 @@
      taller window the whole block moves down by --centre (App.svelte). The
      hub's small row sits right under the top row. */
   main {
+    position: relative;
+    isolation: isolate;
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     display: flex;
     flex-direction: column;
     padding-top: calc(72px + var(--centre, 0px));
+    /* The row's own length and easing (GameRail.svelte). */
+    transition: padding-top 360ms var(--ps-ease);
+    animation: ps-fade 320ms var(--ps-ease) both;
   }
   main.hub {
     padding-top: 6px;
+  }
+  /* In the hub the art stays bright at the top and darkens toward the
+     cards; the shade fades in and out with it. */
+  main::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.55));
+    opacity: 0;
+    transition: opacity 360ms var(--ps-ease);
+  }
+  main.hub::before {
+    opacity: 1;
   }
   /* Measured from the concept at 1280 × 720: title caps from y 440, labels
      from 498, values 517 to 538; columns 68 px apart. */
   .info {
     padding: 26px 68px 0;
+    animation: ps-fade 320ms var(--ps-ease) 80ms both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    main,
+    .info {
+      transition: none;
+      animation: none;
+    }
   }
   h1 {
     margin: 0;

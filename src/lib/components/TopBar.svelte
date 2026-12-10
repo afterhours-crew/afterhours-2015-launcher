@@ -1,23 +1,20 @@
 <script lang="ts">
   import IconDownload from "@tabler/icons-svelte/icons/download";
-  import IconInfoCircleFilled from "@tabler/icons-svelte/icons/info-circle-filled";
-  import IconSettingsFilled from "@tabler/icons-svelte/icons/settings-filled";
   import type { Section, View } from "$lib/state/routes";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
   // The top row of every screen but a game's setup, in the console design
   // language: the Afterhours mark and name on the left (where a console puts
-  // its user; the driver belongs to the game), three round icons in the
-  // middle (about, updates, settings), the time on the right, then the
-  // window's own buttons.
+  // its user; the driver belongs to the game), the time on the right, then
+  // the window's own buttons. Settings and About are on the home's row
+  // (its Settings tile), so the middle holds only the update icon, and only
+  // while an update waits.
   let {
-    view,
     onNavigate,
     updateReady = false,
     bare = false,
   }: {
-    view: View;
     onNavigate: (view: View, section?: Section | null) => void;
     /** A launcher update is downloaded and waits on Settings → Updates. */
     updateReady?: boolean;
@@ -44,35 +41,18 @@
   {/if}
 
   <div class="icons">
-    <button
-      type="button"
-      class="icon"
-      aria-label="About this build"
-      onclick={() => onNavigate("settings", "about")}
-      ><IconInfoCircleFilled size={21} aria-hidden="true" /><span class="tip" aria-hidden="true"
-        >About</span
-      ></button
-    >
-    <button
-      type="button"
-      class="icon"
-      aria-label={updateReady ? "Update ready" : "Updates"}
-      onclick={() => onNavigate("settings", "updates")}
-    >
-      <IconDownload size={19} stroke={2.4} aria-hidden="true" />
-      <span class="tip" aria-hidden="true">{updateReady ? "Update Ready" : "Updates"}</span>
-      {#if updateReady}<span class="ping" aria-hidden="true"></span>{/if}
-    </button>
-    <button
-      type="button"
-      class="icon"
-      aria-label="Settings"
-      aria-current={view === "settings" ? "page" : undefined}
-      onclick={() => onNavigate("settings")}
-      ><IconSettingsFilled size={19} aria-hidden="true" /><span class="tip" aria-hidden="true"
-        >Settings</span
-      ></button
-    >
+    {#if updateReady}
+      <button
+        type="button"
+        class="icon"
+        aria-label="Update ready"
+        onclick={() => onNavigate("settings", "updates")}
+      >
+        <IconDownload size={19} stroke={2.4} aria-hidden="true" />
+        <span class="tip" aria-hidden="true">Update Ready</span>
+        <span class="ping" aria-hidden="true"></span>
+      </button>
+    {/if}
   </div>
 
   <div class="right">
@@ -125,8 +105,7 @@
     place-items: center;
     color: var(--ink);
   }
-  .icon:hover,
-  .icon[aria-current="page"] {
+  .icon:hover {
     background: var(--hover);
   }
   /* The console names a top-row icon in a small label under it while it
