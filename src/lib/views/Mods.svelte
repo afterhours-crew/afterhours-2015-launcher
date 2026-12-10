@@ -192,6 +192,7 @@
           aria-expanded={openKey === row.key}
           onclick={() => (openKey = row.key)}
         >
+          <span class="art"><ModIcon icon={row.details?.icon} name={row.title} /></span>
           <span class="info">
             <span class="name">{row.title}</span>
             <span class="meta"
@@ -199,7 +200,6 @@
             >
             <span class="status {row.tone}">{row.status}</span>
           </span>
-          <span class="art"><ModIcon icon={row.details?.icon} name={row.title} /></span>
         </button>
       {:else}
         <Notice
@@ -265,7 +265,7 @@
     gap: 0 10px;
     align-items: center;
   }
-  /* Small cards: the mod's name and details, its icon to their right. */
+  /* Small cards: the mod's icon, its name and details beside it. */
   .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -280,7 +280,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 8px 8px 12px;
+    padding: 8px 12px 8px 8px;
     border-radius: 10px;
     color: var(--ps-text);
     text-align: left;
