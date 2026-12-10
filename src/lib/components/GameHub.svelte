@@ -113,7 +113,8 @@
     <p class="state">{model.play.reason ?? model.stateLine}</p>
   </div>
 
-  <div class="cards" role="group" aria-label="About this game" data-nav-group>
+  <h2 class="heading" id="hub-glance">At a glance</h2>
+  <div class="cards" role="group" aria-labelledby="hub-glance" data-nav-group>
     <button type="button" class="card" data-nav onclick={go("profile", "overview")}>
       <span class="label">Driver</span>
       <span class="main driver">
@@ -247,8 +248,16 @@
   }
   /* The cards under Play, as the console's activity cards: no edge, a
      soft top-lit gradient. */
+  /* The cards' title, as the console's hub titles its rows: soft, as a
+     section label, lined up with the cards. */
+  .heading {
+    margin: 22px 0 8px;
+    font-size: var(--ps-section-font);
+    font-weight: 400;
+    line-height: 18px;
+    color: var(--ps-soft);
+  }
   .cards {
-    margin-top: 28px;
     display: grid;
     /* At most four to a row; more cards start a new row. */
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -256,7 +265,7 @@
   }
   .card {
     position: relative;
-    height: 120px;
+    height: 112px;
     padding: 14px 16px;
     border-radius: 10px;
     display: flex;
