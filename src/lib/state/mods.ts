@@ -65,15 +65,13 @@ export function summaryLine(report: ModsReport): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-/** The list's choices: each pack with its mod count, then every mod file. */
+/** The tabs of Mods: each pack by name, then every mod file. */
 export function modChoices(report: ModsReport): { value: ModChoice; label: string }[] {
   const choices: { value: ModChoice; label: string }[] = report.packs.map((pack) => ({
     value: `pack:${pack.name}`,
-    label: `${pack.name} ${pack.mods.filter((m) => m.built || m.enabled).length}`,
+    label: pack.name,
   }));
-  if (report.library) {
-    choices.push({ value: "files", label: `All Mod Files ${report.library.mods.length}` });
-  }
+  if (report.library) choices.push({ value: "files", label: "All Mod Files" });
   return choices;
 }
 

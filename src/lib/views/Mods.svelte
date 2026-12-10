@@ -6,6 +6,7 @@
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
   import Select from "$lib/console/Select.svelte";
+  import Tabs from "$lib/console/Tabs.svelte";
   import { featureReady } from "$lib/state/capabilities";
   import { formatBytes, formatSaved } from "$lib/state/format";
   import { isLive } from "$lib/state/launchbar";
@@ -18,7 +19,6 @@
     packStateLabel,
     playChoices,
     playProblem,
-    summaryLine,
     type ModChoice,
     type ModRow,
   } from "$lib/state/mods";
@@ -136,8 +136,17 @@
 {:else if !report}
   <Notice>Looking for mods…</Notice>
 {:else}
-  {@const summary = summaryLine(report)}
-  {#if summary}<div class="ps-section">{summary}</div>{/if}
+  {#if choices.length > 0}
+    <Tabs
+      items={choices.map((c) => ({ id: c.value, label: c.label }))}
+      value={choice ?? choices[0]!.value}
+      label="Mod packs"
+      onselect={(id) => {
+        choice = id;
+        openKey = null;
+      }}
+    />
+  {/if}
   {#if canPlay}
     <Select
       label="Play With"
@@ -162,23 +171,6 @@
       it launches the game with mods.</Notice
     >
   {:else}
-    <div class="filters">
-      <Select
-        label="Show"
-        description="A pack Frosty Mod Manager built for this game, or every mod file in its mods folder."
-        options={choices}
-        value={choice ?? choices[0]!.value}
-        onchange={(next) => {
-          choice = next;
-          openKey = null;
-        }}
-      />
-      {#if pack}
-        <InfoRow label="State" value={packStateLabel(pack.state)} />
-        <InfoRow label="Built" value={built(pack.built_utc)} />
-      {/if}
-    </div>
-
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
 
     <div class="tiles" role="group" aria-label="Mods" data-nav-group>
@@ -212,6 +204,8 @@
 
     {#if pack}
       <div class="ps-section">This pack</div>
+      <InfoRow label="State" value={packStateLabel(pack.state)} />
+      <InfoRow label="Built" value={built(pack.built_utc)} />
       <InfoRow
         label="Size On Disk"
         value={pack.size_bytes === null ? null : formatBytes(pack.size_bytes)}
@@ -259,12 +253,6 @@
 {/if}
 
 <style>
-  .filters {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 10px;
-    align-items: center;
-  }
   /* Small cards: the mod's icon, its name and details beside it. */
   .tiles {
     display: grid;

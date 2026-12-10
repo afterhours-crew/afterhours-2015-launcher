@@ -32,14 +32,16 @@ describe("the mods summary", () => {
 });
 
 describe("the list's choices", () => {
-  it("are each pack with its mods, then every mod file", () => {
+  it("are each pack by name, then every mod file", () => {
     expect(modChoices(SAMPLE_MODS)).toEqual([
-      { value: "pack:Night Drive", label: "Night Drive 3" },
-      // The switched-off mod is still built in; the unbuilt one is switched on.
-      { value: "pack:Testing", label: "Testing 3" },
-      { value: "pack:Editor", label: "Editor 0" },
-      { value: "files", label: "All Mod Files 7" },
+      { value: "pack:Night Drive", label: "Night Drive" },
+      { value: "pack:Testing", label: "Testing" },
+      { value: "pack:Editor", label: "Editor" },
+      { value: "files", label: "All Mod Files" },
     ]);
+    expect(modChoices({ ...SAMPLE_MODS, library: null }).map((c) => c.value)).not.toContain(
+      "files",
+    );
   });
 
   it("open on the first ready pack, else the first choice", () => {
