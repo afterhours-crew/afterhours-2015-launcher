@@ -46,7 +46,7 @@ marked below as _assumed_.
 | ------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `Row`         | 20 px label, optional 14 px grey description, grey value right, thin divider             | Cross opens or runs it                                                                 |
 | `PictureRow`  | Small square picture, the name, one grey line under it; no card; two to a row            | Cross opens or runs it                                                                 |
-| `SwitchRow`   | Row with a small pill switch; off: outline, knob left; on: blue, knob right (_assumed_)  | Cross flips it                                                                         |
+| `SwitchRow`   | Row with a small pill switch; off: outline, knob left; on: blue, knob right (_assumed_)  | Cross flips it; dim when it cannot be chosen                                           |
 | `CheckRow`    | Square box, ✓ when checked (_assumed_ blue fill)                                         | Cross flips it                                                                         |
 | `OptionList`  | Rows; the chosen one has ✓ at its left                                                   | Cross chooses; one at a time                                                           |
 | `Select`      | Row showing the current value                                                            | Cross opens a popup list beside it, ✓ on the current value; Cross picks, Circle closes |

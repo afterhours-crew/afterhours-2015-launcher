@@ -5,16 +5,19 @@
   // A row with an on/off switch at its right. Cross (Enter) or a click flips
   // it. Off: an outlined pill, knob left (as the keyboard's "Hide Password");
   // on: blue, knob right. The knob stretches as it travels and settles with
-  // a small overshoot (assumed).
+  // a small overshoot (assumed). Disabled: dim, as a row that cannot be
+  // chosen now, and the highlight passes over it.
   let {
     label,
     description = null,
     checked = $bindable(false),
+    disabled = false,
     onchange,
   }: {
     label: string;
     description?: string | null;
     checked?: boolean;
+    disabled?: boolean;
     onchange?: (checked: boolean) => void;
   } = $props();
 
@@ -36,6 +39,7 @@
   data-nav-quiet
   role="switch"
   aria-checked={checked}
+  {disabled}
   onclick={flip}
 >
   <span class="ps-label">
@@ -73,6 +77,9 @@
       transform 260ms var(--ps-spring),
       width 260ms var(--ps-ease),
       background 200ms var(--ps-ease);
+  }
+  button:disabled .switch {
+    opacity: 0.45;
   }
   .switch.moving .knob {
     width: 18px;

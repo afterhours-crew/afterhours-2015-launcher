@@ -28,7 +28,7 @@ export interface ModRow {
 
 const STATE_LABELS: Record<ModPackState, string> = {
   ready: "Ready",
-  incomplete: "Not finished",
+  incomplete: "Build not finished",
   "other-install": "Built for another copy of the game",
   "not-built": "Not built yet",
 };
@@ -75,8 +75,9 @@ export function modChoices(report: ModsReport): { value: ModChoice; label: strin
   return choices;
 }
 
-/** The choice to open on: the first ready pack, else the first choice. */
-export function firstChoice(report: ModsReport): ModChoice | null {
+/** The choice to open on: the pack the game plays with, else the first ready pack, else the first choice. */
+export function firstChoice(report: ModsReport, picked: string | null = null): ModChoice | null {
+  if (picked && report.packs.some((p) => p.name === picked)) return `pack:${picked}`;
   const ready = report.packs.find((p) => p.state === "ready");
   if (ready) return `pack:${ready.name}`;
   return modChoices(report)[0]?.value ?? null;
@@ -94,10 +95,12 @@ function fileNamed(report: ModsReport, file: string): ModFile | null {
 }
 
 function entryStatus(entry: PackMod): Pick<ModRow, "status" | "tone"> {
-  if (entry.built && entry.enabled === false) return { status: "Off since built", tone: "warn" };
-  if (entry.built) return { status: "In the pack", tone: "plain" };
-  if (entry.enabled) return { status: "Not built yet", tone: "warn" };
-  return { status: "Off", tone: "soft" };
+  if (entry.built && entry.enabled === false) {
+    return { status: "Switched off after this build", tone: "warn" };
+  }
+  if (entry.built) return { status: "In this pack", tone: "plain" };
+  if (entry.enabled) return { status: "Switched on after this build", tone: "warn" };
+  return { status: "Switched off", tone: "soft" };
 }
 
 /** The packs a mod file is built into. */
@@ -191,22 +194,15 @@ export function linkText(link: string | null): string | null {
   }
 }
 
-/** The "Play With" choices: no mods, then each pack; only ready ones can be picked. */
-export function playChoices(
-  report: ModsReport,
-): { value: string; label: string; disabled?: boolean }[] {
-  return [
-    { value: "", label: "No Mods" },
-    ...report.packs.map((pack) =>
-      pack.state === "ready"
-        ? { value: pack.name, label: pack.name }
-        : {
-            value: pack.name,
-            label: `${pack.name} (${packStateLabel(pack.state)})`,
-            disabled: true,
-          },
-    ),
-  ];
+/** Whether a pack can be switched on to play: only one Frosty finished here. */
+export function canPlayPack(pack: ModPack): boolean {
+  return pack.state === "ready";
+}
+
+/** What the play switch on a pack's tab says under its label. */
+export function playNote(pack: ModPack, picked: string | null): string {
+  const other = picked && picked !== pack.name ? ` This replaces "${picked}".` : "";
+  return `The game starts with this pack's mods, as Frosty Mod Manager built them.${other} Off: the game starts without mods. To change what is in a pack, use Frosty Mod Manager.`;
 }
 
 /**
@@ -218,7 +214,7 @@ export function playProblem(report: ModsReport, picked: string | null): string |
   if (!picked) return null;
   const pack = report.packs.find((p) => p.name === picked);
   if (!pack || pack.state === "not-built") {
-    return `The pack "${picked}" is not in this game's ModData folder, so the game will not start with it. Pick another pack or No Mods.`;
+    return `The pack "${picked}" is not in this game's ModData folder, so the game will not start with it. Switch on another pack, or play without mods.`;
   }
   if (pack.state !== "ready") {
     return `The pack "${picked}" cannot be played: ${packProblem(pack)}`;

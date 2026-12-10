@@ -6,7 +6,7 @@
   import Notice from "$lib/console/Notice.svelte";
   import PictureRow from "$lib/console/PictureRow.svelte";
   import Row from "$lib/console/Row.svelte";
-  import Select from "$lib/console/Select.svelte";
+  import SwitchRow from "$lib/console/SwitchRow.svelte";
   import Tabs from "$lib/console/Tabs.svelte";
   import { featureReady } from "$lib/state/capabilities";
   import { formatBytes, formatSaved } from "$lib/state/format";
@@ -19,7 +19,8 @@
     packProblem,
     packStateLabel,
     emptyPackNote,
-    playChoices,
+    canPlayPack,
+    playNote,
     playProblem,
     type ModChoice,
     type ModRow,
@@ -31,9 +32,10 @@
   import ModPanel from "./mods/ModPanel.svelte";
 
   // A game's Mods: the packs Frosty Mod Manager built into the game's
-  // ModData, each pack's mods as a grid of tiles in load order, and the pack
-  // the game starts with. Cross (or a click) on a tile opens its details in
-  // a panel from the right edge. With Frosty's mods folder known, tiles show
+  // ModData, one tab each, the pack the game plays with ticked. A pack's tab
+  // starts with its switch ("Play With This Pack": one pack at a time, or
+  // none), then its mods as a grid of tiles in load order. Cross (or a
+  // click) on a tile opens its details in a panel from the right edge. With Frosty's mods folder known, tiles show
   // each mod's own icon and the panel its author, description, page and
   // pictures; "All Mod Files" lists every mod file there. Everything is only
   // read (src-tauri/src/mods.rs).
@@ -50,7 +52,7 @@
     try {
       report = await fetchMods();
       if (!choice || !modChoices(report).some((c) => c.value === choice)) {
-        choice = firstChoice(report);
+        choice = firstChoice(report, session.settings.mod_pack);
       }
     } catch (e) {
       failure = String(e instanceof Error ? e.message : e);
@@ -81,8 +83,14 @@
   // The pack the game starts with: the server's `--mod-pack`, which a
   // server without the `mod-packs` capability does not have yet.
   let canPlay = $derived(featureReady(session.info?.server, "mod-play"));
-  let picked = $derived(session.settings.mod_pack ?? "");
-  let playWarning = $derived(report ? playProblem(report, picked || null) : null);
+  let picked = $derived(session.settings.mod_pack);
+  let pickedPack = $derived(report?.packs.find((p) => p.name === picked) ?? null);
+  // The picked pack would be refused at Play: said on every other tab too.
+  let blocked = $derived(
+    report && picked && (!pickedPack || !canPlayPack(pickedPack))
+      ? playProblem(report, picked)
+      : null,
+  );
   let running = $derived(session.running || isLive(session.status?.state));
 
   async function loadShots(file: string) {
@@ -145,7 +153,11 @@
 {:else}
   {#if choices.length > 0}
     <Tabs
-      items={choices.map((c) => ({ id: c.value, label: c.label }))}
+      items={choices.map((c) => ({
+        id: c.value,
+        label: c.label,
+        tick: canPlay && picked && c.value === `pack:${picked}` ? "the game plays with it" : null,
+      }))}
       value={choice ?? choices[0]!.value}
       label="Mod packs"
       onselect={(id) => {
@@ -154,22 +166,20 @@
       }}
     />
   {/if}
-  {#if canPlay}
-    <Select
-      label="Play With"
-      description="The pack the game starts with, as Frosty Mod Manager built it. Afterhours only reads packs; build or change them in Frosty Mod Manager."
-      options={playChoices(report)}
-      value={picked}
-      onchange={(next) => void session.save({ mod_pack: next || null })}
-    />
-    {#if playWarning}<Notice kind="warn">{playWarning}</Notice>{/if}
-    {#if running}
-      <Notice>A session is running: a different pack applies from the next session.</Notice>
-    {/if}
-  {:else}
+
+  {#if !canPlay}
     <Notice
       >Afterhours starts the game without mods for now. Playing with a pack picked here: {UPCOMING.toLowerCase()}.</Notice
     >
+  {:else if blocked && pack?.name !== picked}
+    <Notice kind="warn">{blocked}</Notice>
+    {#if !pickedPack}
+      <Row
+        label="Play Without Mods"
+        description="Forgets the pack that is gone."
+        onclick={() => void session.save({ mod_pack: null })}
+      />
+    {/if}
   {/if}
 
   {#if choices.length === 0}
@@ -180,9 +190,34 @@
     >
   {:else}
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
+    {#if pack && canPlay}
+      <SwitchRow
+        label="Play With This Pack"
+        description={playNote(pack, picked)}
+        checked={picked === pack.name}
+        disabled={!canPlayPack(pack) && picked !== pack.name}
+        onchange={(on) => void session.save({ mod_pack: on ? pack.name : null })}
+      />
+      {#if running}
+        <Notice>A session is running: a change here applies from the next session.</Notice>
+      {/if}
+    {/if}
+  {/if}
 
+  {#if !report.library}
+    <Row
+      label="Choose Frosty Mod Manager Folder"
+      description="The folder Frosty Mod Manager runs from. Its mod files hold each mod's picture, author and description, which then show here. Only read."
+      value="Adds pictures and details"
+      chevron
+      onclick={pickFrosty}
+    />
+  {/if}
+
+  {#if choices.length > 0}
+    <div class="ps-section">{pack ? "Mods in this pack" : "Every mod file in Frosty's folder"}</div>
     <!-- Part of the page's own list, not a group of its own, so Down from
-         Play With lands on the mods and Down from them reaches the rows. -->
+         the switch lands on the mods and Down from them reaches the rows. -->
     <div class="tiles" role="group" aria-label="Mods">
       {#each rows as row (row.key)}
         <PictureRow
@@ -204,7 +239,7 @@
     </div>
 
     {#if pack}
-      <div class="ps-section">This pack</div>
+      <div class="ps-section">About this pack</div>
       <InfoRow label="State" value={packStateLabel(pack.state)} />
       <InfoRow label="Built" value={built(pack.built_utc)} />
       <InfoRow
@@ -216,16 +251,29 @@
   {/if}
 
   <div class="ps-section">Frosty Mod Manager</div>
-  <Row
-    label="Frosty Mod Manager Folder"
-    description={session.settings.frosty_dir
-      ? `${session.settings.frosty_dir} · its Mods\\NFS16 has the mod files. Only read.`
-      : "Not chosen. Pick the folder Frosty Mod Manager runs from to see each mod's author, description and pictures. Only read."}
-    value="Change"
-    chevron
-    onclick={pickFrosty}
-  />
-  {#if session.settings.frosty_dir}
+  {#if report.library}
+    <Row
+      label="Frosty Mod Manager Folder"
+      description={session.settings.frosty_dir
+        ? `${session.settings.frosty_dir} · its Mods\\NFS16 has the mod files. Only read.`
+        : "Found by itself. Pick another folder if Frosty Mod Manager runs from somewhere else. Only read."}
+      value="Change"
+      chevron
+      onclick={pickFrosty}
+    />
+    {#if session.settings.frosty_dir}
+      <Row
+        label="Forget Frosty Mod Manager Folder"
+        description="Mods then show what the packs recorded."
+        onclick={forgetFrosty}
+      />
+    {/if}
+    <InfoRow label="Mod Files Folder" value={report.library.dir} mono stack />
+  {:else if session.settings.frosty_dir}
+    <Notice kind="warn"
+      >No mod files folder (Mods\NFS16) in {session.settings.frosty_dir}. Choose the folder Frosty
+      Mod Manager runs from.</Notice
+    >
     <Row
       label="Forget Frosty Mod Manager Folder"
       description="Mods then show what the packs recorded."
@@ -233,20 +281,14 @@
     />
   {/if}
   <InfoRow
-    label="Mod Files"
-    value={report.library?.dir ?? "Not found"}
-    mono={!!report.library}
-    stack={!!report.library}
-  />
-  <InfoRow
-    label="Frosty Settings"
+    label="Frosty's Pack List"
     value={report.manager
       ? report.manager.same_game
         ? "Found, for this game folder"
-        : "Found, for another game folder"
+        : "Found, but for another game folder"
       : "Not found"}
   />
-  <InfoRow label="Packs Folder" value={report.mod_data} mono stack />
+  <InfoRow label="Built Packs Folder" value={report.mod_data} mono stack />
 
   {#if opened}
     <ModPanel row={opened} {report} {pack} {pictures} onClose={close} />

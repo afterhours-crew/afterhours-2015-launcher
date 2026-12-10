@@ -6,6 +6,15 @@ import type { ModsReport } from "$lib/api/types";
 import { loadSample, sampleMode } from "./preview";
 
 export async function fetchMods(): Promise<ModsReport> {
-  if (sampleMode && loadSample) return (await loadSample()).SAMPLE_MODS;
+  if (sampleMode && loadSample) {
+    // `&nofrosty` and `&nopacks` show the page before its setup is done.
+    const query = new URLSearchParams(window.location.search);
+    const sample = (await loadSample()).SAMPLE_MODS;
+    return {
+      ...sample,
+      library: query.has("nofrosty") ? null : sample.library,
+      packs: query.has("nopacks") ? [] : sample.packs,
+    };
+  }
   return api.gameMods();
 }

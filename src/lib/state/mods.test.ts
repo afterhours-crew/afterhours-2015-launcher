@@ -12,7 +12,8 @@ import {
   packProblem,
   packStateLabel,
   packsWith,
-  playChoices,
+  canPlayPack,
+  playNote,
   playProblem,
   summaryLine,
 } from "./mods";
@@ -46,8 +47,10 @@ describe("the list's choices", () => {
     );
   });
 
-  it("open on the first ready pack, else the first choice", () => {
+  it("open on the pack the game plays with, else the first ready pack, else the first choice", () => {
     expect(firstChoice(SAMPLE_MODS)).toBe("pack:Night Drive");
+    expect(firstChoice(SAMPLE_MODS, "Testing")).toBe("pack:Testing");
+    expect(firstChoice(SAMPLE_MODS, "Gone")).toBe("pack:Night Drive");
     const notReady = { ...SAMPLE_MODS, packs: SAMPLE_MODS.packs.slice(2) };
     expect(firstChoice(notReady)).toBe("pack:Editor");
     expect(firstChoice({ ...EMPTY, library: SAMPLE_MODS.library })).toBe("files");
@@ -65,9 +68,9 @@ describe("a pack's rows", () => {
   it("keep load order and take titles from the mod files", () => {
     const rows = modRows(SAMPLE_MODS, "pack:Night Drive");
     expect(rows.map((r) => [r.title, r.version, r.status])).toEqual([
-      ["Neon Nights Lighting", "2.1", "In the pack"],
-      ["Wet Road Reflections", "1.0", "In the pack"],
-      ["Clean HUD", "0.9", "In the pack"],
+      ["Neon Nights Lighting", "2.1", "In this pack"],
+      ["Wet Road Reflections", "1.0", "In this pack"],
+      ["Clean HUD", "0.9", "In this pack"],
     ]);
     expect(rows[0]!.details?.author).toBe("Sample Author");
   });
@@ -75,10 +78,10 @@ describe("a pack's rows", () => {
   it("say which mods changed in Frosty since the pack was built", () => {
     const rows = modRows(SAMPLE_MODS, "pack:Testing");
     expect(rows.map((r) => [r.title, r.status, r.tone])).toEqual([
-      ["Neon Nights Lighting", "In the pack", "plain"],
-      ["Warm Garage Lights", "Off since built", "warn"],
+      ["Neon Nights Lighting", "In this pack", "plain"],
+      ["Warm Garage Lights", "Switched off after this build", "warn"],
       // The pack never recorded it; the mod file names it.
-      ["Ventura Bay Signs", "Not built yet", "warn"],
+      ["Ventura Bay Signs", "Switched on after this build", "warn"],
     ]);
   });
 
@@ -151,17 +154,13 @@ describe("mod page links", () => {
 });
 
 describe("playing with a pack", () => {
-  it("offers no mods and every pack, with only ready packs pickable", () => {
-    expect(playChoices(SAMPLE_MODS)).toEqual([
-      { value: "", label: "No Mods" },
-      { value: "Night Drive", label: "Night Drive" },
-      { value: "Testing", label: "Testing" },
-      {
-        value: "Editor",
-        label: "Editor (Built for another copy of the game)",
-        disabled: true,
-      },
-    ]);
+  it("is a switch on each pack that Frosty finished here, saying what it replaces", () => {
+    const [night, , editor] = SAMPLE_MODS.packs;
+    expect(canPlayPack(night!)).toBe(true);
+    expect(canPlayPack(editor!)).toBe(false);
+    expect(playNote(night!, null)).not.toMatch(/replaces/);
+    expect(playNote(night!, "Night Drive")).not.toMatch(/replaces/);
+    expect(playNote(night!, "Testing")).toMatch(/This replaces "Testing"\./);
   });
 
   it("warns when the picked pack would be refused or plays older mods", () => {
