@@ -25,6 +25,7 @@
   import type { Section, View } from "$lib/state/routes";
   import { session } from "$lib/state/session.svelte";
   import { storySummary } from "$lib/state/story";
+  import { reducedMotion } from "$lib/state/motion";
   import { followStory } from "$lib/state/story-follow.svelte";
 
   // A game's hub, as the console's: under the home's row of tiles, shrunk
@@ -82,12 +83,42 @@
     () =>
       router.go(view, section);
 
+  // The hub scrolls when it holds more than fits. Its top (the name and
+  // Play) shows again whenever the highlight is on Play's row or leaves the
+  // hub for the small row above it.
+  let body: HTMLElement | undefined = $state();
+  let scrolled = $state(false);
+  // After the highlight's own scroll (focus.ts, reveal), which would
+  // otherwise cut a smooth scroll short.
+  function toTop() {
+    requestAnimationFrame(() => {
+      if (body && body.scrollTop > 0)
+        body.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+    });
+  }
+  function focusin(event: FocusEvent) {
+    if ((event.target as HTMLElement | null)?.closest(".actions")) toTop();
+  }
+  function focusout(event: FocusEvent) {
+    const next = event.relatedTarget as Node | null;
+    if (!next || !body?.contains(next)) toTop();
+  }
+
   function play() {
     if (model.play.action && !model.play.disabled) onPlay(model.play.action);
   }
 </script>
 
-<section class="body ah-on-art" aria-label={game.name}>
+<section
+  class="body ah-on-art"
+  aria-label={game.name}
+  class:scrolled
+  bind:this={body}
+  data-reveal-margin="24"
+  onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}
+  onfocusin={focusin}
+  onfocusout={focusout}
+>
   <h1>{game.name}</h1>
   {#if FACTS[game.id]}<p class="facts">{FACTS[game.id]}</p>{/if}
 
@@ -174,10 +205,19 @@
 </section>
 
 <style>
+  /* The hub scrolls on its own under the small row, which stays put, so
+     it can hold more than fits; moving the highlight scrolls it (focus.ts,
+     reveal) and the room at the bottom keeps the last card's ring clear.
+     Its box starts 16 px below the row, so what scrolls up never reaches
+     the row, and while scrolled its top edge fades out over 16 px (the
+     highlight is kept 24 px inside, clear of the fade). */
   .body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 18px 69px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-top: 16px;
+    padding: 2px 69px 24px;
     display: flex;
     flex-direction: column;
     animation: ps-fade 320ms var(--ps-ease) 80ms both;
@@ -256,6 +296,13 @@
     font-weight: 400;
     line-height: 18px;
     color: var(--ps-soft);
+  }
+  .body > :global(*) {
+    flex-shrink: 0;
+  }
+  .body.scrolled {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
+    mask-image: linear-gradient(to bottom, transparent, #000 16px);
   }
   .cards {
     display: grid;

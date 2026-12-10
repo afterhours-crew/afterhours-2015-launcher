@@ -55,11 +55,13 @@ export function items(): HTMLElement[] {
 /**
  * Scrolls the lists an item sits in just far enough to show it. Unlike
  * `scrollIntoView` it moves only boxes that scroll (overflow auto or
- * scroll), never the window or a clipped page around them.
+ * scroll), never the window or a clipped page around them. A box keeps the
+ * item 8 px inside its edges, or `data-reveal-margin` px (one that fades
+ * its edges keeps the item clear of the fade).
  */
 function reveal(el: HTMLElement, smooth: boolean): void {
-  const margin = 8;
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const margin = Number(box.dataset.revealMargin ?? 8) || 8;
     const style = getComputedStyle(box);
     const downward = /(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight;
     const sideways = /(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth;

@@ -178,6 +178,10 @@
     --morph: 360ms var(--ps-ease);
     /* Room for the selected tile's ring; the large row runs off both edges. */
     overflow: hidden;
+    /* Above the hub under it, which fades in (an animated layer of its
+       own) and scrolls: the row and its rings are never drawn under it. */
+    position: relative;
+    z-index: 1;
   }
   .track {
     display: flex;
