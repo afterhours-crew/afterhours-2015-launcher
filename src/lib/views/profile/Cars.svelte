@@ -140,7 +140,9 @@
 
     {#if selected}
       {@const car = selected.car}
-      <aside aria-label="Selected car">
+      <!-- A column of its own: up from its top goes to what is above it
+           (Search), not into the car list beside it. -->
+      <aside aria-label="Selected car" data-nav-group>
         {#if pictures}
           <CarImage
             picture={carPicture(
