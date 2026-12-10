@@ -22,6 +22,7 @@
     type ModChoice,
     type ModRow,
   } from "$lib/state/mods";
+  import { fetchMods } from "$lib/state/modsload";
   import { loadSample, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
   import { UPCOMING } from "$lib/state/upcoming";
@@ -45,11 +46,7 @@
   async function load() {
     failure = null;
     try {
-      if (sampleMode && loadSample) {
-        report = (await loadSample()).SAMPLE_MODS;
-      } else {
-        report = await api.gameMods();
-      }
+      report = await fetchMods();
       if (!choice || !modChoices(report).some((c) => c.value === choice)) {
         choice = firstChoice(report);
       }

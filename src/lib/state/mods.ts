@@ -227,3 +227,25 @@ export function playProblem(report: ModsReport, picked: string | null): string |
     ? `"${picked}" plays the mods it was built with, not the ones switched on in Frosty Mod Manager since. Launch it once from Frosty Mod Manager to build it again.`
     : null;
 }
+
+/** At most this many mod pictures in the hub's stack; the rest are "+N". */
+export const STACK_LIMIT = 5;
+
+/**
+ * What the game plays with, for the hub: the picked pack when it can be
+ * played, and the mods built into it, in load order. `null` when the game
+ * folder has no packs at all (the hub then shows no mods card).
+ */
+export function activeMods(
+  report: ModsReport,
+  picked: string | null,
+): { pack: ModPack | null; mods: ModRow[]; more: number } | null {
+  if (report.packs.length === 0) return null;
+  const pack = report.packs.find((p) => p.name === picked && p.state === "ready") ?? null;
+  const mods = pack ? modRows(report, `pack:${pack.name}`).filter((r) => r.entry?.built) : [];
+  return {
+    pack,
+    mods: mods.slice(0, STACK_LIMIT),
+    more: Math.max(0, mods.length - STACK_LIMIT),
+  };
+}

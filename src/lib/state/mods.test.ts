@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModsReport } from "$lib/api/types";
 import {
+  activeMods,
   firstChoice,
   kindNote,
   linkText,
@@ -168,5 +169,45 @@ describe("playing with a pack", () => {
     expect(playProblem(SAMPLE_MODS, "Testing")).toMatch(/plays the mods it was built with/);
     expect(playProblem(SAMPLE_MODS, "Editor")).toMatch(/cannot be played: .*another copy/);
     expect(playProblem(SAMPLE_MODS, "Gone")).toMatch(/not in this game's ModData folder/);
+  });
+});
+
+describe("the hub's active mods", () => {
+  it("are the picked pack's built mods, in load order", () => {
+    const active = activeMods(SAMPLE_MODS, "Night Drive")!;
+    expect(active.pack?.name).toBe("Night Drive");
+    expect(active.mods.map((m) => m.title)).toEqual([
+      "Neon Nights Lighting",
+      "Wet Road Reflections",
+      "Clean HUD",
+    ]);
+    expect(active.more).toBe(0);
+    // Built in but switched off since still plays; not built yet does not.
+    expect(activeMods(SAMPLE_MODS, "Testing")!.mods.map((m) => m.file)).toEqual([
+      "neon_nights.fbmod",
+      "garage_lights.fbmod",
+    ]);
+  });
+
+  it("are none without a playable pick, and absent without packs", () => {
+    expect(activeMods(SAMPLE_MODS, null)).toEqual({ pack: null, mods: [], more: 0 });
+    expect(activeMods(SAMPLE_MODS, "Editor")!.pack).toBeNull();
+    expect(activeMods({ ...SAMPLE_MODS, packs: [] }, "Night Drive")).toBeNull();
+  });
+
+  it("show five pictures and count the rest", () => {
+    const many = structuredClone(SAMPLE_MODS);
+    many.packs[0]!.mods = Array.from({ length: 8 }, (_, i) => ({
+      file: `m${i}.fbmod`,
+      name: `Mod ${i}`,
+      version: null,
+      category: null,
+      link: null,
+      built: true,
+      enabled: true,
+    }));
+    const active = activeMods(many, "Night Drive")!;
+    expect(active.mods).toHaveLength(5);
+    expect(active.more).toBe(3);
   });
 });

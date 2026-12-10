@@ -5,13 +5,18 @@
   import IconFlag3 from "@tabler/icons-svelte/icons/flag-3";
   import IconHistory from "@tabler/icons-svelte/icons/history";
   import IconPlay from "@tabler/icons-svelte/icons/player-play-filled";
+  import IconPuzzle from "@tabler/icons-svelte/icons/puzzle";
   import IconServer2 from "@tabler/icons-svelte/icons/server-2";
   import IconStop from "@tabler/icons-svelte/icons/player-stop-filled";
+  import type { ModsReport } from "$lib/api/types";
   import Avatar from "./Avatar.svelte";
+  import ModIcon from "./ModIcon.svelte";
   import { featureReady } from "$lib/state/capabilities";
   import { carName } from "$lib/state/cars";
   import { FACTS } from "$lib/state/covers";
   import { lastSession } from "$lib/state/garage";
+  import { activeMods } from "$lib/state/mods";
+  import { fetchMods } from "$lib/state/modsload";
   import type { Game } from "$lib/state/games";
   import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
   import { driverCard } from "$lib/state/profile";
@@ -54,6 +59,21 @@
     return summary.started ? `${summary.done} of ${summary.total} done` : "Not started";
   });
 
+  // Mods, once the game folder has a Frosty pack: the pack the game plays
+  // with and its mods' pictures in an overlapping row of circles, as the
+  // console stacks the friends who play a game. Nothing is shown without
+  // packs, or when they cannot be read.
+  let mods = $state<ModsReport | null>(null);
+  $effect(() => {
+    void session.settings.game_dir;
+    fetchMods().then(
+      (report) => (mods = report),
+      () => (mods = null),
+    );
+  });
+  let active = $derived(mods ? activeMods(mods, session.settings.mod_pack) : null);
+  let modCount = $derived(active?.pack ? active.pack.mods.filter((m) => m.built).length : 0);
+
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
   let live = $derived(model.play.action === "stop");
 
@@ -93,7 +113,13 @@
     <p class="state">{model.play.reason ?? model.stateLine}</p>
   </div>
 
-  <div class="cards" role="group" aria-label="About this game" data-nav-group>
+  <div
+    class="cards"
+    role="group"
+    aria-label="About this game"
+    data-nav-group
+    style="--cards: {active ? 6 : 5}"
+  >
     <button type="button" class="card" data-nav onclick={go("profile", "overview")}>
       <span class="label">Driver</span>
       <span class="main driver">
@@ -126,6 +152,27 @@
       <span class="value">{car ? carName(car) : "No car yet"}</span>
       <span class="sub">{profile?.cars ? `${profile.cars.length} cars` : "Your cars"}</span>
     </button>
+    {#if active}
+      <button type="button" class="card" data-nav onclick={go("mods")}>
+        <span class="label"><IconPuzzle size={15} aria-hidden="true" />Mods</span>
+        {#if active.pack}
+          <span class="main stack" aria-label="{modCount} mods active">
+            {#each active.mods as mod, i (mod.key)}<span
+                class="dot"
+                style="z-index: {active.mods.length - i + 1}"
+                ><ModIcon icon={mod.details?.icon} name={mod.title} /></span
+              >{/each}
+            {#if active.more > 0}<span class="dot more">+{active.more}</span>{/if}
+          </span>
+          <span class="sub">{active.pack.name} · {modCount} {modCount === 1 ? "mod" : "mods"}</span>
+        {:else}
+          <span class="value">No mods</span>
+          <span class="sub"
+            >{mods?.packs.length} {mods?.packs.length === 1 ? "pack" : "packs"} built</span
+          >
+        {/if}
+      </button>
+    {/if}
   </div>
 </section>
 
@@ -207,7 +254,7 @@
   .cards {
     margin-top: 34px;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--cards, 5), minmax(0, 1fr));
     gap: 14px;
   }
   .card {
@@ -250,6 +297,32 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
+  }
+  /* Circles overlapping left over right, each ringed in the card's colour
+     so the edges read, as the console's stacked avatars. */
+  .stack {
+    display: flex;
+    align-items: center;
+    padding-left: 2px;
+  }
+  .dot {
+    position: relative;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    overflow: hidden;
+    box-shadow: 0 0 0 2px rgb(36, 37, 43);
+  }
+  .dot + .dot {
+    margin-left: -10px;
+  }
+  .dot.more {
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--ps-surface);
   }
   .sub {
     font-size: 12px;
