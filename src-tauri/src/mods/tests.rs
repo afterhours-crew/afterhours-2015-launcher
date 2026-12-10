@@ -157,6 +157,24 @@ fn collection(manifest: &str, icon: &[u8], shots: &[&[u8]]) -> Vec<u8> {
     out
 }
 
+/// A directory link as Frosty Mod Manager makes one (`mklink /D`); a
+/// junction resolves the same way on Windows and needs no privilege.
+fn link_dir(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
 fn mods_json(entries: &[(&str, &str)]) -> String {
     let items: Vec<String> = entries
         .iter()
@@ -176,8 +194,7 @@ fn game_with_pack(dir: &Path, pack: &str, mods: &[(&str, &str)]) -> PathBuf {
     let root = game.join("ModData").join(pack);
     write(&root.join("Update/Patch/Data/layout.toc"), b"modded toc");
     write(&root.join("Update/Patch/Data/mods.json"), mods_json(mods));
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(game.join("Data"), root.join("Data")).unwrap();
+    link_dir(&game.join("Data"), &root.join("Data"));
     game
 }
 
@@ -334,7 +351,6 @@ fn no_mod_data_is_an_empty_report() {
     assert!(r.mod_data.ends_with("ModData"));
 }
 
-#[cfg(unix)]
 #[test]
 fn lists_a_built_pack_and_its_mods() {
     let dir = Dir::new("pack");
@@ -363,7 +379,6 @@ fn lists_a_built_pack_and_its_mods() {
     assert_eq!(pack.changed_since_built, None);
 }
 
-#[cfg(unix)]
 #[test]
 fn tells_incomplete_and_foreign_packs_apart() {
     let dir = Dir::new("states");
@@ -373,10 +388,13 @@ fn tells_incomplete_and_foreign_packs_apart() {
     let elsewhere = dir.0.join("other-copy/Data");
     std::fs::create_dir_all(&elsewhere).unwrap();
     std::fs::create_dir_all(game.join("ModData/Editor")).unwrap();
-    std::os::unix::fs::symlink(&elsewhere, game.join("ModData/Editor/Data")).unwrap();
+    link_dir(&elsewhere, &game.join("ModData/Editor/Data"));
     // Its target is gone.
     std::fs::create_dir_all(game.join("ModData/Gone")).unwrap();
-    std::os::unix::fs::symlink(dir.0.join("Z/Data"), game.join("ModData/Gone/Data")).unwrap();
+    let gone = dir.0.join("Z/Data");
+    std::fs::create_dir_all(&gone).unwrap();
+    link_dir(&gone, &game.join("ModData/Gone/Data"));
+    std::fs::remove_dir_all(dir.0.join("Z")).unwrap();
     let r = report(&game, &Sources::default());
     let state = |name: &str| {
         r.packs
@@ -410,7 +428,6 @@ fn config(game: &Path, packs: &str, custom: Option<&Path>) -> String {
     )
 }
 
-#[cfg(unix)]
 #[test]
 fn frosty_settings_add_switches_changes_and_unbuilt_packs() {
     let dir = Dir::new("settings");
