@@ -182,6 +182,9 @@
        own) and scrolls: the row and its rings are never drawn under it. */
     position: relative;
     z-index: 1;
+    /* Its own height always: the hub under it takes what is left and
+       scrolls, never squeezing the row. */
+    flex-shrink: 0;
   }
   .track {
     display: flex;

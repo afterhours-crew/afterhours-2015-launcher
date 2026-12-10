@@ -88,6 +88,21 @@
   // hub for the small row above it.
   let body: HTMLElement | undefined = $state();
   let scrolled = $state(false);
+  let more = $state(false);
+  // Which edges have content past them: each such edge fades out.
+  function edges() {
+    if (!body) return;
+    scrolled = body.scrollTop > 0;
+    more = body.scrollTop + body.clientHeight < body.scrollHeight - 1;
+  }
+  $effect(() => {
+    if (!body) return;
+    const watch = new ResizeObserver(edges);
+    watch.observe(body);
+    for (const child of body.children) watch.observe(child);
+    edges();
+    return () => watch.disconnect();
+  });
   // After the highlight's own scroll (focus.ts, reveal), which would
   // otherwise cut a smooth scroll short.
   function toTop() {
@@ -112,10 +127,11 @@
 <section
   class="body ah-on-art"
   aria-label={game.name}
-  class:scrolled
+  class:above={scrolled}
+  class:below={more}
   bind:this={body}
   data-reveal-margin="24"
-  onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}
+  onscroll={edges}
   onfocusin={focusin}
   onfocusout={focusout}
 >
@@ -209,11 +225,12 @@
      it can hold more than fits; moving the highlight scrolls it (focus.ts,
      reveal) and the room at the bottom keeps the last card's ring clear.
      Its box starts 16 px below the row, so what scrolls up never reaches
-     the row, and while scrolled its top edge fades out over 16 px (the
-     highlight is kept 24 px inside, clear of the fade). */
+     the row; an edge with content past it fades out over 16 px (the
+     highlight is kept 24 px inside, clear of the fades). */
   .body {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     margin-top: 16px;
@@ -300,9 +317,28 @@
   .body > :global(*) {
     flex-shrink: 0;
   }
-  .body.scrolled {
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
-    mask-image: linear-gradient(to bottom, transparent, #000 16px);
+  .body.above {
+    --fade-top: 16px;
+  }
+  .body.below {
+    --fade-bottom: 16px;
+  }
+  .body.above,
+  .body.below {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--fade-top, 0px),
+      #000 calc(100% - var(--fade-bottom, 0px)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--fade-top, 0px),
+      #000 calc(100% - var(--fade-bottom, 0px)),
+      transparent
+    );
   }
   .cards {
     display: grid;
