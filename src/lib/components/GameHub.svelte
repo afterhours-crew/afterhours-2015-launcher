@@ -113,13 +113,7 @@
     <p class="state">{model.play.reason ?? model.stateLine}</p>
   </div>
 
-  <div
-    class="cards"
-    role="group"
-    aria-label="About this game"
-    data-nav-group
-    style="--cards: {active ? 6 : 5}"
-  >
+  <div class="cards" role="group" aria-label="About this game" data-nav-group>
     <button type="button" class="card" data-nav onclick={go("profile", "overview")}>
       <span class="label">Driver</span>
       <span class="main driver">
@@ -154,7 +148,9 @@
     </button>
     {#if active}
       <button type="button" class="card" data-nav onclick={go("mods")}>
-        <span class="label"><IconPuzzle size={15} aria-hidden="true" />Mods</span>
+        <span class="label"
+          ><IconPuzzle size={15} aria-hidden="true" />{active.pack ? "Active mods" : "Mods"}</span
+        >
         {#if active.pack}
           <span class="main stack" aria-label="{modCount} mods active">
             {#each active.mods as mod, i (mod.key)}<span
@@ -164,9 +160,9 @@
               >{/each}
             {#if active.more > 0}<span class="dot more">+{active.more}</span>{/if}
           </span>
-          <span class="sub">{active.pack.name} · {modCount} {modCount === 1 ? "mod" : "mods"}</span>
+          <span class="sub">{modCount} active · {active.pack.name} pack</span>
         {:else}
-          <span class="value">No mods</span>
+          <span class="value">No mods active</span>
           <span class="sub"
             >{mods?.packs.length} {mods?.packs.length === 1 ? "pack" : "packs"} built</span
           >
@@ -252,14 +248,15 @@
   /* The cards under Play, as the console's activity cards: no edge, a
      soft top-lit gradient. */
   .cards {
-    margin-top: 34px;
+    margin-top: 28px;
     display: grid;
-    grid-template-columns: repeat(var(--cards, 5), minmax(0, 1fr));
+    /* At most four to a row; more cards start a new row. */
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
   }
   .card {
     position: relative;
-    height: 132px;
+    height: 120px;
     padding: 14px 16px;
     border-radius: 10px;
     display: flex;
