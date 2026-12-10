@@ -17,7 +17,9 @@
   // (server, REP level, last session). Cross, or Down, on a game opens its
   // hub (GameHub.svelte): the row shrinks to the top, with Play and the
   // game's details below; on Add or Settings it opens that page. Options
-  // (O, the Menu button) opens the game's page. The row is one and the same
+  // (O, the Menu button) opens the game's page. In the hub, highlighting
+  // another game in the small row shows that game's hub; highlighting Add
+  // or Settings closes the hub. The row is one and the same
   // in both: it shrinks into the hub and grows back, never drawn anew. Its
   // buttons are the key
   // hints along the bottom (App.svelte). The game's art, or the launcher's
@@ -119,7 +121,12 @@
     icons={library.icons}
     selected={index}
     compact={hub}
-    onSelect={(i) => (library.picked = i)}
+    onSelect={(i) => {
+      library.picked = i;
+      // Add and Settings have no hub: highlighting one in the small row
+      // closes the hub and the row grows back to its full size.
+      if (i >= games.length) library.hub = false;
+    }}
     {onOpen}
   />
 

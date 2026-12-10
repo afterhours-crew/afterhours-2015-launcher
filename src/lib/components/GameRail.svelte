@@ -159,6 +159,7 @@
         aria-pressed={compact ? undefined : on}
         aria-label={END_LABELS[end]}
         onclick={() => press(index)}
+        onfocus={() => compact && onSelect(index)}
         onkeydown={(e) => keydown(e, index)}
       >
         {#if end === "add"}
