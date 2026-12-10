@@ -551,3 +551,70 @@ fn screenshots_refuse_paths() {
         assert!(screenshots(&dir.0, &sources, name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn the_play_log_names_the_pack_and_every_mod_with_its_version() {
+    let pack = Pack {
+        name: "Night Drive".into(),
+        state: PackState::Ready,
+        path: Some("C:/Games/NFS/ModData/Night Drive".into()),
+        built_utc: Some("2026-12-09T21:14:00Z".into()),
+        size_bytes: Some(1),
+        changed_since_built: Some(false),
+        mods: vec![
+            PackMod {
+                file: "neon.fbmod".into(),
+                name: Some("Neon (as built)".into()),
+                version: Some("2.0".into()),
+                category: None,
+                link: None,
+                built: true,
+                enabled: Some(true),
+            },
+            PackMod {
+                file: "off.fbmod".into(),
+                name: Some("Not built".into()),
+                version: None,
+                category: None,
+                link: None,
+                built: false,
+                enabled: Some(true),
+            },
+            PackMod {
+                file: "hud.fbmod".into(),
+                name: None,
+                version: None,
+                category: None,
+                link: None,
+                built: true,
+                enabled: None,
+            },
+        ],
+    };
+    let (message, detail) = play_log(&pack, None);
+    assert_eq!(
+        message,
+        "Mods: the game starts with the Night Drive pack (2 mods)"
+    );
+    assert_eq!(
+        detail,
+        "Neon (as built) 2.0 (neon.fbmod) · hud.fbmod (hud.fbmod) · built 2026-12-09T21:14:00Z · C:/Games/NFS/ModData/Night Drive"
+    );
+    // The mod file's own title and version win when the folder is known.
+    let mut file = empty("NEON.fbmod".into(), ModKind::Mod, 1);
+    file.title = Some("Neon Nights".into());
+    file.version = Some("2.1".into());
+    let library = Library {
+        dir: "x".into(),
+        mods: vec![file],
+    };
+    let (_, detail) = play_log(&pack, Some(&library));
+    assert!(
+        detail.starts_with("Neon Nights 2.1 (neon.fbmod) · "),
+        "{detail}"
+    );
+    // One mod reads "1 mod".
+    let mut one = pack.clone();
+    one.mods.truncate(1);
+    assert!(play_log(&one, None).0.ends_with("(1 mod)"));
+}

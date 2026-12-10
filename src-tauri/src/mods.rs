@@ -906,6 +906,62 @@ pub fn screenshots(game: &Path, sources: &Sources, file: &str) -> Result<Vec<Str
     Ok(shots.iter().filter_map(|b| data_url(b)).collect())
 }
 
+/// The launcher log's line for a game started with `pack`: a message naming
+/// the pack and how many mods it plays, and the detail: each built mod in
+/// load order with its version and file (the title and version from the mod
+/// file when the mods folder is known, else as the pack recorded them),
+/// when the pack was built and where it is.
+pub fn play_log(pack: &Pack, library: Option<&Library>) -> (String, String) {
+    let built: Vec<&PackMod> = pack.mods.iter().filter(|m| m.built).collect();
+    let message = format!(
+        "Mods: the game starts with the {} pack ({} {})",
+        pack.name,
+        built.len(),
+        if built.len() == 1 { "mod" } else { "mods" }
+    );
+    let mut parts: Vec<String> = built
+        .iter()
+        .map(|entry| {
+            let file = library.and_then(|l| {
+                l.mods
+                    .iter()
+                    .find(|m| m.file.eq_ignore_ascii_case(&entry.file))
+            });
+            let title = file
+                .and_then(|f| f.title.clone())
+                .or_else(|| entry.name.clone())
+                .unwrap_or_else(|| entry.file.clone());
+            let version = file
+                .and_then(|f| f.version.clone())
+                .or_else(|| entry.version.clone());
+            match version {
+                Some(v) => format!("{title} {v} ({})", entry.file),
+                None => format!("{title} ({})", entry.file),
+            }
+        })
+        .collect();
+    if let Some(utc) = &pack.built_utc {
+        parts.push(format!("built {utc}"));
+    }
+    if let Some(path) = &pack.path {
+        parts.push(path.clone());
+    }
+    (message, parts.join(" · "))
+}
+
+/// The log line for a game started with the pack `name` in `game`'s
+/// ModData, read as the Mods section reads it.
+pub fn play_log_for(game: &Path, sources: &Sources, name: &str) -> (String, String) {
+    let report = report(game, sources);
+    match report.packs.iter().find(|p| p.name == name) {
+        Some(pack) => play_log(pack, report.library.as_ref()),
+        None => (
+            format!("Mods: the game starts with the {name} pack"),
+            "The pack could not be read from the game's ModData folder.".into(),
+        ),
+    }
+}
+
 #[tauri::command]
 pub async fn game_mods(state: tauri::State<'_, crate::AppState>) -> Result<ModsReport, String> {
     let settings = state.settings();

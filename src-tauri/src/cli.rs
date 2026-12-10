@@ -330,10 +330,13 @@ pub fn start_args(
     settings: &Settings,
     action: &str,
     stream: Stream,
+    mod_packs: bool,
 ) -> Result<Vec<String>, String> {
     let mut args = data_dir_args(settings);
     args.extend(session_args(settings, action)?);
-    args.extend(mod_pack_args(settings, action));
+    if mod_packs {
+        args.extend(mod_pack_args(settings, action));
+    }
     match stream {
         Stream::Lines => {}
         Stream::Events => args.push("--events".into()),
@@ -601,6 +604,11 @@ pub async fn play_game(
             "Play: the game starts on this PC's server",
             String::new(),
         );
+        // The game plays the pack this window's serve session started with.
+        let mods = SESSION_MODS.lock().ok().and_then(|last| last.clone());
+        if let Some((message, detail)) = mods {
+            crate::connlog::record(&app, &key, &message, detail);
+        }
     }
     Ok(result)
 }
@@ -616,6 +624,50 @@ pub fn mod_pack_args(settings: &Settings, action: &str) -> Vec<String> {
             vec!["--mod-pack".to_owned(), pack.to_owned()]
         }
         _ => Vec::new(),
+    }
+}
+
+/// The mods of the session this window started last: the launcher log's
+/// line, written again each time that session starts the game (Play).
+static SESSION_MODS: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// Logs, in the launcher's log of the server in use, which pack and mods a
+/// session that starts the game plays: the pack, when it was built, and each
+/// mod with its version and file (mods.rs, play_log). A pack picked for a
+/// server without `mod-packs` is logged as not used.
+fn log_mods(
+    app: &AppHandle,
+    state: &State<'_, crate::AppState>,
+    settings: &Settings,
+    mods: &[String],
+    mod_packs: bool,
+) {
+    let (key, _) = crate::servers::in_use_label(state);
+    let entry = match (mods.get(1), &settings.game_dir) {
+        (Some(pack), Some(game)) if mod_packs => Some(crate::mods::play_log_for(
+            game,
+            &crate::mods::Sources::this_pc(settings.frosty_dir.clone()),
+            pack,
+        )),
+        (Some(pack), _) => {
+            crate::connlog::record(
+                app,
+                &key,
+                &format!(
+                    "Mods: the {pack} pack is picked, but this server cannot start the game with mods"
+                ),
+                "The game starts without mods. A server with the mod-packs capability plays the pack."
+                    .into(),
+            );
+            None
+        }
+        _ => None,
+    };
+    if let Some((message, detail)) = &entry {
+        crate::connlog::record(app, &key, message, detail.clone());
+    }
+    if let Ok(mut last) = SESSION_MODS.lock() {
+        *last = entry;
     }
 }
 
@@ -824,7 +876,13 @@ fn launch(
     {
         return Err("A session is already running.".into());
     }
-    let mut args = start_args(&settings, &action, stream)?;
+    // `--mod-pack` only for a server that has it: an older one would refuse
+    // to start at all.
+    let mod_packs = server::info()
+        .capabilities
+        .is_some_and(|c| c.iter().any(|name| name == "mod-packs"));
+    let mut args = start_args(&settings, &action, stream, mod_packs)?;
+    let mods = mod_pack_args(&settings, &action);
     args.extend(extra);
     args.extend(sharing_args(&settings, &action));
     // The launcher's own server answers at the address and token it chose.
@@ -902,6 +960,7 @@ fn launch(
         api: stream == Stream::Api,
     });
     drop(guard);
+    log_mods(&app, state, &settings, &mods, mod_packs);
     // Watch for exit on a thread; the mutex is only held briefly each poll.
     let state_app = app.clone();
     std::thread::spawn(move || {
@@ -1184,7 +1243,7 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(
-            start_args(&settings, "start", Stream::Api).unwrap(),
+            start_args(&settings, "start", Stream::Api, true).unwrap(),
             [
                 "start",
                 "--game-dir",
@@ -1193,6 +1252,11 @@ mod tests {
                 "Night Drive",
                 "--api"
             ]
+        );
+        // A server without `mod-packs` would refuse the option: none is passed.
+        assert_eq!(
+            start_args(&settings, "start", Stream::Api, false).unwrap(),
+            ["start", "--game-dir", "/g", "--api"]
         );
         assert_eq!(
             mod_pack_args(&settings, "serve"),
@@ -1227,23 +1291,23 @@ mod tests {
         assert_eq!(Stream::offered(true, false), Stream::Events);
         assert_eq!(Stream::offered(false, false), Stream::Lines);
         assert_eq!(
-            start_args(&settings, "serve", Stream::Api).unwrap(),
+            start_args(&settings, "serve", Stream::Api, false).unwrap(),
             ["--data-dir", "/d", "serve", "--game-dir", "/g", "--api"]
         );
         assert_eq!(
-            start_args(&settings, "serve", Stream::Events).unwrap(),
+            start_args(&settings, "serve", Stream::Events, false).unwrap(),
             ["--data-dir", "/d", "serve", "--game-dir", "/g", "--events"]
         );
         assert_eq!(
-            start_args(&settings, "start", Stream::Lines).unwrap(),
+            start_args(&settings, "start", Stream::Lines, false).unwrap(),
             ["--data-dir", "/d", "start", "--game-dir", "/g"]
         );
         assert!(
-            !start_args(&settings, "setup", Stream::Api)
+            !start_args(&settings, "setup", Stream::Api, false)
                 .unwrap()
                 .contains(&"--json".to_owned())
         );
-        assert!(start_args(&Settings::default(), "serve", Stream::Api).is_err());
+        assert!(start_args(&Settings::default(), "serve", Stream::Api, false).is_err());
     }
 
     #[test]
