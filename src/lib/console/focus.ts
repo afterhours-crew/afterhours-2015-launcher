@@ -190,9 +190,9 @@ function typing(target: EventTarget | null): boolean {
 
 /**
  * Where an arrow goes from `active`. Up and down stay in the item's own
- * list (its data-nav-group) while it has an item that way, however far
- * down it is; past the end they only reach items lined up above or below,
- * so a list never spills into the menu beside it. Left and right go to
+ * list (its data-nav-group, lists inside it included) while it has an item
+ * that way, however far down it is; past the end they only reach items
+ * lined up above or below, so a list never spills into the menu beside it. Left and right go to
  * whatever is nearest that way.
  */
 function step(
@@ -213,10 +213,13 @@ function step(
     return i >= 0 ? pool[i] : undefined;
   };
   if (!vertical) return pick(others);
-  // An item in no list has no list of its own to stay in.
+  // An item in no list has no list of its own to stay in. A list inside
+  // this one (a row of colour choices, a grid on a page) is part of it, so
+  // up and down reach it rather than skipping it; lists beside this one (a
+  // side menu) are not.
   const group = active.closest("[data-nav-group]");
   if (group) {
-    const own = pick(others.filter((el) => el.closest("[data-nav-group]") === group));
+    const own = pick(others.filter((el) => group.contains(el)));
     if (own) return own;
   }
   return pick(
