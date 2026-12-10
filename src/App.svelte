@@ -278,6 +278,35 @@
         {/snippet}
       </Notification>
     {/if}
+    {#if session.refusal}
+      {@const refusal = session.refusal}
+      <!-- Why the session or Play did not start, in plain words, with what
+           to do; the program's own line stays in the log (refusals.ts). -->
+      <Notification title={refusal.title} kind="warn">
+        {refusal.text}
+        {#snippet actions()}
+          {#if refusal.retry && model.play.action && !model.play.disabled}
+            <Button
+              label="Try Again"
+              small
+              onclick={() => {
+                session.refusal = null;
+                onPlay(model.play.action!);
+              }}
+            />
+          {/if}
+          <Button
+            label="Show Log"
+            small
+            onclick={() => {
+              session.refusal = null;
+              router.go("logs", "sessions");
+            }}
+          />
+          <Button label="OK" small onclick={() => (session.refusal = null)} />
+        {/snippet}
+      </Notification>
+    {/if}
     {#if session.error}
       <Notification title="Something went wrong" kind="warn">{session.error}</Notification>
     {/if}

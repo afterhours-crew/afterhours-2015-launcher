@@ -197,6 +197,8 @@ export async function onSessionEvents(handlers: {
   closeAsk: () => void;
   /** Picking another server: this PC's own is being stopped first. */
   serverSwitching: (message: string) => void;
+  /** A session ended refused or failed: the program's one line saying why. */
+  refused: (message: string) => void;
 }): Promise<Unlisten> {
   if (!inTauri) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
@@ -212,6 +214,7 @@ export async function onSessionEvents(handlers: {
     listen<string>("close-failed", (e) => handlers.closeFailed(e.payload)),
     listen("close-ask", () => handlers.closeAsk()),
     listen<string>("server-switching", (e) => handlers.serverSwitching(e.payload)),
+    listen<string>("session-refused", (e) => handlers.refused(e.payload)),
   ]);
   return () => stops.forEach((stop) => stop());
 }

@@ -110,6 +110,10 @@ pub enum Forward {
     Output(OutputLine),
     /// A `map-feed` record, forwarded whole as a `map-feed` event.
     MapFeed(serde_json::Value),
+    /// The session ended refused or failed (`final` with a non-zero exit
+    /// code) and says why: a console line, and a `session-refused` event so
+    /// the window shows the reason instead of leaving it in the log.
+    Refused(String),
     /// Nothing to show: a successful `final`, or an event kind this
     /// launcher does not read (readers ignore what they do not know).
     Skip,
@@ -178,12 +182,19 @@ pub fn parse_event(line: &str) -> Forward {
             None => Forward::Skip,
         },
         // The refusal the human stream printed on stderr.
-        Some("final") => match text("message") {
-            Some(message) => Forward::Output(OutputLine::Text {
-                text: message.to_owned(),
-            }),
-            None => Forward::Skip,
-        },
+        Some("final") => {
+            let failed = value
+                .get("exit_code")
+                .and_then(serde_json::Value::as_i64)
+                .is_some_and(|code| code != 0);
+            match text("message") {
+                Some(message) if failed => Forward::Refused(message.to_owned()),
+                Some(message) => Forward::Output(OutputLine::Text {
+                    text: message.to_owned(),
+                }),
+                None => Forward::Skip,
+            }
+        }
         _ => Forward::Skip,
     }
 }
@@ -918,6 +929,15 @@ fn launch(
             pump_stdout(stdout, stream != Stream::Lines, |forward| {
                 let _ = match forward {
                     Forward::Output(line) => app.emit("session-output", &line),
+                    Forward::Refused(message) => {
+                        let _ = app.emit(
+                            "session-output",
+                            &OutputLine::Text {
+                                text: message.clone(),
+                            },
+                        );
+                        app.emit("session-refused", &message)
+                    }
                     Forward::MapFeed(record) => app.emit("map-feed", &record),
                     Forward::Skip => Ok(()),
                 };
@@ -1123,7 +1143,17 @@ mod tests {
             parse_event(
                 r#"{"version":1,"utc":"2026-10-20T15:52:13Z","event":"final","exit_code":1,"message":"Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe.","status":null}"#
             ),
-            text("Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe.")
+            Forward::Refused(
+                "Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe."
+                    .into()
+            )
+        );
+        // A message on a successful end is only a console line.
+        assert_eq!(
+            parse_event(
+                r#"{"version":1,"utc":"x","event":"final","exit_code":0,"message":"Done.","status":null}"#
+            ),
+            text("Done.")
         );
         assert_eq!(
             parse_event(

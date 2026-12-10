@@ -434,6 +434,9 @@ pub enum WindowEvent {
     Status(CliResult),
     /// A `map-feed` record.
     MapFeed(serde_json::Value),
+    /// Why the session was refused or failed: a console line and a
+    /// `session-refused` event (cli.rs, Forward::Refused).
+    Refused(String),
 }
 
 /// Turn one streamed event record into window events. A status arrives as
@@ -459,6 +462,7 @@ pub fn window_events(kind: &str, data: &str, last_status: &mut Option<String>) -
     match cli::parse_event(data) {
         Forward::Output(line) => out.push(WindowEvent::Output(line)),
         Forward::MapFeed(value) => out.push(WindowEvent::MapFeed(value)),
+        Forward::Refused(message) => out.push(WindowEvent::Refused(message)),
         Forward::Skip => {}
     }
     out
@@ -506,6 +510,15 @@ fn send(app: &AppHandle, event: WindowEvent) {
         WindowEvent::Output(line) => app.emit("session-output", &line),
         WindowEvent::Status(result) => app.emit("session-status", &result),
         WindowEvent::MapFeed(record) => app.emit("map-feed", &record),
+        WindowEvent::Refused(message) => {
+            let _ = app.emit(
+                "session-output",
+                &OutputLine::Text {
+                    text: message.clone(),
+                },
+            );
+            app.emit("session-refused", &message)
+        }
     };
 }
 
@@ -1066,6 +1079,7 @@ mod tests {
                 WindowEvent::Output(_) => "output",
                 WindowEvent::Status(_) => "status",
                 WindowEvent::MapFeed(_) => "map-feed",
+                WindowEvent::Refused(_) => "refused",
             })
             .collect();
         assert_eq!(kinds, ["output", "status", "map-feed", "output", "status"]);
