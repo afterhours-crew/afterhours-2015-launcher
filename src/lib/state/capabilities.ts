@@ -13,7 +13,8 @@ import type { ServerInfo } from "$lib/api/types";
  * and `map-feed` (live positions in the event stream, for the Map's
  * markers) are newer (afterhours-2015 #158 and #160), and `api` (the
  * session API the launcher follows its own server through, roadmap track 8)
- * newest (#163).
+ * (#163), and `mod-packs` (`--mod-pack`: the game started with a Frosty
+ * mod pack) newest.
  */
 export type Capability =
   | "profile"
@@ -27,7 +28,8 @@ export type Capability =
   | "world-settings"
   | "map-images"
   | "map-feed"
-  | "api";
+  | "api"
+  | "mod-packs";
 
 export function hasCapability(
   server: Pick<ServerInfo, "capabilities"> | null | undefined,
@@ -56,6 +58,8 @@ export const FEATURES = {
   map: "map-images",
   /** You, traffic and rivals on the map, live. */
   "live-map": "map-feed",
+  /** Playing with a Frosty mod pack picked on Mods. */
+  "mod-play": "mod-packs",
   cops: null,
   /** Name, bank and REP edits: track 4's `account set`. */
   "account-edits": null,

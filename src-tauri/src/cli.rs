@@ -333,6 +333,7 @@ pub fn start_args(
 ) -> Result<Vec<String>, String> {
     let mut args = data_dir_args(settings);
     args.extend(session_args(settings, action)?);
+    args.extend(mod_pack_args(settings, action));
     match stream {
         Stream::Lines => {}
         Stream::Events => args.push("--events".into()),
@@ -602,6 +603,20 @@ pub async fn play_game(
         );
     }
     Ok(result)
+}
+
+/// `--mod-pack` for a session that starts the game on this PC: `start`
+/// (here or relayed to another PC's server), and a `serve` that hosts the
+/// game here. A shared `serve` runs without game support, so it gets none.
+pub fn mod_pack_args(settings: &Settings, action: &str) -> Vec<String> {
+    let starts_game =
+        action == "start" || (action == "serve" && sharing_args(settings, action).is_empty());
+    match settings.mod_pack.as_deref().map(str::trim) {
+        Some(pack) if starts_game && !pack.is_empty() => {
+            vec!["--mod-pack".to_owned(), pack.to_owned()]
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// Arguments for a `serve` shared with your other PCs: on this PC's network
@@ -1159,6 +1174,45 @@ mod tests {
                 text: "{\"event\":\"status\"}".into()
             }]
         );
+    }
+
+    #[test]
+    fn a_picked_mod_pack_goes_to_sessions_that_start_the_game_here() {
+        let mut settings = Settings {
+            game_dir: Some(PathBuf::from("/g")),
+            mod_pack: Some("Night Drive".into()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            start_args(&settings, "start", Stream::Api).unwrap(),
+            [
+                "start",
+                "--game-dir",
+                "/g",
+                "--mod-pack",
+                "Night Drive",
+                "--api"
+            ]
+        );
+        assert_eq!(
+            mod_pack_args(&settings, "serve"),
+            ["--mod-pack", "Night Drive"]
+        );
+        // Setup and check start no game.
+        assert!(mod_pack_args(&settings, "setup").is_empty());
+        assert!(mod_pack_args(&settings, "check").is_empty());
+        // A shared server runs without game support.
+        settings.share_address = Some([192, 168, 1, 20].into());
+        assert!(mod_pack_args(&settings, "serve").is_empty());
+        assert_eq!(
+            mod_pack_args(&settings, "start"),
+            ["--mod-pack", "Night Drive"]
+        );
+        // No pack, or a blank one: no argument.
+        settings.mod_pack = Some("  ".into());
+        assert!(mod_pack_args(&settings, "start").is_empty());
+        settings.mod_pack = None;
+        assert!(mod_pack_args(&settings, "start").is_empty());
     }
 
     #[test]

@@ -18,10 +18,14 @@
     packProblem,
     packStateLabel,
     packsWith,
+    playChoices,
+    playProblem,
     summaryLine,
     type ModChoice,
     type ModRow,
   } from "$lib/state/mods";
+  import { featureReady } from "$lib/state/capabilities";
+  import { isLive } from "$lib/state/launchbar";
   import { reducedMotion } from "$lib/state/motion";
   import { loadSample, sampleMode } from "$lib/state/preview";
   import { session } from "$lib/state/session.svelte";
@@ -69,6 +73,13 @@
     rows.find((r) => r.key === selectedKey) ?? rows[0] ?? null,
   );
   let problem = $derived(pack ? packProblem(pack) : null);
+
+  // The pack the game starts with: the server's `--mod-pack`, which a
+  // server without the `mod-packs` capability does not have yet.
+  let canPlay = $derived(featureReady(session.info?.server, "mod-play"));
+  let picked = $derived(session.settings.mod_pack ?? "");
+  let playWarning = $derived(report ? playProblem(report, picked || null) : null);
+  let running = $derived(session.running || isLive(session.status?.state));
 
   async function loadShots(file: string) {
     if (shots[file]) return;
@@ -135,9 +146,23 @@
 {:else}
   {@const summary = summaryLine(report)}
   {#if summary}<div class="ps-section">{summary}</div>{/if}
-  <Notice
-    >Afterhours starts the game without mods for now. Playing with a pack picked here: {UPCOMING.toLowerCase()}.</Notice
-  >
+  {#if canPlay}
+    <Select
+      label="Play With"
+      description="The pack the game starts with, as Frosty Mod Manager built it. Afterhours only reads packs; build or change them in Frosty Mod Manager."
+      options={playChoices(report)}
+      value={picked}
+      onchange={(next) => void session.save({ mod_pack: next || null })}
+    />
+    {#if playWarning}<Notice kind="warn">{playWarning}</Notice>{/if}
+    {#if running}
+      <Notice>A session is running: a different pack applies from the next session.</Notice>
+    {/if}
+  {:else}
+    <Notice
+      >Afterhours starts the game without mods for now. Playing with a pack picked here: {UPCOMING.toLowerCase()}.</Notice
+    >
+  {/if}
 
   {#if choices.length === 0}
     <Notice

@@ -78,6 +78,8 @@ export interface Settings {
   support_shown_utc: string | null;
   /** The Frosty Mod Manager folder picked on the game's Mods section. */
   frosty_dir: string | null;
+  /** The Frosty mod pack the game starts with; `null` plays without mods. */
+  mod_pack: string | null;
 }
 
 /** A server on another PC: what its `api --json` prints there. */
@@ -245,6 +247,7 @@ export function emptySettings(): Settings {
     launches: 0,
     support_shown_utc: null,
     frosty_dir: null,
+    mod_pack: null,
   };
 }
 

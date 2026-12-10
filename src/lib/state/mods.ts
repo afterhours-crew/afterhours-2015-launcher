@@ -192,3 +192,40 @@ export function linkText(link: string | null): string | null {
     return null;
   }
 }
+
+/** The "Play With" choices: no mods, then each pack; only ready ones can be picked. */
+export function playChoices(
+  report: ModsReport,
+): { value: string; label: string; disabled?: boolean }[] {
+  return [
+    { value: "", label: "No Mods" },
+    ...report.packs.map((pack) =>
+      pack.state === "ready"
+        ? { value: pack.name, label: pack.name }
+        : {
+            value: pack.name,
+            label: `${pack.name} (${packStateLabel(pack.state)})`,
+            disabled: true,
+          },
+    ),
+  ];
+}
+
+/**
+ * What stands between the picked pack and the next game, or `null`: the
+ * server refuses a pack that is missing, unfinished or built elsewhere, and
+ * a changed pack still plays the mods it was built with.
+ */
+export function playProblem(report: ModsReport, picked: string | null): string | null {
+  if (!picked) return null;
+  const pack = report.packs.find((p) => p.name === picked);
+  if (!pack || pack.state === "not-built") {
+    return `The pack "${picked}" is not in this game's ModData folder, so the game will not start with it. Pick another pack or No Mods.`;
+  }
+  if (pack.state !== "ready") {
+    return `The pack "${picked}" cannot be played: ${packProblem(pack)}`;
+  }
+  return pack.changed_since_built
+    ? `"${picked}" plays the mods it was built with, not the ones switched on in Frosty Mod Manager since. Launch it once from Frosty Mod Manager to build it again.`
+    : null;
+}

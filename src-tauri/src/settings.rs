@@ -53,6 +53,10 @@ pub struct Settings {
     /// The Frosty Mod Manager folder the player picked, so the game's Mods
     /// section can read the mod files in its `Mods\NFS16`. Only read.
     pub frosty_dir: Option<PathBuf>,
+    /// The Frosty mod pack the game starts with (a folder in the game's
+    /// ModData, picked on the Mods section); `None` plays without mods.
+    /// Passed as `--mod-pack` to sessions that start the game here.
+    pub mod_pack: Option<String>,
 }
 
 /// This PC's IPv4 address on its network: the source a UDP socket would
@@ -389,6 +393,7 @@ mod tests {
             launches: 12,
             support_shown_utc: Some("2026-10-23T08:00:00Z".into()),
             frosty_dir: Some(PathBuf::from("C:/Frosty Mod Manager")),
+            mod_pack: Some("Night Drive".into()),
         };
         write(&path, &settings).unwrap();
         assert_eq!(read(&path), settings);

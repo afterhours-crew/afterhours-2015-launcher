@@ -10,6 +10,8 @@ import {
   packProblem,
   packStateLabel,
   packsWith,
+  playChoices,
+  playProblem,
   summaryLine,
 } from "./mods";
 import { SAMPLE_MODS } from "./sample";
@@ -141,5 +143,28 @@ describe("mod page links", () => {
     expect(linkText("javascript:alert(1)")).toBeNull();
     expect(linkText("not a link")).toBeNull();
     expect(linkText(null)).toBeNull();
+  });
+});
+
+describe("playing with a pack", () => {
+  it("offers no mods and every pack, with only ready packs pickable", () => {
+    expect(playChoices(SAMPLE_MODS)).toEqual([
+      { value: "", label: "No Mods" },
+      { value: "Night Drive", label: "Night Drive" },
+      { value: "Testing", label: "Testing" },
+      {
+        value: "Editor",
+        label: "Editor (Built for another copy of the game)",
+        disabled: true,
+      },
+    ]);
+  });
+
+  it("warns when the picked pack would be refused or plays older mods", () => {
+    expect(playProblem(SAMPLE_MODS, null)).toBeNull();
+    expect(playProblem(SAMPLE_MODS, "Night Drive")).toBeNull();
+    expect(playProblem(SAMPLE_MODS, "Testing")).toMatch(/plays the mods it was built with/);
+    expect(playProblem(SAMPLE_MODS, "Editor")).toMatch(/cannot be played: .*another copy/);
+    expect(playProblem(SAMPLE_MODS, "Gone")).toMatch(/not in this game's ModData folder/);
   });
 });
