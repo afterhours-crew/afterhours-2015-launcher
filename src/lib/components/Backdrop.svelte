@@ -17,6 +17,7 @@
     band = false,
     art = "garage",
     tint = null,
+    hub = false,
   }: {
     dim?: boolean;
     radial?: boolean;
@@ -28,6 +29,8 @@
     art?: "garage" | null;
     /** "r,g,b": a glow in the selected game's colour. */
     tint?: string | null;
+    /** A game's hub is open on the home: darken toward the bottom. */
+    hub?: boolean;
   } = $props();
 </script>
 
@@ -43,6 +46,7 @@
   <div class="photo" class:shown={art === "garage"} style:background-image="url({garage})"></div>
   {#if tint}<div class="glow" style="--tint: {tint}"></div>{/if}
   <div class="shade" class:dim class:radial class:side></div>
+  <div class="hub-shade" class:shown={hub}></div>
 </div>
 
 <style>
@@ -184,6 +188,19 @@
       linear-gradient(0deg, var(--shade) 0%, rgba(14, 12, 17, 0) 40%),
       linear-gradient(90deg, rgba(8, 8, 11, 0.8) 0%, rgba(8, 8, 11, 0.4) 44%, rgba(8, 8, 11, 0) 78%);
   }
+  /* In a game's hub the art stays bright at the top and darkens toward the
+     cards and on under the key hints to the window's bottom edge; it fades
+     in and out with the hub. */
+  .hub-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.55));
+    opacity: 0;
+    transition: opacity 360ms var(--ps-ease);
+  }
+  .hub-shade.shown {
+    opacity: 1;
+  }
   .shade.radial {
     background: radial-gradient(
       ellipse 60% 70% at 50% 50%,
@@ -197,7 +214,8 @@
     .sweep {
       animation: none;
     }
-    .photo {
+    .photo,
+    .hub-shade {
       transition: none;
     }
   }

@@ -225,7 +225,13 @@
     {#if view === "home" && games.length > 0}
       <!-- The abstract animation loops behind the home; a selected game's
            art fades in over it. -->
-      <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
+      <Backdrop
+        side
+        ambient
+        art={selected?.art ?? null}
+        tint={selected?.tint ?? null}
+        hub={library.hub && selected !== null}
+      />
     {:else if pageGame && !launcherView}
       <!-- A game's page: its art under the settings background, which is
            faded so the art shows through. -->

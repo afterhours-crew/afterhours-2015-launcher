@@ -177,21 +177,8 @@
   main.hub {
     padding-top: 6px;
   }
-  /* In the hub the art stays bright at the top and darkens toward the
-     cards; the shade fades in and out with it. */
-  main::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.55));
-    opacity: 0;
-    transition: opacity 360ms var(--ps-ease);
-  }
-  main.hub::before {
-    opacity: 1;
-  }
+  /* The hub's darkening is the window backdrop's (Backdrop.svelte,
+     `hub`), so it reaches under the key hints to the bottom edge. */
   /* Measured from the concept at 1280 × 720: title caps from y 440, labels
      from 498, values 517 to 538; columns 68 px apart. */
   .info {
