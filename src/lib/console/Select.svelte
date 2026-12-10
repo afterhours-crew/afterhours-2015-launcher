@@ -146,11 +146,14 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 44px;
-    padding: 0 12px;
+    /* A long choice wraps inside its own row. */
+    min-height: 44px;
+    padding: 8px 12px;
+    box-sizing: border-box;
     border-radius: var(--ps-radius);
     color: var(--ps-text);
     font-size: 17px;
+    line-height: 1.3;
     text-align: left;
   }
   @keyframes grow {

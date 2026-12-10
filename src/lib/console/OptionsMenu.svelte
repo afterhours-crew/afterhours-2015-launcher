@@ -17,7 +17,12 @@
 
 <div class="ps-layer" use:portal>
   <div class="ps-scrim light" role="presentation" onclick={onClose}></div>
-  <div class="panel ps-enter" role="menu" aria-label="Options" use:navScope={{ onBack: onClose }}>
+  <div
+    class="ps-side panel ps-enter"
+    role="menu"
+    aria-label="Options"
+    use:navScope={{ onBack: onClose }}
+  >
     {#each items as item (item.label)}
       <button
         type="button"
@@ -37,23 +42,9 @@
 </div>
 
 <style>
-  .light {
-    background: rgba(0, 0, 0, 0.25);
-  }
   .panel {
-    position: fixed;
-    z-index: 51;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 400px;
     padding: 90px 22px 24px;
-    box-sizing: border-box;
-    background: linear-gradient(90deg, rgba(40, 41, 47, 0.97), rgba(26, 27, 31, 0.97));
-    display: flex;
-    flex-direction: column;
     gap: 2px;
-    animation: ps-slide 260ms var(--ps-ease);
   }
   .item {
     display: flex;

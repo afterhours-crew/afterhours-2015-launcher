@@ -42,7 +42,7 @@
   }
   .warn {
     background: rgba(255, 194, 51, 0.1);
-    color: #ffd772;
+    color: var(--ps-warn);
   }
   .done {
     color: #9fe3bd;

@@ -13,6 +13,8 @@
      console's menus, notifications and tiles do. */
   --ps-surface: linear-gradient(rgba(62, 64, 72, 0.97), rgba(32, 33, 38, 0.97));
   --ps-blue: #2f6fe0;
+  /* A warning's ink: a notice's amber text, a problem in a list's grey line. */
+  --ps-warn: #ffd772;
   --ps-radius: 6px;
   --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ps-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -315,6 +317,27 @@ html[data-pointer] [data-nav-passive]:focus::before {
   animation: ps-fade 160ms var(--ps-ease);
 }
 
+/* Under a side panel the page stays readable, so its dimming is lighter. */
+.ps-scrim.light {
+  background: rgba(0, 0, 0, 0.25);
+}
+/* A panel that slides in from the right edge, the full height of the
+   window: the Options menu, a mod's details. Each sets its own padding. */
+.ps-side {
+  position: fixed;
+  z-index: 51;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 400px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(90deg, rgba(40, 41, 47, 0.97), rgba(26, 27, 31, 0.97));
+  color: var(--ps-text);
+  animation: ps-slide 260ms var(--ps-ease);
+}
+
 @keyframes ps-fade {
   from {
     opacity: 0;
@@ -343,7 +366,8 @@ html[data-pointer] [data-nav-passive]:focus::before {
   .ps-tick,
   .ps-enter > *,
   .ps-scrim,
-  .ps-panel {
+  .ps-panel,
+  .ps-side {
     animation: none !important;
   }
   .ps-reveal,

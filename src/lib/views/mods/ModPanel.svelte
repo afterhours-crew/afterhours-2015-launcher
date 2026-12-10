@@ -48,7 +48,7 @@
 <div class="ps-layer" use:portal>
   <div class="ps-scrim light" role="presentation" onclick={onClose}></div>
   <aside
-    class="panel"
+    class="ps-side panel"
     aria-label="{row.title} details"
     use:navScope={{ onBack: onClose }}
     data-nav-group
@@ -107,31 +107,17 @@
 </div>
 
 <style>
-  .light {
-    background: rgba(0, 0, 0, 0.25);
-  }
   .panel {
-    position: fixed;
-    z-index: 51;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 400px;
     padding: 70px 22px 24px;
-    box-sizing: border-box;
     overflow-y: auto;
-    background: linear-gradient(90deg, rgba(40, 41, 47, 0.97), rgba(26, 27, 31, 0.97));
-    display: flex;
-    flex-direction: column;
     gap: 14px;
-    animation: ps-slide 260ms var(--ps-ease);
   }
   /* One picture at a time, fading into the next. */
   .shots {
     position: relative;
     flex: 0 0 auto;
     aspect-ratio: 16 / 9;
-    border-radius: 8px;
+    border-radius: var(--ps-radius);
     overflow: hidden;
     background: rgba(0, 0, 0, 0.3);
   }
@@ -173,9 +159,6 @@
     background: #fff;
   }
   @media (prefers-reduced-motion: reduce) {
-    .panel {
-      animation: none;
-    }
     .shots img,
     .dots button {
       transition: none;
@@ -185,7 +168,7 @@
     flex: 0 0 auto;
     width: 112px;
     height: 112px;
-    border-radius: 12px;
+    border-radius: var(--ps-radius);
     overflow: hidden;
   }
   .title {
@@ -195,7 +178,7 @@
   }
   .soft {
     color: var(--ps-soft);
-    font-size: 14px;
+    font-size: var(--ps-desc-font);
   }
   .mod-title {
     font-size: 22px;
@@ -212,7 +195,7 @@
   .note,
   .description {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--ps-desc-font);
     line-height: 1.5;
     color: var(--ps-soft);
     white-space: pre-line;

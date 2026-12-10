@@ -4,6 +4,7 @@
   import ModIcon from "$lib/components/ModIcon.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
+  import PictureRow from "$lib/console/PictureRow.svelte";
   import Row from "$lib/console/Row.svelte";
   import Select from "$lib/console/Select.svelte";
   import Tabs from "$lib/console/Tabs.svelte";
@@ -61,6 +62,14 @@
     void session.settings.game_dir;
     void session.settings.frosty_dir;
     void load();
+  });
+
+  // And when the window comes back to the front: a pack built in Frosty Mod
+  // Manager meanwhile shows without leaving the page.
+  $effect(() => {
+    const again = () => void load();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
   });
 
   let choices = $derived(report ? modChoices(report) : []);
@@ -165,8 +174,9 @@
 
   {#if choices.length === 0}
     <Notice
-      >No mod packs in this game folder. Frosty Mod Manager builds a pack in ModData the first time
-      it launches the game with mods.</Notice
+      >No mod packs in this game folder yet. To make one: in Frosty Mod Manager, choose Need for
+      Speed and this game folder, switch on the mods you want, and press Launch once. The pack then
+      shows here.</Notice
     >
   {:else}
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
@@ -175,26 +185,19 @@
          Play With lands on the mods and Down from them reaches the rows. -->
     <div class="tiles" role="group" aria-label="Mods">
       {#each rows as row (row.key)}
-        <button
-          type="button"
-          class="tile ps-hl"
-          data-nav
+        <PictureRow
+          title={row.title}
           data-mod-key={row.key}
           aria-haspopup="dialog"
           aria-expanded={openKey === row.key}
           onclick={() => (openKey = row.key)}
         >
-          <span class="art"><ModIcon icon={row.details?.icon} name={row.title} /></span>
-          <span class="info">
-            <span class="name">{row.title}</span>
-            <span class="line"
-              >{[row.version, row.category]
-                .filter(Boolean)
-                .map((part) => `${part} · `)
-                .join("")}<span class="status {row.tone}">{row.status}</span></span
-            >
-          </span>
-        </button>
+          {#snippet picture()}<ModIcon icon={row.details?.icon} name={row.title} />{/snippet}
+          {[row.version, row.category]
+            .filter(Boolean)
+            .map((part) => `${part} · `)
+            .join("")}<span class="status {row.tone}">{row.status}</span>
+        </PictureRow>
       {:else}
         <Notice>{pack ? emptyPackNote(pack) : "No mod files in Frosty's mods folder."}</Notice>
       {/each}
@@ -251,13 +254,8 @@
 {/if}
 
 <style>
-  /* The mods as the game page's trophy items (reference image 4, "Last
-     trophy" and "Best earned trophy"), the layout PS5 also gives add-ons in
-     Manage Game Content: a small square picture, the name, and one grey line
-     under it; no card or background, two to a row, the focus outline as on
-     any row. Sizes follow the reference's proportions at this page's row
-     font: picture 2.65 x the title's size, the gap 1.35 x. Each item keeps
-     the row padding, so pictures line up with the rows' text. */
+  /* The mods as the console's items with a picture (PictureRow), two to a
+     row. */
   .tiles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -267,47 +265,7 @@
   .tiles > :global(.notice) {
     grid-column: 1 / -1;
   }
-  .tile {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    padding: var(--ps-row-pad);
-    border-radius: var(--ps-radius);
-    color: var(--ps-text);
-    text-align: left;
-    background: transparent;
-  }
-  .art {
-    flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--ps-radius);
-    overflow: hidden;
-  }
-  .info {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .name {
-    font-size: var(--ps-row-font);
-    line-height: 1.25;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .line {
-    font-size: var(--ps-value-font);
-    line-height: 1.3;
-    color: var(--ps-soft);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .status.warn {
-    color: #ffd772;
+    color: var(--ps-warn);
   }
 </style>
