@@ -20,14 +20,14 @@
 //! records (where the cars are) are forwarded whole as `map-feed` events.
 //! Servers without `events` keep the human-line path.
 //!
-//! While the window follows a session through its API ([`crate::connection`]),
+//! While the window follows a session through its API ([`super::connection`]),
 //! `stop`, `play` and `settings` go to that API instead, with the same
 //! records; the command runs when the API cannot answer.
 //!
 //! Every child runs without a console window of its own (`CREATE_NO_WINDOW`
 //! on Windows): its output is piped here.
 
-use crate::{server, settings::Settings};
+use super::{server, settings::Settings};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Read},
@@ -74,7 +74,7 @@ pub enum OutputLine {
     /// Anything else: server or game diagnostics, launch context.
     Text { text: String },
     /// The launcher's own line about the server in use: picked, connected,
-    /// refused, stop sent (see [`crate::connlog`]).
+    /// refused, stop sent (see [`super::connlog`]).
     Launcher {
         time: String,
         message: String,
@@ -481,12 +481,12 @@ impl RunningSession {
     }
 }
 
-fn settings_of(state: &State<'_, crate::AppState>) -> Settings {
+fn settings_of(state: &State<'_, super::AppState>) -> Settings {
     state.settings()
 }
 
 #[tauri::command]
-pub async fn run_check(state: State<'_, crate::AppState>) -> Result<CliResult, String> {
+pub async fn run_check(state: State<'_, super::AppState>) -> Result<CliResult, String> {
     let settings = settings_of(&state);
     let server = server::current()?;
     let mut args = global_args(&settings);
@@ -497,7 +497,7 @@ pub async fn run_check(state: State<'_, crate::AppState>) -> Result<CliResult, S
 }
 
 #[tauri::command]
-pub async fn session_status(state: State<'_, crate::AppState>) -> Result<CliResult, String> {
+pub async fn session_status(state: State<'_, super::AppState>) -> Result<CliResult, String> {
     let settings = settings_of(&state);
     if let Some(endpoint) = state.server_endpoint() {
         // A server that does not answer runs no session the window knows of.
@@ -505,7 +505,7 @@ pub async fn session_status(state: State<'_, crate::AppState>) -> Result<CliResu
             Ok(
                 match endpoint.read(
                     "/v1/status",
-                    crate::connection::REQUEST_TIMEOUT,
+                    super::connection::REQUEST_TIMEOUT,
                     1024 * 1024,
                 ) {
                     Some(result) => result,
@@ -540,13 +540,13 @@ pub fn stop(settings: &Settings) -> Result<CliResult, String> {
 #[tauri::command]
 pub async fn stop_session(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = settings_of(&state);
     // The session the window follows first: a game played here against
     // another PC's server is stopped, not that server.
     let endpoint = state.endpoint().or_else(|| state.server_endpoint());
-    let (key, name) = crate::servers::in_use_label(&state);
+    let (key, name) = super::servers::in_use_label(&state);
     let result = tauri::async_runtime::spawn_blocking(move || {
         match endpoint.and_then(|e| e.command("/v1/stop").ok()) {
             Some(result) => Ok(result),
@@ -556,7 +556,7 @@ pub async fn stop_session(
     .await
     .map_err(|e| e.to_string())??;
     if matches!(result, CliResult::Ok { .. }) {
-        crate::connlog::record(&app, &key, &format!("Stop sent to {name}"), String::new());
+        super::connlog::record(&app, &key, &format!("Stop sent to {name}"), String::new());
     }
     Ok(result)
 }
@@ -569,10 +569,10 @@ pub async fn stop_session(
 #[tauri::command]
 pub async fn play_game(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = settings_of(&state);
-    let (key, name) = crate::servers::in_use_label(&state);
+    let (key, name) = super::servers::in_use_label(&state);
     // Against another PC's server the game still runs here: `start
     // --remote` relays it to that server (afterhours-2015 #172), and the
     // window follows that local session until the game closes.
@@ -584,8 +584,8 @@ pub async fn play_game(
             remote.token.clone(),
         ];
         launch(&app, &state, "start", Stream::Api, extra)?;
-        crate::servers::note_played(&app, &state);
-        crate::connlog::record(
+        super::servers::note_played(&app, &state);
+        super::connlog::record(
             &app,
             &key,
             &format!("Play: the game starts on this PC, relayed to {name}"),
@@ -608,8 +608,8 @@ pub async fn play_game(
     .await
     .map_err(|e| e.to_string())??;
     if matches!(result, CliResult::Ok { .. }) {
-        crate::servers::note_played(&app, &state);
-        crate::connlog::record(
+        super::servers::note_played(&app, &state);
+        super::connlog::record(
             &app,
             &key,
             "Play: the game starts on this PC's server",
@@ -618,7 +618,7 @@ pub async fn play_game(
         // The game plays the pack this window's serve session started with.
         let mods = SESSION_MODS.lock().ok().and_then(|last| last.clone());
         if let Some((message, detail)) = mods {
-            crate::connlog::record(&app, &key, &message, detail);
+            super::connlog::record(&app, &key, &message, detail);
         }
     }
     Ok(result)
@@ -648,20 +648,20 @@ static SESSION_MODS: std::sync::Mutex<Option<(String, String)>> = std::sync::Mut
 /// server without `mod-packs` is logged as not used.
 fn log_mods(
     app: &AppHandle,
-    state: &State<'_, crate::AppState>,
+    state: &State<'_, super::AppState>,
     settings: &Settings,
     mods: &[String],
     mod_packs: bool,
 ) {
-    let (key, _) = crate::servers::in_use_label(state);
+    let (key, _) = super::servers::in_use_label(state);
     let entry = match (mods.get(1), &settings.game_dir) {
-        (Some(pack), Some(game)) if mod_packs => Some(crate::mods::play_log_for(
+        (Some(pack), Some(game)) if mod_packs => Some(super::mods::play_log_for(
             game,
-            &crate::mods::Sources::this_pc(settings.frosty_dir.clone()),
+            &super::mods::Sources::this_pc(settings.frosty_dir.clone()),
             pack,
         )),
         (Some(pack), _) => {
-            crate::connlog::record(
+            super::connlog::record(
                 app,
                 &key,
                 &format!(
@@ -675,7 +675,7 @@ fn log_mods(
         _ => None,
     };
     if let Some((message, detail)) = &entry {
-        crate::connlog::record(app, &key, message, detail.clone());
+        super::connlog::record(app, &key, message, detail.clone());
     }
     if let Ok(mut last) = SESSION_MODS.lock() {
         *last = entry;
@@ -699,11 +699,11 @@ pub fn sharing_args(settings: &Settings, action: &str) -> Vec<String> {
 /// One request to your server on another PC, as the window's command
 /// result: there are no local commands to fall back to.
 pub fn remote_command(
-    remote: &crate::settings::RemoteServer,
+    remote: &super::settings::RemoteServer,
     method: &str,
     path: &str,
 ) -> Result<CliResult, String> {
-    let endpoint = crate::connection::Endpoint::remote(remote)?;
+    let endpoint = super::connection::Endpoint::remote(remote)?;
     Ok(endpoint.request(method, path)?.into_result())
 }
 
@@ -720,15 +720,15 @@ fn local_only(settings: &Settings, what: &str) -> Result<(), String> {
 
 /// `api --json`: how to reach the current session's API, when one is live
 /// and serves it; `None` otherwise.
-pub fn api_endpoint(settings: &Settings) -> Result<Option<crate::connection::Endpoint>, String> {
+pub fn api_endpoint(settings: &Settings) -> Result<Option<super::connection::Endpoint>, String> {
     let server = server::current()?;
     let mut args = global_args(settings);
     args.push("api".into());
     match run_json(&server.path, &args, STATUS_TIMEOUT)? {
         CliResult::Ok { value } => {
-            let record: crate::connection::ApiRecord = serde_json::from_value(value)
+            let record: super::connection::ApiRecord = serde_json::from_value(value)
                 .map_err(|e| format!("The server's API record is malformed: {e}"))?;
-            crate::connection::Endpoint::from_record(&record).map(Some)
+            super::connection::Endpoint::from_record(&record).map(Some)
         }
         CliResult::Error { .. } => Ok(None),
     }
@@ -739,7 +739,7 @@ pub fn api_endpoint(settings: &Settings) -> Result<Option<crate::connection::End
 #[tauri::command]
 pub async fn connect_session(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<bool, String> {
     if state.endpoint().is_some() {
         return Ok(true);
@@ -748,14 +748,14 @@ pub async fn connect_session(
     let known = state.server_endpoint();
     let found = tauri::async_runtime::spawn_blocking(move || match known {
         // A server known by address and token is followed whenever it answers.
-        Some(endpoint) => Ok(crate::connection::answers(&endpoint).then_some(endpoint)),
+        Some(endpoint) => Ok(super::connection::answers(&endpoint).then_some(endpoint)),
         None => api_endpoint(&settings),
     })
     .await
     .map_err(|e| e.to_string())??;
     match found {
         Some(endpoint) => {
-            crate::connection::follow(&app, endpoint);
+            super::connection::follow(&app, endpoint);
             Ok(true)
         }
         None => Ok(false),
@@ -818,7 +818,7 @@ pub fn settings_change(
 /// the session API when the window follows one.
 #[tauri::command]
 pub async fn world_settings(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     traffic: Option<u16>,
     rivals: Option<String>,
 ) -> Result<CliResult, String> {
@@ -830,7 +830,7 @@ pub async fn world_settings(
     let remote = settings.server.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(remote) = remote {
-            let endpoint = crate::connection::Endpoint::remote(&remote)?;
+            let endpoint = super::connection::Endpoint::remote(&remote)?;
             return endpoint
                 .settings(change.as_ref())
                 .ok_or_else(|| format!("Your server at {} does not answer.", remote.url));
@@ -850,7 +850,7 @@ pub async fn world_settings(
 #[tauri::command]
 pub fn start_session(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     action: String,
     events: bool,
     api: bool,
@@ -872,7 +872,7 @@ pub fn start_session(
 /// the action's (`--remote` and `--token` for a game against another PC).
 fn launch(
     app: &AppHandle,
-    state: &State<'_, crate::AppState>,
+    state: &State<'_, super::AppState>,
     action: &str,
     stream: Stream,
     extra: Vec<String>,
@@ -898,7 +898,7 @@ fn launch(
     args.extend(sharing_args(&settings, &action));
     // The launcher's own server answers at the address and token it chose.
     let local = if stream == Stream::Api {
-        let local = crate::settings::ensure_local_api(&app, state)?;
+        let local = super::settings::ensure_local_api(&app, state)?;
         args.push("--api-port".into());
         args.push(local.port.to_string());
         Some(local)
@@ -960,8 +960,8 @@ fn launch(
         if let Some(local) = &local {
             // The API's event stream brings every status once it is up. A
             // shared session serves its API on this PC's network address.
-            let endpoint = crate::connection::Endpoint::local(local, settings.share_address);
-            std::thread::spawn(move || crate::connection::await_api(&app, endpoint, &stop));
+            let endpoint = super::connection::Endpoint::local(local, settings.share_address);
+            std::thread::spawn(move || super::connection::await_api(&app, endpoint, &stop));
         } else {
             std::thread::spawn(move || {
                 while !stop.load(Ordering::SeqCst) {
@@ -986,7 +986,7 @@ fn launch(
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(Duration::from_millis(300));
-            let Some(state) = state_app.try_state::<crate::AppState>() else {
+            let Some(state) = state_app.try_state::<super::AppState>() else {
                 break;
             };
             let mut guard = match state.session.lock() {

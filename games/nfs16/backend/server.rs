@@ -4,8 +4,9 @@
 
 //! Which bundled Afterhours server executable the launcher runs.
 //!
-//! Release builds always run the copy bundled next to the launcher, which
-//! `build.rs` checked against `server-pin.json`. Development builds may run
+//! Release builds always run the copy bundled in this game's folder beside
+//! the launcher (`games/nfs16/server`), which `build.rs` checked against
+//! `../server-pin.json`. Development builds may run
 //! another build named by `AFTERHOURS_EXE` instead: an `Afterhours.exe` built
 //! from an afterhours-2015 checkout (`cargo build -p nfs-afterhours-bundle`).
 //! A standalone `nfs-afterhours` takes the same commands but, without
@@ -15,8 +16,10 @@
 //! against a tester's saves.
 //!
 //! Distributions use `Afterhours2015Server.exe` to distinguish this
-//! process from unrelated games in desktop game detection. Existing packages
-//! with `Afterhours.exe` remain supported. Both names stay beside the launcher.
+//! process from unrelated games in desktop game detection. A copy from
+//! before games had folders of their own sits beside the launcher, under
+//! that name or as `Afterhours.exe`; both remain supported, after the
+//! game's folder.
 
 use crate::pin;
 use serde::Serialize;
@@ -28,10 +31,12 @@ use std::{
 /// Development override for the server executable.
 pub const OVERRIDE_ENV: &str = "AFTERHOURS_EXE";
 
-/// The pinned release, from `server-pin.json` via build.rs.
-pub const PINNED_REPOSITORY: &str = env!("AFTERHOURS_SERVER_REPOSITORY");
-pub const PINNED_TAG: &str = env!("AFTERHOURS_SERVER_TAG");
-pub const PINNED_SHA256: &str = env!("AFTERHOURS_SERVER_SHA256");
+/// The pinned release, from `../server-pin.json` via build.rs.
+pub const PINNED_REPOSITORY: &str = env!("GAME_NFS16_SERVER_REPOSITORY");
+pub const PINNED_TAG: &str = env!("GAME_NFS16_SERVER_TAG");
+pub const PINNED_SHA256: &str = env!("GAME_NFS16_SERVER_SHA256");
+/// The program's file name in the game's `server` folder, from `../game.json`.
+pub const BUNDLED_FILE: &str = env!("GAME_NFS16_SERVER_FILE");
 
 /// Whether this build honours `AFTERHOURS_EXE`.
 pub const OVERRIDE_ALLOWED: bool = cfg!(debug_assertions);
@@ -51,14 +56,17 @@ pub struct Server {
     pub source: Source,
 }
 
-/// The bundled executable's file name next to the launcher. Tauri strips
-/// the target triple from `externalBin` names when it installs them.
+/// The bundled executable's file name on this platform. The published
+/// program is a Windows one; elsewhere the name has no suffix, for tests.
 pub fn bundled_file_name() -> String {
-    format!(
-        "{}{}",
-        pin::BUNDLED_SERVER_STEM,
-        std::env::consts::EXE_SUFFIX
-    )
+    let stem = BUNDLED_FILE.strip_suffix(".exe").unwrap_or(BUNDLED_FILE);
+    format!("{stem}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// Where the bundled executable sits, from the launcher's folder: in this
+/// game's own folder.
+pub fn bundled_path(launcher_dir: &Path) -> PathBuf {
+    launcher_dir.join(pin::server_file(super::ID, &bundled_file_name()))
 }
 
 /// Decide which executable to run. Pure apart from checking that the
@@ -82,13 +90,15 @@ pub fn resolve(
             ))
         };
     }
+    // The game's own folder first; then where earlier versions kept it,
+    // beside the launcher, under its distribution name or the server's own.
     let bundled = launcher_dir.and_then(|dir| {
         [
-            bundled_file_name(),
-            format!("Afterhours{}", std::env::consts::EXE_SUFFIX),
+            bundled_path(dir),
+            dir.join(bundled_file_name()),
+            dir.join(format!("Afterhours{}", std::env::consts::EXE_SUFFIX)),
         ]
         .into_iter()
-        .map(|name| dir.join(name))
         .find(|path| path.is_file())
     });
     match bundled {
@@ -192,7 +202,7 @@ pub fn info() -> ServerInfo {
             .ok()
             .map(|actual| actual == PINNED_SHA256);
     }
-    match crate::cli::run_raw(
+    match super::cli::run_raw(
         &server.path,
         &["--version".to_owned()],
         std::time::Duration::from_secs(10),
@@ -210,7 +220,7 @@ pub fn info() -> ServerInfo {
     }
     // v0.3.0 has no `version` command and refuses it; that is no capabilities.
     let args = ["version".to_owned(), "--json".to_owned()];
-    if let Ok(output) = crate::cli::run_raw(&server.path, &args, std::time::Duration::from_secs(10))
+    if let Ok(output) = super::cli::run_raw(&server.path, &args, std::time::Duration::from_secs(10))
         && output.code == Some(0)
     {
         info.capabilities = parse_capabilities(&output.stdout);
@@ -238,10 +248,13 @@ mod tests {
         assert!(pin::is_release_tag(PINNED_TAG));
         assert!(pin::is_sha256_hex(PINNED_SHA256));
         assert!(PINNED_REPOSITORY.contains('/'));
-        let text = include_str!("../../server-pin.json");
+        let text = include_str!("../server-pin.json");
         let pinned = pin::Pin::parse(text).unwrap();
         assert_eq!(pinned.tag, PINNED_TAG);
         assert_eq!(pinned.executable_sha256, PINNED_SHA256);
+        let game = pin::GameManifest::parse(include_str!("../game.json")).unwrap();
+        assert_eq!(game.server.unwrap().file, BUNDLED_FILE);
+        assert_eq!(BUNDLED_FILE, "Afterhours2015Server.exe");
     }
 
     #[test]
@@ -275,8 +288,17 @@ mod tests {
     #[test]
     fn the_bundled_copy_is_used_unless_a_development_override_names_a_file() {
         let dir = temp("resolve");
-        let bundled = dir.join(bundled_file_name());
+        let bundled = bundled_path(&dir);
+        assert!(
+            bundled.ends_with(
+                Path::new("games")
+                    .join("nfs16")
+                    .join("server")
+                    .join(bundled_file_name())
+            )
+        );
         let other = dir.join("nfs-afterhours-dev");
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
         std::fs::write(&bundled, b"x").unwrap();
         std::fs::write(&other, b"x").unwrap();
 
@@ -305,6 +327,22 @@ mod tests {
         let missing = resolve(None, true, Some(&dir)).unwrap_err();
         assert!(missing.contains("bundled") || missing.contains(OVERRIDE_ENV));
         assert!(resolve(None, true, None).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_games_own_folder_comes_before_a_copy_left_beside_the_launcher() {
+        let dir = temp("own-folder");
+        let own = bundled_path(&dir);
+        let beside = dir.join(bundled_file_name());
+        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+        std::fs::write(&own, b"this version").unwrap();
+        std::fs::write(&beside, b"an earlier version").unwrap();
+        assert_eq!(resolve(None, false, Some(&dir)).unwrap().path, own);
+
+        // An installation from before games had folders still works.
+        std::fs::remove_file(&own).unwrap();
+        assert_eq!(resolve(None, false, Some(&dir)).unwrap().path, beside);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

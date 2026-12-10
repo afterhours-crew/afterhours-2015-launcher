@@ -9,9 +9,9 @@
 //! PC's own), newest last, bounded. Each line goes to the window as well,
 //! as a `Launcher` row of the Server screen's log.
 
-use crate::{cli::OutputLine, data};
+use super::{cli::OutputLine, data};
 use std::{path::PathBuf, time::SystemTime};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 /// The folder under the app's config directory.
 pub const DIR: &str = "servers";
@@ -26,7 +26,7 @@ pub const MAX_READ: u64 = MAX_BYTES;
 
 /// A log key: an entry id or `this-pc`.
 pub fn is_key(key: &str) -> bool {
-    key == crate::servers::THIS_PC
+    key == super::servers::THIS_PC
         || (key.len() == 16
             && key
                 .bytes()
@@ -37,11 +37,7 @@ fn path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
     if !is_key(key) {
         return Err("Not a server.".into());
     }
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("no config directory: {e}"))?;
-    Ok(dir.join(DIR).join(format!("{key}.log")))
+    Ok(super::config_path(app, DIR)?.join(format!("{key}.log")))
 }
 
 fn clean(text: &str) -> String {

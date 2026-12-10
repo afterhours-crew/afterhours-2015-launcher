@@ -17,7 +17,7 @@
 //! module reads only those names, never a path the window sends. Links are
 //! not followed, and a file is read up to the server's own log bound.
 
-use crate::{cli, data, server, settings::Settings};
+use super::{cli, data, server, settings::Settings};
 use serde::Serialize;
 use std::{
     io::Read,
@@ -159,7 +159,7 @@ pub fn read_session_file(data: &Path, id: &str, name: &str) -> Result<SessionFil
     })
 }
 
-pub(crate) fn settings_of(state: &State<'_, crate::AppState>) -> Settings {
+pub(crate) fn settings_of(state: &State<'_, super::AppState>) -> Settings {
     state.settings()
 }
 
@@ -170,7 +170,7 @@ const MAX_FILE_RECORD: usize = 12 * 1024 * 1024;
 
 /// One read through the server's API; an unreachable server says so.
 async fn api_read(
-    endpoint: crate::connection::Endpoint,
+    endpoint: super::connection::Endpoint,
     path: String,
     max: usize,
 ) -> Result<cli::CliResult, String> {
@@ -204,7 +204,7 @@ async fn run_read(args: Vec<String>) -> Result<cli::CliResult, String> {
 /// Story belongs to the selected server, including when it is another PC.
 /// Never substitute this PC's save when that server cannot answer.
 #[tauri::command]
-pub async fn story(state: State<'_, crate::AppState>) -> Result<cli::CliResult, String> {
+pub async fn story(state: State<'_, super::AppState>) -> Result<cli::CliResult, String> {
     match story_source(&settings_of(&state))? {
         StorySource::Remote(endpoint) => api_read(endpoint, "/v1/story".into(), MAX_RECORD).await,
         StorySource::Local(args) => run_read(args).await,
@@ -213,12 +213,12 @@ pub async fn story(state: State<'_, crate::AppState>) -> Result<cli::CliResult, 
 
 enum StorySource {
     Local(Vec<String>),
-    Remote(crate::connection::Endpoint),
+    Remote(super::connection::Endpoint),
 }
 
 fn story_source(settings: &Settings) -> Result<StorySource, String> {
     if let Some(remote) = settings.server.as_ref() {
-        return crate::connection::Endpoint::remote(remote).map(StorySource::Remote);
+        return super::connection::Endpoint::remote(remote).map(StorySource::Remote);
     }
     // The local command reads the selected save and actual writer/session locks,
     // including while the server runs. A remembered API address is not evidence
@@ -242,14 +242,14 @@ fn profile_source(
         profile_args(settings, account_id)?
     };
     if let Some(remote) = &settings.server {
-        return crate::connection::Endpoint::remote(remote).map(StorySource::Remote);
+        return super::connection::Endpoint::remote(remote).map(StorySource::Remote);
     }
     Ok(StorySource::Local(args))
 }
 
 #[tauri::command]
 pub async fn profile(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     account_id: Option<String>,
 ) -> Result<cli::CliResult, String> {
     match profile_source(&settings_of(&state), account_id.as_deref(), false)? {
@@ -264,7 +264,7 @@ pub async fn profile(
 
 /// `profile --list --json` follows the same selected-save boundary.
 #[tauri::command]
-pub async fn profile_list(state: State<'_, crate::AppState>) -> Result<cli::CliResult, String> {
+pub async fn profile_list(state: State<'_, super::AppState>) -> Result<cli::CliResult, String> {
     match profile_source(&settings_of(&state), None, true)? {
         StorySource::Local(args) => run_read(args).await,
         StorySource::Remote(endpoint) => {
@@ -275,7 +275,7 @@ pub async fn profile_list(state: State<'_, crate::AppState>) -> Result<cli::CliR
 
 /// `sessions --json`.
 #[tauri::command]
-pub async fn sessions(state: State<'_, crate::AppState>) -> Result<cli::CliResult, String> {
+pub async fn sessions(state: State<'_, super::AppState>) -> Result<cli::CliResult, String> {
     if let Some(endpoint) = state.server_endpoint() {
         return api_read(endpoint, "/v1/sessions".into(), MAX_RECORD).await;
     }
@@ -285,7 +285,7 @@ pub async fn sessions(state: State<'_, crate::AppState>) -> Result<cli::CliResul
 /// One file of one session folder, for the log viewer.
 #[tauri::command]
 pub async fn session_file(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: String,
     name: String,
 ) -> Result<SessionFileText, String> {
@@ -310,7 +310,7 @@ pub async fn session_file(
 #[tauri::command]
 pub fn open_session_folder(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: String,
 ) -> Result<(), String> {
     let data =
@@ -329,7 +329,7 @@ mod tests {
     fn stopped_local_api_does_not_hide_the_selected_story_save() {
         let settings = Settings {
             data_dir: Some(PathBuf::from("D:/selected-save")),
-            local_api: Some(crate::settings::LocalApi {
+            local_api: Some(super::super::settings::LocalApi {
                 port: 1,
                 token: "a".repeat(64),
             }),
@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn remote_story_never_falls_back_to_the_local_save() {
         let mut settings = Settings {
-            server: Some(crate::settings::RemoteServer {
+            server: Some(super::super::settings::RemoteServer {
                 url: "http://192.0.2.1:32123".into(),
                 token: "a".repeat(64),
             }),
@@ -363,7 +363,7 @@ mod tests {
     fn remembered_local_api_cannot_intercept_profile_or_save_list_refresh() {
         let settings = Settings {
             data_dir: Some(PathBuf::from("D:/selected-save")),
-            local_api: Some(crate::settings::LocalApi {
+            local_api: Some(super::super::settings::LocalApi {
                 port: 1,
                 token: "a".repeat(64),
             }),
@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn remote_profiles_and_save_list_never_substitute_local_data() {
         let mut settings = Settings {
-            server: Some(crate::settings::RemoteServer {
+            server: Some(super::super::settings::RemoteServer {
                 url: "http://192.0.2.1:32123".into(),
                 token: "a".repeat(64),
             }),

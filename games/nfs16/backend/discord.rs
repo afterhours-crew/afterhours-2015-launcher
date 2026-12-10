@@ -10,7 +10,7 @@ mod helper;
 mod worker;
 pub(crate) use helper::entry;
 
-use crate::{cli, settings::Settings};
+use super::{cli, settings::Settings};
 use discord_presence::models::ActivityType;
 use serde::{Deserialize, Serialize};
 use std::{

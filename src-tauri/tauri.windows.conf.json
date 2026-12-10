@@ -3,11 +3,11 @@
   "mainBinaryName": "Afterhours2015Launcher",
   "bundle": {
     "targets": ["nsis"],
-    "externalBin": ["binaries/Afterhours2015Server"],
     "resources": {
-      "binaries/afterhours-server/LICENSE": "afterhours-server/LICENSE",
-      "binaries/afterhours-server/THIRD-PARTY-NOTICES.txt": "afterhours-server/THIRD-PARTY-NOTICES.txt",
-      "binaries/afterhours-server/build-info.json": "afterhours-server/build-info.json"
+      "binaries/games/nfs16/server/Afterhours2015Server.exe": "games/nfs16/server/Afterhours2015Server.exe",
+      "binaries/games/nfs16/server/LICENSE": "games/nfs16/server/LICENSE",
+      "binaries/games/nfs16/server/THIRD-PARTY-NOTICES.txt": "games/nfs16/server/THIRD-PARTY-NOTICES.txt",
+      "binaries/games/nfs16/server/build-info.json": "games/nfs16/server/build-info.json"
     }
   }
 }

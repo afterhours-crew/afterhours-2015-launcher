@@ -17,7 +17,7 @@
 //! session outlives a closed or crashed window and a reopened one
 //! reconnects.
 
-use crate::cli::{self, CliResult, Forward, OutputLine};
+use super::cli::{self, CliResult, Forward, OutputLine};
 use serde::Deserialize;
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -104,7 +104,7 @@ impl Endpoint {
 
     /// Your server on another PC, as saved in the settings. Its session is
     /// not known until it answers, so `id` is empty.
-    pub fn remote(server: &crate::settings::RemoteServer) -> Result<Self, String> {
+    pub fn remote(server: &super::settings::RemoteServer) -> Result<Self, String> {
         Self::from_record(&ApiRecord {
             version: 1,
             id: String::new(),
@@ -117,7 +117,7 @@ impl Endpoint {
     /// on `127.0.0.1`, or on this PC's network address while the server
     /// is shared, since a `--listen` session binds its API there and
     /// nowhere else.
-    pub fn local(api: &crate::settings::LocalApi, share: Option<std::net::Ipv4Addr>) -> Self {
+    pub fn local(api: &super::settings::LocalApi, share: Option<std::net::Ipv4Addr>) -> Self {
         let ip = share.unwrap_or(std::net::Ipv4Addr::LOCALHOST);
         Self {
             id: String::new(),
@@ -542,7 +542,7 @@ pub fn answers(endpoint: &Endpoint) -> bool {
 /// connection, until the session ends.
 pub fn follow(app: &AppHandle, endpoint: Endpoint) {
     let stop = Arc::new(AtomicBool::new(false));
-    if let Some(state) = app.try_state::<crate::AppState>()
+    if let Some(state) = app.try_state::<super::AppState>()
         && let Ok(mut current) = state.connection.lock()
     {
         *current = Some(Live {
@@ -554,14 +554,14 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
     std::thread::spawn(move || {
         let mut last_status = None;
         let (key, name) = app
-            .try_state::<crate::AppState>()
-            .map(|state| crate::servers::label_for(&state, &endpoint))
-            .unwrap_or_else(|| (crate::servers::THIS_PC.to_owned(), "server".to_owned()));
+            .try_state::<super::AppState>()
+            .map(|state| super::servers::label_for(&state, &endpoint))
+            .unwrap_or_else(|| (super::servers::THIS_PC.to_owned(), "server".to_owned()));
         let mut opened = 0u32;
         loop {
             if let Ok(reader) = endpoint.open_events() {
                 opened += 1;
-                crate::connlog::record(
+                super::connlog::record(
                     &app,
                     &key,
                     &if opened == 1 {
@@ -580,7 +580,7 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
             std::thread::sleep(Duration::from_millis(500));
         }
         if !stop.load(Ordering::SeqCst) {
-            crate::connlog::record(
+            super::connlog::record(
                 &app,
                 &key,
                 &if has_ended(&last_status) {
@@ -591,7 +591,7 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
                 String::new(),
             );
         }
-        let Some(state) = app.try_state::<crate::AppState>() else {
+        let Some(state) = app.try_state::<super::AppState>() else {
             return;
         };
         if let Ok(mut current) = state.connection.lock()
@@ -654,7 +654,7 @@ pub enum ClosePlan {
 /// stops: one is followed and the settings choose no server on another PC.
 /// A chosen server is never this PC's own, whatever its address (a test may
 /// run the "other PC" on loopback), so closing leaves it running.
-pub fn follows_own(server: Option<&crate::settings::RemoteServer>, followed: bool) -> bool {
+pub fn follows_own(server: Option<&super::settings::RemoteServer>, followed: bool) -> bool {
     server.is_none() && followed
 }
 
@@ -672,8 +672,8 @@ pub enum CloseChoice {
 /// A server that is not shared is stopped, as decided on 2026-10-20: nothing
 /// else uses it. A shared one may be in use by your other PCs, so the
 /// remembered choice decides, or the person is asked.
-pub fn close_choice(shared: bool, action: crate::servers::CloseAction) -> CloseChoice {
-    use crate::servers::CloseAction;
+pub fn close_choice(shared: bool, action: super::servers::CloseAction) -> CloseChoice {
+    use super::servers::CloseAction;
     match (shared, action) {
         (false, _) | (true, CloseAction::Stop) => CloseChoice::Stop,
         (true, CloseAction::Keep) => CloseChoice::Keep,
@@ -698,7 +698,7 @@ pub fn close_plan(window_session: Option<bool>, following: bool, closing: bool) 
 /// stays open and says so.
 pub fn stop_then_close(app: AppHandle) {
     std::thread::spawn(move || {
-        let Some(state) = app.try_state::<crate::AppState>() else {
+        let Some(state) = app.try_state::<super::AppState>() else {
             return;
         };
         let settings = state.settings();
@@ -767,7 +767,7 @@ mod tests {
         // Another PC's server on the network is reached the same way.
         let other = Endpoint::from_record(&record("http://192.168.1.5:53111", TOKEN)).unwrap();
         assert!(!other.is_local());
-        let saved = crate::settings::RemoteServer {
+        let saved = super::super::settings::RemoteServer {
             url: " http://192.168.1.5:61000/ ".into(),
             token: format!(
                 "{TOKEN}
@@ -1112,7 +1112,7 @@ mod tests {
     #[ignore = "needs a running server session"]
     fn a_real_session_is_followed_and_stopped_through_its_api() {
         let data = std::env::var_os("AFTERHOURS_E2E_DATA").expect("AFTERHOURS_E2E_DATA");
-        let settings = crate::settings::Settings {
+        let settings = super::super::settings::Settings {
             data_dir: Some(data.into()),
             ..Default::default()
         };
@@ -1127,7 +1127,7 @@ mod tests {
             "{info:?}"
         );
         // Settings and the profile: the commands' records, through the API.
-        let exe = crate::server::current().unwrap().path;
+        let exe = super::super::server::current().unwrap().path;
         let command = |args: Vec<String>| cli::run_json(&exe, &args, Duration::from_secs(30));
         let read = cli::settings_args(&settings, None, None).unwrap();
         let original = endpoint.settings(None).expect("the API serves settings");
@@ -1149,7 +1149,8 @@ mod tests {
             Some(CliResult::Ok { .. })
         ));
         let profile = endpoint.profile(Duration::from_secs(30));
-        let expected = command(crate::reads::profile_args(&settings, None).unwrap()).unwrap();
+        let expected =
+            command(super::super::reads::profile_args(&settings, None).unwrap()).unwrap();
         match &expected {
             CliResult::Ok { .. } => assert_eq!(profile.as_ref(), Some(&expected)),
             CliResult::Error { .. } => {
@@ -1238,7 +1239,7 @@ mod tests {
         use ClosePlan::*;
         // Live check 2026-10-21: the "other PC" ran on 127.0.0.1 and closing
         // a window that followed it stopped it.
-        let chosen = crate::settings::RemoteServer {
+        let chosen = super::super::settings::RemoteServer {
             url: "http://127.0.0.1:61234".into(),
             token: TOKEN.into(),
         };

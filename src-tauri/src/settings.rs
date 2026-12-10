@@ -2,155 +2,38 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the window remembers between runs: where the game is, where the
-//! data directory is, the driver name, how updates are handled and which
-//! server version last ran. Stored as one JSON file in the app's config
-//! directory. A missing, damaged or unknown file yields defaults.
+//! What the launcher remembers between runs, in one JSON file in the app's
+//! config directory: its own settings at the top (how updates are handled,
+//! how often it has been opened) and each game's settings under
+//! `games.<id>`, which only that game's backend reads and writes. A missing
+//! or damaged file yields defaults.
+//!
+//! Before games had modules the file held one game's settings at the top,
+//! beside the launcher's. Such a file is read as it is: what the launcher
+//! does not know at the top is kept, and the game that was the only one then
+//! takes it as its settings ([`Store::game`] with `legacy`). The next save
+//! writes that game's settings under its id and the top is the launcher's
+//! alone from then on.
 
-use crate::detect::{GameFolder, GameSource};
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{AppHandle, Manager, Runtime, State};
 
+/// The launcher's own settings: the top of `settings.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Settings {
-    /// Installed Need for Speed (2015) directory.
-    pub game_dir: Option<PathBuf>,
-    /// Data directory; `None` means the server's own default
-    /// (`%LOCALAPPDATA%\Afterhours2015` on Windows).
-    pub data_dir: Option<PathBuf>,
-    /// Display name for the first account.
-    pub player_name: Option<String>,
-    /// Avatar color name from the design system's six, shown in the header.
-    pub avatar: Option<String>,
-    /// The first-run wizard has been completed once.
-    pub first_run_done: bool,
+pub struct LauncherSettings {
     pub updates: UpdateSettings,
-    /// Explicit opt-in to sharing basic local activity with the Discord client.
-    pub discord_presence: bool,
-    /// Server tag of the last session this launcher started. A different
-    /// bundled tag means an update arrived since, and the first start may
-    /// rebuild the content cache.
-    pub last_server_tag: Option<String>,
-    /// Your server on another PC on your network, reached through its API;
-    /// `None` is this PC's own server, which the launcher starts and stops.
-    pub server: Option<RemoteServer>,
-    /// This PC's own server's API, as the launcher starts it: the port and
-    /// token it chooses, so it reaches its own server by address and token
-    /// exactly as it reaches one on another PC. Created the first time it
-    /// starts a server with the API.
-    pub local_api: Option<LocalApi>,
-    /// This PC's network address when your other PCs may use this server:
-    /// the launcher then starts it with `--server-only --listen <address>`.
-    /// `None` keeps it on this PC only.
-    pub share_address: Option<std::net::Ipv4Addr>,
-    /// How many times the window has opened, for the Garage's occasional
-    /// support line (src/lib/state/support.ts decides when).
+    /// How many times the window has opened, for the occasional support
+    /// line (src/lib/state/support.ts decides when).
     pub launches: u32,
-    /// When the Garage last showed the support line, UTC; `None` never.
+    /// When the support line was last shown, UTC; `None` never.
     pub support_shown_utc: Option<String>,
-    /// The Frosty Mod Manager folder the player picked, so the game's Mods
-    /// section can read the mod files in its `Mods\NFS16`. Only read.
-    pub frosty_dir: Option<PathBuf>,
-    /// The Frosty mod pack the game starts with (a folder in the game's
-    /// ModData, picked on the Mods section); `None` plays without mods.
-    /// Passed as `--mod-pack` to sessions that start the game here.
-    pub mod_pack: Option<String>,
-}
-
-/// This PC's IPv4 address on its network: the source a UDP socket would
-/// use toward a documentation address (connecting one sends nothing).
-pub fn this_pc_address() -> Option<std::net::Ipv4Addr> {
-    let socket = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    socket.connect(("192.0.2.1", 9)).ok()?;
-    match socket.local_addr().ok()?.ip() {
-        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip),
-        _ => None,
-    }
-}
-
-/// Let your other PCs use this PC's server, or keep it on this PC only.
-/// Takes effect when the server next starts; refused while it runs.
-#[tauri::command]
-pub fn set_sharing(
-    app: AppHandle,
-    state: State<'_, crate::AppState>,
-    enabled: bool,
-) -> Result<Settings, String> {
-    if state.window_session_runs() {
-        return Err("Stop your server first; sharing changes when it starts.".into());
-    }
-    let share_address = if enabled {
-        Some(this_pc_address().ok_or("This PC has no network address to share on.")?)
-    } else {
-        None
-    };
-    let mut current = state
-        .settings
-        .lock()
-        .map_err(|_| "settings state poisoned")?;
-    let next = Settings {
-        share_address,
-        ..current.clone()
-    };
-    write(&file(&app)?, &next)?;
-    *current = next;
-    Ok(effective(&current, &state.game_folder(&current)))
-}
-
-/// The API address and token the launcher gives its own server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LocalApi {
-    pub port: u16,
-    /// 64 lowercase hexadecimal characters from the system's random source.
-    pub token: String,
-}
-
-impl LocalApi {
-    /// A free loopback port and a new token.
-    pub fn new() -> Result<Self, String> {
-        let port = std::net::TcpListener::bind(("127.0.0.1", 0))
-            .and_then(|listener| listener.local_addr())
-            .map_err(|e| format!("No free port for your server's API: {e}"))?
-            .port();
-        let mut bytes = [0u8; 32];
-        getrandom::getrandom(&mut bytes)
-            .map_err(|e| format!("No random source for your server's token: {e}"))?;
-        Ok(Self {
-            port,
-            token: bytes.iter().map(|b| format!("{b:02x}")).collect(),
-        })
-    }
-}
-
-/// This PC's own server's API, created and saved on first use.
-pub fn ensure_local_api(app: &AppHandle, state: &crate::AppState) -> Result<LocalApi, String> {
-    let mut current = state
-        .settings
-        .lock()
-        .map_err(|_| "settings state poisoned")?;
-    if let Some(api) = &current.local_api {
-        return Ok(api.clone());
-    }
-    let api = LocalApi::new()?;
-    let next = Settings {
-        local_api: Some(api.clone()),
-        ..current.clone()
-    };
-    write(&file(app)?, &next)?;
-    *current = next;
-    Ok(api)
-}
-
-/// A server on another PC: what its `api --json` prints there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RemoteServer {
-    /// `http://<IPv4 address>:<port>`, started there with `serve
-    /// --server-only --api --listen <address> --api-port <port>`.
-    pub url: String,
-    /// Its API token: 64 lowercase hexadecimal characters.
-    pub token: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,300 +56,378 @@ pub enum UpdateMode {
     Off,
 }
 
-fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("no config directory: {e}"))?;
-    Ok(dir.join("settings.json"))
+/// The keys of [`LauncherSettings`] at the top of the file.
+const LAUNCHER_KEYS: [&str; 3] = ["updates", "launches", "support_shown_utc"];
+const GAMES_KEY: &str = "games";
+
+/// A preview installation has its own Tauri identifier and never updates
+/// itself; each game keeps the rest of a preview apart (its own data).
+pub const PREVIEW_IDENTIFIER: &str = "crew.afterhours.launcher.prologue-preview";
+
+/// `settings.json` as it is held: the launcher's settings, each game's
+/// slice, and whatever else an older file kept at the top.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Document {
+    launcher: LauncherSettings,
+    games: BTreeMap<String, Value>,
+    /// Top-level keys the launcher does not know: one game's settings, from
+    /// a file written before games had modules.
+    legacy: Map<String, Value>,
+    /// The game that took `legacy` as its settings; its next save drops it.
+    legacy_owner: Option<String>,
 }
 
-/// Read settings from disk; a missing or unreadable file yields defaults.
-pub fn load(app: &AppHandle) -> Result<Settings, Box<dyn std::error::Error>> {
-    let path = file(app)?;
-    Ok(for_distribution(
-        read(&path),
-        &app.config().identifier,
-        &app.path().app_local_data_dir()?,
-    ))
-}
-
-/// A preview installation has its own Tauri identifier and server data. Never
-/// fall back to the production server directory when its settings are absent.
-fn for_distribution(mut settings: Settings, identifier: &str, local_data: &Path) -> Settings {
-    if identifier == "crew.afterhours.launcher.prologue-preview" {
-        settings
-            .data_dir
-            .get_or_insert_with(|| local_data.join("server"));
-        settings.updates.mode = UpdateMode::Off;
+impl Document {
+    fn parse(bytes: &[u8]) -> Document {
+        let Ok(Value::Object(mut top)) = serde_json::from_slice::<Value>(bytes) else {
+            return Document::default();
+        };
+        let games = match top.remove(GAMES_KEY) {
+            Some(Value::Object(games)) => games.into_iter().collect(),
+            _ => BTreeMap::new(),
+        };
+        let mut own = Map::new();
+        for key in LAUNCHER_KEYS {
+            if let Some(value) = top.remove(key) {
+                own.insert(key.to_owned(), value);
+            }
+        }
+        Document {
+            launcher: serde_json::from_value(Value::Object(own)).unwrap_or_default(),
+            games,
+            legacy: top,
+            legacy_owner: None,
+        }
     }
-    settings
+
+    fn to_value(&self) -> Result<Value, String> {
+        let Value::Object(mut top) =
+            serde_json::to_value(&self.launcher).map_err(|e| e.to_string())?
+        else {
+            return Err("the launcher's settings are not an object".into());
+        };
+        // Until a game has taken them, an older file's keys stay where they were.
+        for (key, value) in &self.legacy {
+            top.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+        top.insert(
+            GAMES_KEY.to_owned(),
+            Value::Object(self.games.clone().into_iter().collect()),
+        );
+        Ok(Value::Object(top))
+    }
 }
 
-pub(crate) fn read(path: &Path) -> Settings {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// The settings file and its contents, shared by the launcher and every
+/// game's backend. One lock, one writer.
+pub struct Store {
+    path: PathBuf,
+    /// The launcher never updates itself in a preview installation.
+    preview: bool,
+    document: Mutex<Document>,
 }
 
-pub(crate) fn write(path: &Path, settings: &Settings) -> Result<(), String> {
+impl Store {
+    /// Read `path`; a missing or unreadable file yields defaults.
+    pub fn open(path: PathBuf, identifier: &str) -> Store {
+        let document = std::fs::read(&path)
+            .map(|bytes| Document::parse(&bytes))
+            .unwrap_or_default();
+        Store {
+            path,
+            preview: identifier == PREVIEW_IDENTIFIER,
+            document: Mutex::new(document),
+        }
+    }
+
+    fn for_distribution(&self, mut settings: LauncherSettings) -> LauncherSettings {
+        if self.preview {
+            settings.updates.mode = UpdateMode::Off;
+        }
+        settings
+    }
+
+    /// The launcher's own settings.
+    pub fn launcher(&self) -> LauncherSettings {
+        let stored = self
+            .document
+            .lock()
+            .map(|document| document.launcher.clone())
+            .unwrap_or_default();
+        self.for_distribution(stored)
+    }
+
+    pub fn save_launcher(&self, settings: LauncherSettings) -> Result<LauncherSettings, String> {
+        let settings = self.for_distribution(settings);
+        let mut document = self
+            .document
+            .lock()
+            .map_err(|_| "settings state poisoned")?;
+        let mut next = document.clone();
+        next.launcher = settings.clone();
+        write(&self.path, &next.to_value()?)?;
+        *document = next;
+        Ok(settings)
+    }
+
+    /// The settings of game `id`: its own slice. With `legacy`, a game that
+    /// was the launcher's only one before games had modules also takes what
+    /// an older file kept at the top, when it has no slice yet. Anything
+    /// unreadable yields the game's defaults.
+    pub fn game<T: DeserializeOwned + Default>(&self, id: &str, legacy: bool) -> T {
+        let Ok(mut document) = self.document.lock() else {
+            return T::default();
+        };
+        if let Some(slice) = document.games.get(id) {
+            return serde_json::from_value(slice.clone()).unwrap_or_default();
+        }
+        if legacy && !document.legacy.is_empty() && document.legacy_owner.is_none() {
+            document.legacy_owner = Some(id.to_owned());
+            return serde_json::from_value(Value::Object(document.legacy.clone()))
+                .unwrap_or_default();
+        }
+        T::default()
+    }
+
+    /// Save game `id`'s settings under `games.<id>`.
+    pub fn save_game<T: Serialize>(&self, id: &str, settings: &T) -> Result<(), String> {
+        let slice = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+        let mut document = self
+            .document
+            .lock()
+            .map_err(|_| "settings state poisoned")?;
+        let mut next = document.clone();
+        next.games.insert(id.to_owned(), slice);
+        // The game that read the older file's top now has its own slice.
+        if next.legacy_owner.as_deref() == Some(id) {
+            next.legacy.clear();
+            next.legacy_owner = None;
+        }
+        write(&self.path, &next.to_value()?)?;
+        *document = next;
+        Ok(())
+    }
+}
+
+fn write(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let temporary = path.with_extension("json.tmp");
-    let bytes = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
     std::fs::write(&temporary, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&temporary, path).map_err(|e| e.to_string())
 }
 
-/// The settings in use: the game folder is the one `folder` decided
-/// ([`detect::game_folder`]), so while the launcher sits in the game folder
-/// that folder is used, whatever is saved.
-pub fn effective(stored: &Settings, folder: &GameFolder) -> Settings {
-    Settings {
-        game_dir: folder.path.clone(),
-        ..stored.clone()
+/// The settings store, opened the first time it is asked for: a game's
+/// backend may need it before the launcher's own set-up has run.
+pub fn store<R: Runtime>(app: &AppHandle<R>) -> Result<State<'_, Store>, String> {
+    if app.try_state::<Store>().is_none() {
+        let dir = app
+            .path()
+            .app_config_dir()
+            .map_err(|e| format!("no config directory: {e}"))?;
+        app.manage(Store::open(
+            dir.join("settings.json"),
+            &app.config().identifier,
+        ));
     }
+    Ok(app.state::<Store>())
 }
 
-/// What to save from the window's `incoming` settings. While the launcher
-/// sits in the game folder the window cannot choose another one, and the
-/// saved game folder is kept as it was for when the launcher runs from
-/// elsewhere again.
-pub fn to_store(incoming: Settings, stored: &Settings, folder: &GameFolder) -> Settings {
-    match folder.source {
-        GameSource::LauncherFolder => Settings {
-            game_dir: stored.game_dir.clone(),
-            ..incoming
-        },
-        GameSource::Settings | GameSource::None => incoming,
-    }
+// Commands share one name space across the launcher and its games' backends,
+// so the launcher's own say whose they are.
+#[tauri::command]
+pub fn launcher_settings(app: AppHandle) -> Result<LauncherSettings, String> {
+    Ok(store(&app)?.launcher())
 }
 
 #[tauri::command]
-pub fn get_settings(state: State<'_, crate::AppState>) -> Settings {
-    state.settings()
-}
-
-#[tauri::command]
-pub fn save_settings(
+pub fn save_launcher_settings(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
-    settings: Settings,
-) -> Result<Settings, String> {
-    let mut current = state
-        .settings
-        .lock()
-        .map_err(|_| "settings state poisoned")?;
-    // The window never chooses this PC's API; keep the launcher's own.
-    let settings = Settings {
-        local_api: current.local_api.clone(),
-        ..settings
-    };
-    let stored = for_distribution(
-        to_store(settings, &current, &state.game_folder(&current)),
-        &app.config().identifier,
-        &app.path().app_local_data_dir().map_err(|e| e.to_string())?,
-    );
-    write(&file(&app)?, &stored)?;
-    *current = stored;
-    let saved = effective(&current, &state.game_folder(&current));
-    state.discord.configure(&saved);
-    // A new data folder brings its own pictures folder.
-    crate::images::allow(&app, &saved);
-    Ok(saved)
-}
-
-/// Use the server on another PC at `server` (checked first: its API must
-/// answer with that token), or this PC's own server again with `None`.
-/// Refused while this window's own session runs.
-#[tauri::command]
-pub async fn set_server(
-    app: AppHandle,
-    state: State<'_, crate::AppState>,
-    server: Option<RemoteServer>,
-) -> Result<Settings, String> {
-    if state.window_session_runs() {
-        return Err("Stop your server on this PC first.".into());
-    }
-    if let Some(remote) = &server {
-        let endpoint = crate::connection::Endpoint::remote(remote)?;
-        let info =
-            tauri::async_runtime::spawn_blocking(move || endpoint.request("GET", "/v1/info"))
-                .await
-                .map_err(|e| e.to_string())??;
-        if info.status != 200 {
-            return Err(info.message());
-        }
-    }
-    write_server(&app, &state, server)
-}
-
-/// Save which server the window reaches (`None`: this PC's own) and follow
-/// it from now on, without checking it; the Server screen checks first.
-pub fn write_server(
-    app: &AppHandle,
-    state: &crate::AppState,
-    server: Option<RemoteServer>,
-) -> Result<Settings, String> {
-    let saved = {
-        let mut current = state
-            .settings
-            .lock()
-            .map_err(|_| "settings state poisoned")?;
-        let next = Settings {
-            server,
-            ..current.clone()
-        };
-        write(&file(app)?, &next)?;
-        *current = next;
-        effective(&current, &state.game_folder(&current))
-    };
-    // Follow the chosen server from now on.
-    if let Ok(mut connection) = state.connection.lock() {
-        *connection = None;
-    }
-    Ok(saved)
+    settings: LauncherSettings,
+) -> Result<LauncherSettings, String> {
+    store(&app)?.save_launcher(settings)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
-    #[test]
-    fn preview_is_fresh_and_isolated_while_normal_defaults_and_choices_survive() {
-        let base = Path::new("preview-local-data");
-        let preview = for_distribution(
-            Settings::default(),
-            "crew.afterhours.launcher.prologue-preview",
-            base,
-        );
-        assert_eq!(preview.data_dir, Some(base.join("server")));
-        assert_eq!(preview.updates.mode, UpdateMode::Off);
-        assert!(!preview.first_run_done);
-        assert!(
-            preview.game_dir.is_none() && preview.local_api.is_none() && preview.server.is_none()
-        );
-        assert_eq!(
-            for_distribution(Settings::default(), "crew.afterhours.launcher", base),
-            Settings::default()
-        );
-        let chosen = Settings {
-            data_dir: Some(PathBuf::from("chosen-preview-save")),
-            first_run_done: true,
-            ..Settings::default()
-        };
-        let reopened = for_distribution(
-            chosen.clone(),
-            "crew.afterhours.launcher.prologue-preview",
-            base,
-        );
-        assert_eq!(reopened.data_dir, chosen.data_dir);
-        assert!(reopened.first_run_done);
+    /// A game's settings, as a game's backend would define them.
+    #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    struct Racer {
+        game_dir: Option<String>,
+        first_run_done: bool,
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("afterhours-settings-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("nested").join("settings.json")
+    }
+
+    fn on_disk(path: &Path) -> Value {
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 
     #[test]
-    fn settings_round_trip_and_tolerate_missing_or_broken_files() {
-        let dir =
-            std::env::temp_dir().join(format!("afterhours-gui-settings-{}", std::process::id()));
-        let path = dir.join("nested").join("settings.json");
-        assert_eq!(read(&path), Settings::default());
-        let settings = Settings {
-            game_dir: Some(PathBuf::from("F:\\EA Games\\Need for Speed")),
-            data_dir: None,
-            player_name: Some("Driver_01".into()),
-            avatar: Some("style".into()),
-            first_run_done: true,
-            discord_presence: true,
+    fn the_launchers_settings_round_trip_and_tolerate_missing_or_broken_files() {
+        let path = scratch("round-trip");
+        let store = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(store.launcher(), LauncherSettings::default());
+        let settings = LauncherSettings {
             updates: UpdateSettings {
                 mode: UpdateMode::Auto,
                 skipped_version: Some("0.2.0".into()),
             },
-            last_server_tag: Some("v0.3.0".into()),
-            server: Some(RemoteServer {
-                url: "http://192.168.1.20:61000".into(),
-                token: "a".repeat(64),
-            }),
-            local_api: Some(LocalApi::new().unwrap()),
-            share_address: Some([192, 168, 1, 20].into()),
             launches: 12,
             support_shown_utc: Some("2026-10-23T08:00:00Z".into()),
-            frosty_dir: Some(PathBuf::from("C:/Frosty Mod Manager")),
-            mod_pack: Some("Night Drive".into()),
         };
-        write(&path, &settings).unwrap();
-        assert_eq!(read(&path), settings);
-        // Files from before this setting use this PC's own server.
-        std::fs::write(&path, br#"{"first_run_done": true}"#).unwrap();
-        assert_eq!(read(&path).server, None);
-        assert!(!read(&path).discord_presence);
-        assert_eq!(read(&path).local_api, None);
-        assert_eq!(read(&path).share_address, None);
-        let a = LocalApi::new().unwrap();
-        let b = LocalApi::new().unwrap();
-        assert!(a.port != 0 && a.token.len() == 64 && a.token != b.token);
-        assert!(
-            a.token
-                .bytes()
-                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-        );
+        assert_eq!(store.save_launcher(settings.clone()).unwrap(), settings);
+        let reopened = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(reopened.launcher(), settings);
         // Files from before the support line count from zero.
-        std::fs::write(&path, br#"{"first_run_done": true}"#).unwrap();
-        assert_eq!(read(&path).launches, 0);
-        assert_eq!(read(&path).support_shown_utc, None);
+        std::fs::write(&path, br#"{"updates": {"mode": "off"}}"#).unwrap();
+        let older = Store::open(path.clone(), "crew.afterhours.launcher").launcher();
+        assert_eq!(older.updates.mode, UpdateMode::Off);
+        assert_eq!(older.launches, 0);
+        assert_eq!(older.support_shown_utc, None);
         std::fs::write(&path, b"{ not json").unwrap();
-        assert_eq!(read(&path), Settings::default());
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_launcher_folder_is_the_game_folder_in_use_but_never_saved() {
-        let launcher = Path::new("G:/Need for Speed");
-        let stored = Settings {
-            game_dir: Some(PathBuf::from("F:/EA Games/Need for Speed")),
-            player_name: Some("Driver".into()),
-            ..Settings::default()
-        };
-        let nfs16 = launcher.join(crate::detect::GAME_EXECUTABLE);
-        let in_game =
-            crate::detect::game_folder(Some(launcher), stored.game_dir.as_deref(), |p: &Path| {
-                p == nfs16
-            });
-        let elsewhere = crate::detect::game_folder(
-            Some(Path::new("C:/Programs/Afterhours")),
-            stored.game_dir.as_deref(),
-            |p: &Path| p == nfs16,
+        assert_eq!(
+            Store::open(path.clone(), "crew.afterhours.launcher").launcher(),
+            LauncherSettings::default()
         );
-
-        // In use: the launcher's folder, whatever is saved.
-        let used = effective(&stored, &in_game);
-        assert_eq!(used.game_dir.as_deref(), Some(launcher));
-        assert_eq!(used.player_name, stored.player_name);
-        // Elsewhere: the saved folder.
-        assert_eq!(effective(&stored, &elsewhere), stored);
-
-        // Saving from the window keeps the saved game folder while the
-        // launcher is in a game folder, and takes everything else.
-        let incoming = Settings {
-            game_dir: Some(launcher.to_path_buf()),
-            player_name: Some("Nova".into()),
-            ..stored.clone()
-        };
-        let saved = to_store(incoming.clone(), &stored, &in_game);
-        assert_eq!(saved.game_dir, stored.game_dir);
-        assert_eq!(saved.player_name.as_deref(), Some("Nova"));
-        assert_eq!(to_store(incoming.clone(), &stored, &elsewhere), incoming);
+        std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
     }
 
     #[test]
-    fn partial_files_fill_in_defaults_and_ask_is_the_default_mode() {
-        let parsed: Settings = serde_json::from_str(r#"{"player_name":"Nova"}"#).unwrap();
-        assert_eq!(parsed.player_name.as_deref(), Some("Nova"));
+    fn ask_is_the_default_mode_and_modes_are_lowercase() {
+        let parsed: LauncherSettings = serde_json::from_str(r#"{"launches":3}"#).unwrap();
         assert_eq!(parsed.updates.mode, UpdateMode::Ask);
         let json = serde_json::to_value(UpdateSettings::default()).unwrap();
         assert_eq!(json["mode"], "ask");
         let off: UpdateSettings = serde_json::from_str(r#"{"mode":"off"}"#).unwrap();
         assert_eq!(off.mode, UpdateMode::Off);
+    }
+
+    #[test]
+    fn each_game_keeps_its_own_slice_and_none_touches_anothers() {
+        let path = scratch("slices");
+        let store = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(store.game::<Racer>("racer", false), Racer::default());
+        let racer = Racer {
+            game_dir: Some("F:\\Games\\Racer".into()),
+            first_run_done: true,
+        };
+        store.save_game("racer", &racer).unwrap();
+        store
+            .save_game("kart", &json!({"track": "Bay", "first_run_done": false}))
+            .unwrap();
+        store
+            .save_launcher(LauncherSettings {
+                launches: 4,
+                ..LauncherSettings::default()
+            })
+            .unwrap();
+        let reopened = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(reopened.game::<Racer>("racer", false), racer);
+        assert_eq!(reopened.launcher().launches, 4);
+        assert_eq!(
+            on_disk(&path),
+            json!({
+                "updates": {"mode": "ask", "skipped_version": null},
+                "launches": 4,
+                "support_shown_utc": null,
+                "games": {
+                    "racer": {"game_dir": "F:\\Games\\Racer", "first_run_done": true},
+                    "kart": {"track": "Bay", "first_run_done": false},
+                },
+            })
+        );
+        // A slice that is not what the game expects yields its defaults.
+        std::fs::write(&path, br#"{"games": {"racer": "nonsense"}}"#).unwrap();
+        let broken = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(broken.game::<Racer>("racer", false), Racer::default());
+        std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_file_from_before_game_modules_becomes_its_games_slice_on_the_next_save() {
+        let path = scratch("legacy");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let old = json!({
+            "game_dir": "F:\\EA Games\\Need for Speed",
+            "first_run_done": true,
+            "player_name": "Driver_01",
+            "updates": {"mode": "auto", "skipped_version": "0.2.0"},
+            "launches": 12,
+        });
+        std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        let store = Store::open(path.clone(), "crew.afterhours.launcher");
+
+        // The launcher reads its own keys; a game that did not exist then gets nothing.
+        assert_eq!(store.launcher().updates.mode, UpdateMode::Auto);
+        assert_eq!(store.launcher().launches, 12);
+        assert_eq!(store.game::<Racer>("kart", false), Racer::default());
+        // The game that was the only one takes the rest, and only once.
+        let racer: Racer = store.game("racer", true);
+        assert_eq!(
+            racer,
+            Racer {
+                game_dir: Some("F:\\EA Games\\Need for Speed".into()),
+                first_run_done: true,
+            }
+        );
+        assert_eq!(store.game::<Racer>("boat", true), Racer::default());
+
+        // Saving the launcher's settings alone loses nothing of the older file.
+        store.save_launcher(store.launcher()).unwrap();
+        assert_eq!(on_disk(&path)["player_name"], "Driver_01");
+        assert_eq!(on_disk(&path)["game_dir"], "F:\\EA Games\\Need for Speed");
+        // Nor does another game's save.
+        store.save_game("kart", &json!({"track": "Bay"})).unwrap();
+        assert_eq!(on_disk(&path)["first_run_done"], true);
+
+        // The game's own save moves it under its id; the top is the launcher's.
+        store.save_game("racer", &racer).unwrap();
+        assert_eq!(
+            on_disk(&path),
+            json!({
+                "updates": {"mode": "auto", "skipped_version": "0.2.0"},
+                "launches": 12,
+                "support_shown_utc": null,
+                "games": {
+                    "racer": {"game_dir": "F:\\EA Games\\Need for Speed", "first_run_done": true},
+                    "kart": {"track": "Bay"},
+                },
+            })
+        );
+        let reopened = Store::open(path.clone(), "crew.afterhours.launcher");
+        assert_eq!(reopened.game::<Racer>("racer", true), racer);
+        std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_preview_installation_never_updates_itself() {
+        let path = scratch("preview");
+        let preview = Store::open(path.clone(), PREVIEW_IDENTIFIER);
+        assert_eq!(preview.launcher().updates.mode, UpdateMode::Off);
+        let saved = preview
+            .save_launcher(LauncherSettings {
+                updates: UpdateSettings {
+                    mode: UpdateMode::Auto,
+                    skipped_version: None,
+                },
+                ..LauncherSettings::default()
+            })
+            .unwrap();
+        assert_eq!(saved.updates.mode, UpdateMode::Off);
+        let normal = Store::open(scratch("preview-normal"), "crew.afterhours.launcher");
+        assert_eq!(normal.launcher(), LauncherSettings::default());
+        std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
     }
 }

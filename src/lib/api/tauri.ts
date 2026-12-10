@@ -35,9 +35,9 @@ export async function onEvent<T>(name: string, handler: (payload: T) => void): P
 
 export const api = {
   /** The launcher's own settings; each game keeps its own. */
-  getSettings: () => invoke<LauncherSettings>("get_settings"),
+  getSettings: () => invoke<LauncherSettings>("launcher_settings"),
   saveSettings: (settings: LauncherSettings) =>
-    invoke<LauncherSettings>("save_settings", { settings }),
+    invoke<LauncherSettings>("save_launcher_settings", { settings }),
   appInfo: () => invoke<LauncherInfo>("app_info"),
 };
 

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Checkpoint commands delegate ownership, backups and save writes to the server.
-use crate::{cli, server, settings::Settings};
+use super::{cli, server, settings::Settings};
 use std::time::Duration;
 use tauri::State;
 
@@ -78,13 +78,13 @@ async fn run(args: Vec<String>) -> Result<cli::CliResult, String> {
 }
 #[tauri::command]
 pub async fn story_preview(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     account_id: String,
     target: String,
     starter: Option<String>,
     restart: Option<bool>,
 ) -> Result<cli::CliResult, String> {
-    let settings = crate::reads::settings_of(&state);
+    let settings = super::reads::settings_of(&state);
     run(arguments(
         &settings,
         &account_id,
@@ -97,7 +97,7 @@ pub async fn story_preview(
 }
 #[tauri::command]
 pub async fn story_apply(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     account_id: String,
     target: String,
     expected_generation: String,
@@ -105,7 +105,7 @@ pub async fn story_apply(
     starter: Option<String>,
     restart: Option<bool>,
 ) -> Result<cli::CliResult, String> {
-    let settings = crate::reads::settings_of(&state);
+    let settings = super::reads::settings_of(&state);
     run(arguments(
         &settings,
         &account_id,
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn a_remote_selection_never_falls_back_to_a_local_account() {
         let settings = Settings {
-            server: Some(crate::settings::RemoteServer {
+            server: Some(super::super::settings::RemoteServer {
                 url: "http://192.0.2.1:4317".into(),
                 token: "a".repeat(64),
             }),

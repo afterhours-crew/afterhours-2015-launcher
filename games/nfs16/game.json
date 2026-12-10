@@ -1,0 +1,6 @@
+{
+  "server": {
+    "file": "Afterhours2015Server.exe",
+    "notices": ["LICENSE", "THIRD-PARTY-NOTICES.txt", "build-info.json"]
+  }
+}

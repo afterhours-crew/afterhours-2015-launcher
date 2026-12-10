@@ -11,7 +11,8 @@
 //! bundled server. It writes nothing else in the data directory: setup,
 //! accounts, sessions and their records stay the server's.
 
-use crate::{pin, settings::Settings};
+use super::settings::Settings;
+use crate::pin;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -337,7 +338,7 @@ pub fn backup_saves(
 }
 
 #[tauri::command]
-pub fn recorded(state: State<'_, crate::AppState>) -> Recorded {
+pub fn recorded(state: State<'_, super::AppState>) -> Recorded {
     let settings = state.settings();
     match data_dir(&settings) {
         Some(data) => recorded_session(&data),
@@ -350,7 +351,7 @@ pub fn recorded(state: State<'_, crate::AppState>) -> Recorded {
 #[tauri::command]
 pub fn open_folder(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     which: String,
 ) -> Result<(), String> {
     let settings = state.settings();

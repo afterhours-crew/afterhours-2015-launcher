@@ -991,7 +991,7 @@ pub fn play_log_for(game: &Path, sources: &Sources, name: &str) -> (String, Stri
 }
 
 #[tauri::command]
-pub async fn game_mods(state: tauri::State<'_, crate::AppState>) -> Result<ModsReport, String> {
+pub async fn game_mods(state: tauri::State<'_, super::AppState>) -> Result<ModsReport, String> {
     let settings = state.settings();
     let game = settings
         .game_dir
@@ -1004,7 +1004,7 @@ pub async fn game_mods(state: tauri::State<'_, crate::AppState>) -> Result<ModsR
 
 #[tauri::command]
 pub async fn mod_screenshots(
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, super::AppState>,
     file: String,
 ) -> Result<Vec<String>, String> {
     let settings = state.settings();

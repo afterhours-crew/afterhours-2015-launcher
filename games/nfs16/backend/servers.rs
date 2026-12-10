@@ -10,7 +10,7 @@
 //! `settings.json`, with what the launcher last saw of each server (its
 //! version, its features, when it answered, when a game last played on it)
 //! so a server that is off still shows what it was. The server in use is
-//! mirrored into [`crate::settings::Settings::server`], which every command
+//! mirrored into [`super::settings::Settings::server`], which every command
 //! already reads, so nothing else in the app changes shape.
 //!
 //! A server on another PC is added with its pairing code,
@@ -20,7 +20,7 @@
 //! server is checked again while the Server screen is open, a few seconds
 //! each, so the list shows which ones answer right now.
 
-use crate::{
+use super::{
     connection::{self, Endpoint},
     connlog,
     settings::{self, RemoteServer},
@@ -32,7 +32,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Beside `settings.json` in the app's config directory.
+/// In this game's folder of the app's config directory (`games/nfs16`).
 pub const FILE: &str = "servers.json";
 /// Most servers kept; enough for every PC in a house.
 pub const MAX_SERVERS: usize = 32;
@@ -233,11 +233,7 @@ fn now_utc() -> String {
 }
 
 pub(crate) fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("no config directory: {e}"))?;
-    Ok(dir.join(FILE))
+    super::config_path(app, FILE)
 }
 
 pub(crate) fn read(path: &Path) -> Servers {
@@ -472,14 +468,14 @@ pub struct ServerHealth {
     pub checked_utc: String,
 }
 
-fn servers_of(state: &State<'_, crate::AppState>) -> Servers {
+fn servers_of(state: &State<'_, super::AppState>) -> Servers {
     state.servers.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
 /// Change the list and save it.
 fn update(
     app: &AppHandle,
-    state: &crate::AppState,
+    state: &super::AppState,
     change: impl FnOnce(&mut Servers) -> Result<(), String>,
 ) -> Result<Servers, String> {
     let mut current = state.servers.lock().map_err(|_| "servers state poisoned")?;
@@ -493,7 +489,7 @@ fn update(
 }
 
 /// Remember what a server answered: version, features, when.
-pub fn note_reach(app: &AppHandle, state: &crate::AppState, id: &str, reach: &Reach) {
+pub fn note_reach(app: &AppHandle, state: &super::AppState, id: &str, reach: &Reach) {
     if let Reach::Online {
         version,
         capabilities,
@@ -512,7 +508,7 @@ pub fn note_reach(app: &AppHandle, state: &crate::AppState, id: &str, reach: &Re
 }
 
 /// A game is starting on the server in use: remember when.
-pub fn note_played(app: &AppHandle, state: &crate::AppState) {
+pub fn note_played(app: &AppHandle, state: &super::AppState) {
     let _ = update(app, state, |servers| {
         let now = Some(now_utc());
         match servers.in_use.clone() {
@@ -528,7 +524,7 @@ pub fn note_played(app: &AppHandle, state: &crate::AppState) {
 }
 
 /// The connection log key and name of the server an endpoint belongs to.
-pub fn label_for(state: &crate::AppState, endpoint: &Endpoint) -> (String, String) {
+pub fn label_for(state: &super::AppState, endpoint: &Endpoint) -> (String, String) {
     let settings = state.settings();
     if settings
         .local_api
@@ -545,7 +541,7 @@ pub fn label_for(state: &crate::AppState, endpoint: &Endpoint) -> (String, Strin
 }
 
 /// The log key and name of the server in use.
-pub fn in_use_label(state: &crate::AppState) -> (String, String) {
+pub fn in_use_label(state: &super::AppState) -> (String, String) {
     let servers = state.servers.lock().map(|s| s.clone()).unwrap_or_default();
     match servers.in_use_entry() {
         Some(entry) => (entry.id.clone(), entry.name.clone()),
@@ -554,14 +550,14 @@ pub fn in_use_label(state: &crate::AppState) -> (String, String) {
 }
 
 #[tauri::command]
-pub fn servers_list(state: State<'_, crate::AppState>) -> Servers {
+pub fn servers_list(state: State<'_, super::AppState>) -> Servers {
     servers_of(&state)
 }
 
 /// Check a server before it is saved: what answers at that pairing code.
 #[tauri::command]
 pub async fn server_check(
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     pairing: String,
 ) -> Result<ServerCheck, String> {
     let parsed = parse_pairing(&pairing)?;
@@ -602,7 +598,7 @@ pub async fn server_check(
 #[tauri::command]
 pub async fn server_add(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     name: String,
     pairing: String,
     use_now: bool,
@@ -678,11 +674,11 @@ pub async fn server_add(
 }
 
 /// Why this PC's server cannot be switched away from right now.
-fn switch_blocker(state: &crate::AppState) -> Option<&'static str> {
-    let game = crate::cli::status(&state.settings())
+fn switch_blocker(state: &super::AppState) -> Option<&'static str> {
+    let game = super::cli::status(&state.settings())
         .ok()
         .and_then(|result| match result {
-            crate::cli::CliResult::Ok { value } => Some(value),
+            super::cli::CliResult::Ok { value } => Some(value),
             _ => None,
         })
         .map(|value| value["session"]["game_running"].as_bool().unwrap_or(false))
@@ -697,7 +693,7 @@ fn switch_blocker(state: &crate::AppState) -> Option<&'static str> {
 #[tauri::command]
 pub async fn server_use(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: Option<String>,
 ) -> Result<Servers, String> {
     let settings = state.settings();
@@ -730,9 +726,9 @@ pub async fn server_use(
                 let app = app.clone();
                 move || {
                     if endpoint.and_then(|e| e.command("/v1/stop").ok()).is_none() {
-                        let _ = crate::cli::stop(&settings);
+                        let _ = super::cli::stop(&settings);
                     }
-                    let state = app.state::<crate::AppState>();
+                    let state = app.state::<super::AppState>();
                     let deadline = Instant::now() + SWITCH_WAIT;
                     while state.window_session_runs() {
                         if Instant::now() > deadline {
@@ -779,7 +775,7 @@ pub async fn server_use(
 #[tauri::command]
 pub fn server_rename(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: String,
     name: String,
 ) -> Result<Servers, String> {
@@ -812,7 +808,7 @@ pub fn server_rename(
 #[tauri::command]
 pub fn server_forget(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: String,
 ) -> Result<Servers, String> {
     let saved = update(&app, &state, |servers| {
@@ -834,7 +830,7 @@ pub fn server_forget(
 #[tauri::command]
 pub async fn server_set_token(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     id: String,
     pairing: String,
 ) -> Result<Servers, String> {
@@ -887,7 +883,7 @@ pub async fn server_set_token(
 #[tauri::command]
 pub async fn servers_health(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<Vec<ServerHealth>, String> {
     let servers = servers_of(&state);
     let checks: Vec<(String, Endpoint)> = servers
@@ -947,7 +943,7 @@ pub async fn servers_health(
 #[tauri::command]
 pub fn set_close_action(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     action: CloseAction,
 ) -> Result<Servers, String> {
     update(&app, &state, |servers| {
@@ -961,7 +957,7 @@ pub fn set_close_action(
 #[tauri::command]
 pub fn close_decision(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
     keep: bool,
     remember: bool,
 ) -> Result<(), String> {

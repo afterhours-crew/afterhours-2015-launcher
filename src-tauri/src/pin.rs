@@ -2,16 +2,21 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The Afterhours server release this launcher bundles.
+//! The server release a game bundles, and the games this launcher is built
+//! with.
 //!
-//! `server-pin.json` at the repository root names exactly one
-//! afterhours-crew/afterhours-2015 release: its tag, the ZIP asset with the
-//! SHA-256 that release lists in `SHA256SUMS.txt`, and the SHA-256 of the
-//! `Afterhours.exe` inside that ZIP (from the ZIP's own `build-info.json`).
+//! `games/games.json` lists the games. A game that bundles a server says so
+//! in `games/<id>/game.json` (the program's name beside the launcher and the
+//! notices that ship with it) and pins exactly one release in
+//! `games/<id>/server-pin.json`: its repository and tag, the ZIP asset with
+//! the SHA-256 that release lists in `SHA256SUMS.txt`, and the SHA-256 of the
+//! executable inside that ZIP (from the ZIP's own `build-info.json`).
 //! `pnpm sidecar` downloads the ZIP, checks both hashes and extracts the
-//! executable to `src-tauri/binaries/`, where Tauri's `externalBin` picks it
-//! up. `build.rs` refuses to build with a sidecar that does not match the
-//! pin, and the app uses the same functions to re-check the installed copy.
+//! executable to `src-tauri/binaries/games/<id>/server/`, from where the
+//! installer takes it to `games/<id>/server/` beside the launcher.
+//! `build.rs` refuses to build with a server that does not match its pin,
+//! and a game's backend uses the same functions to re-check the installed
+//! copy.
 //!
 //! build.rs compiles this file too (`#[path]`), so it uses nothing but std,
 //! serde and sha2.
@@ -23,17 +28,116 @@ use std::{
     path::Path,
 };
 
-/// The pin file, relative to the repository root.
+/// The pin file, in a game's folder.
 pub const FILE_NAME: &str = "server-pin.json";
+
+/// The games this launcher is built with, relative to the repository root.
+pub const GAMES_FILE: &str = "games/games.json";
+
+/// A game's build manifest, in its folder.
+pub const GAME_FILE: &str = "game.json";
+
+/// `games/games.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Games {
+    /// Each game's id: its folder under `games/`, its backend plugin's name
+    /// and its key in the settings file.
+    pub games: Vec<String>,
+}
+
+impl Games {
+    pub fn parse(text: &str) -> Result<Games, String> {
+        let games: Games = serde_json::from_str(text)
+            .map_err(|e| format!("{GAMES_FILE} is not a list of games: {e}"))?;
+        for (at, id) in games.games.iter().enumerate() {
+            if !is_game_id(id) {
+                return Err(format!(
+                    "{GAMES_FILE}: {id:?} is not a game id (a lowercase letter, then lowercase letters and digits)."
+                ));
+            }
+            if games.games[..at].contains(id) {
+                return Err(format!("{GAMES_FILE} lists {id} twice."));
+            }
+        }
+        Ok(games)
+    }
+}
+
+/// A lowercase letter, then lowercase letters and digits; at most 32.
+pub fn is_game_id(text: &str) -> bool {
+    text.len() <= 32
+        && text.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+/// `games/<id>/game.json`: what the build has to know of a game.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameManifest {
+    /// The server the game bundles; a game without one has no pin.
+    pub server: Option<GameServer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameServer {
+    /// The program's file name in the game's `server` folder. Its own, so
+    /// desktop game detection tells this process from unrelated ones.
+    pub file: String,
+    /// Files from the server's release that ship beside the program.
+    pub notices: Vec<String>,
+}
+
+impl GameManifest {
+    pub fn parse(text: &str) -> Result<GameManifest, String> {
+        let manifest: GameManifest = serde_json::from_str(text)
+            .map_err(|e| format!("{GAME_FILE} is not a game manifest: {e}"))?;
+        if let Some(server) = &manifest.server {
+            let names = std::iter::once(&server.file).chain(&server.notices);
+            if !names.clone().all(|name| is_plain_file_name(name)) {
+                return Err(format!(
+                    "{GAME_FILE}: the server's file and notices must be plain file names."
+                ));
+            }
+            if !server.file.ends_with(".exe") {
+                return Err(format!("{GAME_FILE}: the server's file must be a .exe."));
+            }
+        }
+        Ok(manifest)
+    }
+}
+
+/// Where a file of a game's server sits: beside the launcher once
+/// installed, and under `src-tauri/binaries` before bundling. Forward
+/// slashes; a relative path.
+pub fn server_file(game: &str, name: &str) -> String {
+    format!("games/{game}/server/{name}")
+}
+
+/// The command names in a game backend's `tauri::generate_handler![…]`
+/// list: the last segment of each path. The build gives the game's plugin
+/// permission for exactly these.
+pub fn handler_commands(source: &str) -> Vec<String> {
+    let Some(start) = source.find("generate_handler![") else {
+        return Vec::new();
+    };
+    let rest = &source[start + "generate_handler![".len()..];
+    let list = &rest[..rest.find(']').unwrap_or(rest.len())];
+    list.split(',')
+        .filter_map(|path| path.trim().rsplit("::").next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 
 /// Largest pin file accepted; the real one is a few hundred bytes.
 pub const MAX_PIN_BYTES: usize = 4096;
 
-/// The only target the server repository publishes a bundle for.
+/// The only target servers are published for.
 pub const BUNDLED_TARGET: &str = "x86_64-pc-windows-msvc";
-
-/// Distribution name, independent of the upstream archive's executable name.
-pub const BUNDLED_SERVER_STEM: &str = "Afterhours2015Server";
 
 /// One pinned server release.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -198,16 +302,6 @@ pub fn check_file(path: &Path, expected: &str) -> io::Result<Check> {
     }
 }
 
-/// Tauri's `externalBin` file name: `<stem>-<target triple><exe suffix>`.
-pub fn sidecar_file_name(stem: &str, target: &str) -> String {
-    let suffix = if target.contains("windows") {
-        ".exe"
-    } else {
-        ""
-    };
-    format!("{stem}-{target}{suffix}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,27 +324,98 @@ mod tests {
     }
 
     #[test]
-    fn the_committed_pin_parses() {
-        let text = include_str!("../../server-pin.json");
-        let pin = Pin::parse(text).unwrap();
-        assert_eq!(pin.repository, "afterhours-crew/afterhours-2015");
-        assert!(is_release_tag(&pin.tag));
+    fn every_listed_game_has_a_manifest_and_a_pin_that_parse() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let games = Games::parse(&std::fs::read_to_string(root.join(GAMES_FILE)).unwrap()).unwrap();
+        for id in &games.games {
+            let dir = root.join("games").join(id);
+            let manifest =
+                GameManifest::parse(&std::fs::read_to_string(dir.join(GAME_FILE)).unwrap())
+                    .unwrap();
+            if manifest.server.is_some() {
+                let pin = Pin::parse(&std::fs::read_to_string(dir.join(FILE_NAME)).unwrap())
+                    .unwrap_or_else(|e| panic!("{id}: {e}"));
+                assert!(is_release_tag(&pin.tag), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_valid_pin_parses() {
+        let pin = Pin::parse(PIN).unwrap();
+        assert_eq!(pin.tag, "v0.3.0");
+        assert_eq!(pin.schemas, SchemaSource::Vendored);
         assert_eq!(pin.executable, "Afterhours.exe");
     }
 
     #[test]
-    fn a_valid_pin_parses_and_names_its_sidecar() {
-        let pin = Pin::parse(PIN).unwrap();
-        assert_eq!(pin.tag, "v0.3.0");
-        assert_eq!(pin.schemas, SchemaSource::Vendored);
+    fn the_games_list_names_each_game_once_by_a_plain_id() {
         assert_eq!(
-            sidecar_file_name(BUNDLED_SERVER_STEM, BUNDLED_TARGET),
-            "Afterhours2015Server-x86_64-pc-windows-msvc.exe"
+            Games::parse(r#"{"games": ["racer", "kart2"]}"#)
+                .unwrap()
+                .games,
+            ["racer", "kart2"]
         );
+        assert_eq!(Games::parse(r#"{"games": []}"#).unwrap().games.len(), 0);
+        for bad in [
+            r#"{"games": ["racer", "racer"]}"#,
+            r#"{"games": ["Racer"]}"#,
+            r#"{"games": ["2kart"]}"#,
+            r#"{"games": ["../racer"]}"#,
+            r#"{"games": [""]}"#,
+            r#"{"games": ["racer"], "extra": 1}"#,
+            r#"["racer"]"#,
+            "{",
+        ] {
+            assert!(Games::parse(bad).is_err(), "{bad}");
+        }
+        assert!(is_game_id("nfs16") && !is_game_id(&"a".repeat(33)));
+    }
+
+    #[test]
+    fn a_game_manifest_names_its_servers_files_plainly() {
+        let manifest = GameManifest::parse(
+            r#"{"server": {"file": "RacerServer.exe", "notices": ["LICENSE", "build-info.json"]}}"#,
+        )
+        .unwrap();
+        let server = manifest.server.unwrap();
+        assert_eq!(server.file, "RacerServer.exe");
+        assert_eq!(server.notices, ["LICENSE", "build-info.json"]);
         assert_eq!(
-            sidecar_file_name("Afterhours", "x86_64-unknown-linux-gnu"),
-            "Afterhours-x86_64-unknown-linux-gnu"
+            server_file("racer", &server.file),
+            "games/racer/server/RacerServer.exe"
         );
+        // A game without a server of its own.
+        assert_eq!(GameManifest::parse("{}").unwrap().server, None);
+        for bad in [
+            r#"{"server": {"file": "../RacerServer.exe", "notices": []}}"#,
+            r#"{"server": {"file": "RacerServer", "notices": []}}"#,
+            r#"{"server": {"file": "RacerServer.exe", "notices": ["a/b"]}}"#,
+            r#"{"server": {"file": "RacerServer.exe"}}"#,
+            r#"{"server": {"file": "RacerServer.exe", "notices": [], "extra": 1}}"#,
+            "[]",
+        ] {
+            assert!(GameManifest::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_backends_commands_are_read_from_its_handler_list() {
+        let source = r#"
+            Builder::new(ID)
+                .invoke_handler(tauri::generate_handler![
+                    settings::get_settings,
+                    cli::start_session,
+                    info,
+                ])
+                .build()
+        "#;
+        assert_eq!(
+            handler_commands(source),
+            ["get_settings", "start_session", "info"]
+        );
+        assert!(handler_commands("fn plugin() {}").is_empty());
+        assert!(handler_commands("tauri::generate_handler![]").is_empty());
     }
 
     #[test]

@@ -11,7 +11,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::detect::GAME_EXECUTABLE;
+use super::detect::GAME_EXECUTABLE;
 
 const RT_ICON: u32 = 3;
 const RT_GROUP_ICON: u32 = 14;
@@ -193,7 +193,7 @@ fn single_ico(group_entry: &[u8], data: &[u8]) -> Vec<u8> {
 /// The game executable's icon, from the game folder in use. Raw bytes: the
 /// window wraps them in a picture.
 #[tauri::command]
-pub fn game_icon(state: tauri::State<'_, crate::AppState>) -> Result<tauri::ipc::Response, String> {
+pub fn game_icon(state: tauri::State<'_, super::AppState>) -> Result<tauri::ipc::Response, String> {
     let dir = state
         .settings()
         .game_dir

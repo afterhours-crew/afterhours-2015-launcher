@@ -15,7 +15,7 @@
 //! whenever the settings or the images change. Nothing else on disk is
 //! readable through the protocol.
 
-use crate::{
+use super::{
     cli::{self, CliResult},
     data, server,
     settings::Settings,
@@ -68,7 +68,7 @@ pub fn content_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
         return missing();
     };
     let Some(endpoint) = app
-        .try_state::<crate::AppState>()
+        .try_state::<super::AppState>()
         .and_then(|state| state.server_endpoint())
     else {
         return missing();
@@ -106,14 +106,14 @@ pub fn content_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
             // Say once per run why pictures are missing, in the server's
             // connection log, instead of a silent tile.
             if !PICTURE_FAILURE_LOGGED.swap(true, std::sync::atomic::Ordering::SeqCst)
-                && let Some(state) = app.try_state::<crate::AppState>()
+                && let Some(state) = app.try_state::<super::AppState>()
             {
-                let (key, name) = crate::servers::in_use_label(&state);
+                let (key, name) = super::servers::in_use_label(&state);
                 let why = match other {
                     Ok(answer) => format!("{} answered {}", name, answer.status),
                     Err(message) => message,
                 };
-                crate::connlog::record(
+                super::connlog::record(
                     app,
                     &key,
                     &format!("A picture could not be fetched from {name}"),
@@ -229,7 +229,7 @@ pub fn allow(app: &AppHandle, settings: &Settings) {
 #[tauri::command]
 pub async fn car_images(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = state.settings();
     if let Some(endpoint) = image_endpoint(&settings)? {
@@ -245,7 +245,7 @@ pub async fn car_images(
 #[tauri::command]
 pub async fn map_images(
     app: AppHandle,
-    state: State<'_, crate::AppState>,
+    state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = state.settings();
     if let Some(endpoint) = image_endpoint(&settings)? {
@@ -257,17 +257,17 @@ pub async fn map_images(
 
 /// Local content is independent of a remembered session API address. Invalid
 /// remote selections fail rather than decoding unrelated content on this PC.
-fn image_endpoint(settings: &Settings) -> Result<Option<crate::connection::Endpoint>, String> {
+fn image_endpoint(settings: &Settings) -> Result<Option<super::connection::Endpoint>, String> {
     settings
         .server
         .as_ref()
-        .map(crate::connection::Endpoint::remote)
+        .map(super::connection::Endpoint::remote)
         .transpose()
 }
 
 /// Decode through the server's API: its record, or why not.
 async fn through_api(
-    endpoint: crate::connection::Endpoint,
+    endpoint: super::connection::Endpoint,
     path: &'static str,
     timeout: Duration,
 ) -> Result<CliResult, String> {
@@ -302,14 +302,14 @@ mod tests {
     #[test]
     fn cached_local_api_does_not_block_image_preparation_after_shutdown() {
         let mut settings = Settings {
-            local_api: Some(crate::settings::LocalApi {
+            local_api: Some(super::super::settings::LocalApi {
                 port: 1,
                 token: "a".repeat(64),
             }),
             ..Settings::default()
         };
         assert!(image_endpoint(&settings).unwrap().is_none());
-        settings.server = Some(crate::settings::RemoteServer {
+        settings.server = Some(super::super::settings::RemoteServer {
             url: "http://192.0.2.1:32123".into(),
             token: "a".repeat(64),
         });
