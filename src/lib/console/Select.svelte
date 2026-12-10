@@ -1,11 +1,13 @@
 <script lang="ts" generics="T extends string">
+  import IconChevronRight from "@tabler/icons-svelte/icons/chevron-right";
   import Tick from "./Tick.svelte";
   import { navScope } from "./focus";
   import { portal } from "./portal";
   import "./console.css";
 
   // A dropdown, as the console's "Trigger Effect Intensity": the row shows
-  // the current value; Cross opens a list beside it, the current value
+  // the current value and the same arrow as a row that opens something
+  // (Row's chevron), so it reads as a choice; Cross opens a list beside it, the current value
   // ticked and lined up with the row; Cross picks, Circle closes. The list
   // and its dimming are lifted to the window (portal), so the dimming covers
   // the whole window, not only the page the row sits in.
@@ -85,6 +87,7 @@
     {#if description}<span class="ps-reveal"><span><span>{description}</span></span></span>{/if}
   </span>
   <span class="ps-value">{current}</span>
+  <IconChevronRight size={18} stroke={1.8} aria-hidden="true" class="chev" />
 </button>
 
 {#if open}
@@ -119,6 +122,16 @@
 {/if}
 
 <style>
+  /* As Row's chevron: soft, and nudged right with the highlight. */
+  button :global(.chev) {
+    flex: 0 0 auto;
+    color: var(--ps-soft);
+    transition: transform 200ms var(--ps-ease);
+  }
+  button:focus :global(.chev) {
+    transform: translateX(3px);
+    color: var(--ps-text);
+  }
   .popup {
     position: fixed;
     z-index: 51;
