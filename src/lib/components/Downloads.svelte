@@ -4,6 +4,7 @@
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import IconRefresh from "@tabler/icons-svelte/icons/refresh";
   import { openUrl } from "$lib/api/tauri";
+  import Bar from "$lib/console/Bar.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
   import { navScope } from "$lib/console/focus";
@@ -11,14 +12,16 @@
   import "$lib/console/console.css";
   import type { DownloadAction, DownloadSection } from "$lib/state/downloads";
   import { allQuiet } from "$lib/state/downloads";
+  import { components } from "$lib/state/components.svelte";
   import { updater } from "$lib/state/updater.svelte";
 
   // Downloads, as the console's: a panel from the right edge listing the
   // launcher and each game's components (its server), the version each is
   // at and what can be had for it. Opened from the top row's icon; Circle
   // (Escape) or a click beside it closes it. Cross on a row does what the
-  // row offers: update the launcher, check again, or open a component's
-  // release page. What the rows say is in state/downloads.ts.
+  // row offers: update the launcher or a component, check again, or open a
+  // release page. A download shows its progress under its row. What the
+  // rows say is in state/downloads.ts.
   let { sections, onClose }: { sections: DownloadSection[]; onClose: () => void } = $props();
 
   let problem = $state<string | null>(null);
@@ -29,8 +32,12 @@
     try {
       if (action.kind === "install") await updater.install();
       else if (action.kind === "download") await updater.download();
-      else if (action.kind === "check") await updater.check(true);
-      else await openUrl(action.url);
+      else if (action.kind === "check") {
+        // One press looks for everything: the launcher and every component.
+        await Promise.all([updater.check(true), components.checkAll(true)]);
+      } else if (action.kind === "component") {
+        await components.update(action.game, action.component);
+      } else await openUrl(action.url);
     } catch (e) {
       problem = String(e instanceof Error ? e.message : e);
     }
@@ -64,6 +71,14 @@
             {:else}<IconCircleCheck size={18} stroke={1.8} class="plain" />{/if}
           {/snippet}
         </Row>
+        {#if row.progress !== null}
+          <div class="progress">
+            <Bar
+              value={row.progress === "unknown" ? null : row.progress}
+              label="{row.label} download"
+            />
+          </div>
+        {/if}
       {/each}
     {/each}
     {#if problem}
@@ -84,6 +99,10 @@
     font-size: 22px;
     font-weight: 500;
     line-height: 1.25;
+  }
+  /* Under its row, in line with the row's text. */
+  .progress {
+    margin: -2px 14px 8px;
   }
   .panel :global(.plain) {
     color: var(--ps-soft);

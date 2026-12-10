@@ -8,6 +8,7 @@ import {
   somethingWaits,
   type LauncherState,
 } from "./downloads";
+import { IDLE, type ComponentState } from "./componentflow";
 import type { Offer, ServerChange } from "./updates";
 
 /** A made-up game and its server: Downloads knows no real one. */
@@ -84,6 +85,9 @@ describe("the launcher's row", () => {
       progress: { downloaded: 3 * 1_048_576, total: 11 * 1_048_576 },
     });
     expect(launcherRow(downloading).value).toBe("Downloading · 3.0 of 11.0 MB");
+    expect(launcherRow(downloading).progress).toBeCloseTo(3 / 11);
+    expect(launcherRow({ ...downloading, progress: null }).progress).toBe("unknown");
+    expect(launcherRow(launcher()).progress).toBeNull();
     expect(
       launcherRow({ ...downloading, progress: { downloaded: 1_048_576, total: null } }).value,
     ).toBe("Downloading · 1.0 MB");
@@ -148,6 +152,7 @@ describe("a game's components", () => {
           kind: "open",
           url: "https://github.com/someone/racer-server/releases/tag/v0.5.0",
         },
+        progress: null,
       },
     ]);
     expect(rows({ versions: {} })[0]).toMatchObject({ value: "Not known", tone: "plain" });
@@ -165,11 +170,112 @@ describe("a game's components", () => {
     expect(rows({ sources: [maps], versions: {}, offer: NEWER_SERVER })[0]!.tone).toBe("plain");
   });
 
-  it("say that a component with a key will update on its own", () => {
+  it("say that a component with a key updates on its own as well", () => {
     const [row] = rows({ sources: [{ ...SERVER, publicKey: "a".repeat(56) }] });
     expect(row!.detail).toBe(
-      "From github.com/someone/racer-server. Updates of its own, signed by its publisher: coming in a future update. Until then it updates with the launcher.",
+      "From github.com/someone/racer-server. It updates on its own, signed by its publisher, and with the launcher.",
     );
+  });
+
+  describe("with an update of their own", () => {
+    const release = {
+      tag: "v0.5.1",
+      title: "Racer server v0.5.1",
+      notes: "## Fixed\n\n- Rivals stay on the road.",
+      url: "https://github.com/someone/racer-server/releases/tag/v0.5.1",
+      published_utc: null,
+    };
+    const own = (patch: Partial<ComponentState>) =>
+      rows({ updates: { server: { ...IDLE, latest: release, ...patch } } });
+    const start = { kind: "component", game: "racer", component: "server" };
+
+    it("offer it, with a press that downloads and installs and a row for its notes", () => {
+      const [row, notes] = own({ phase: "available" });
+      expect(row).toMatchObject({ value: "v0.5.0 → v0.5.1", tone: "update", action: start });
+      expect(row!.detail).toMatch(
+        /^Press to download and install\. It never installs while you're playing/,
+      );
+      expect(notes).toEqual({
+        id: "racer:server:notes",
+        label: "What's New in v0.5.1",
+        value: "Release notes",
+        detail: "Fixed",
+        tone: "plain",
+        action: { kind: "open", url: release.url },
+        progress: null,
+      });
+    });
+
+    it("show the download as it runs, with a bar, and nothing to press", () => {
+      const [row, ...more] = own({
+        phase: "downloading",
+        progress: { downloaded: 3 * 1_048_576, total: 12 * 1_048_576 },
+      });
+      expect(row).toMatchObject({
+        value: "Downloading · 3.0 of 12.0 MB",
+        tone: "busy",
+        action: null,
+        progress: 0.25,
+      });
+      expect(more).toEqual([]);
+      const sizeless = own({
+        phase: "downloading",
+        progress: { downloaded: 1_048_576, total: null },
+      });
+      expect(sizeless[0]).toMatchObject({ value: "Downloading · 1.0 MB", progress: "unknown" });
+      expect(own({ phase: "installing" })[0]).toMatchObject({
+        value: "Installing…",
+        tone: "busy",
+        action: null,
+        progress: 1,
+      });
+    });
+
+    it("say why it waits or what went wrong, and try again on a press", () => {
+      const [waiting, notes] = own({ phase: "waiting", message: "A game is running." });
+      expect(waiting).toMatchObject({
+        value: "v0.5.1 waits",
+        detail: "A game is running. Press to try again.",
+        tone: "update",
+        action: start,
+      });
+      expect(notes!.label).toBe("What's New in v0.5.1");
+      expect(own({ phase: "error", message: "Not signed." })[0]).toMatchObject({
+        value: "v0.5.1 did not install",
+        detail: "Not signed. Press to try again.",
+        tone: "warn",
+        action: start,
+      });
+      // A check that failed has no release to try: the row opens the releases.
+      const [failed] = rows({
+        updates: { server: { ...IDLE, phase: "error", message: "Offline." } },
+      });
+      expect(failed).toMatchObject({ value: "Check failed", tone: "warn" });
+      expect(failed!.action).toMatchObject({ kind: "open" });
+      expect(rows({ updates: { server: { ...IDLE, phase: "checking" } } })[0]).toMatchObject({
+        value: "Checking…",
+        tone: "busy",
+        action: null,
+      });
+    });
+
+    it("say it is done, and come before what a launcher update would bring", () => {
+      expect(own({ phase: "done" })[0]).toMatchObject({
+        value: "v0.5.1 · Updated",
+        tone: "plain",
+      });
+      // Its own update is the nearer one: the launcher's is not shown over it.
+      const [row] = rows({
+        updates: { server: { ...IDLE, phase: "available", latest: release } },
+        offer: NEWER_SERVER,
+        candidateVersion: "0.6.0",
+      });
+      expect(row).toMatchObject({ action: start });
+      // With nothing of its own, the launcher's shows as before.
+      expect(rows({ updates: { server: IDLE }, offer: NEWER_SERVER })[0]!.value).toBe(
+        "v0.5.0 → v0.5.1",
+      );
+    });
   });
 
   it("link a release by its tag only when the version is one", () => {
@@ -212,6 +318,21 @@ describe("Downloads", () => {
     // A problem is said in the panel, not by the dot.
     const refused = downloadSections({ launcher: launcher({ phase: "refused" }), games });
     expect(somethingWaits(refused)).toBe(false);
+    // An update that failed can be tried again, so the icon stays for it.
+    const failed = downloadSections({
+      launcher: launcher({ phase: "error", candidate, offer: NEWER_SERVER, message: "No room." }),
+      games,
+    });
+    expect(somethingWaits(failed)).toBe(true);
+    // A component's own update keeps it up too, on offer and under way.
+    const release = { tag: "v0.5.1", title: "", notes: "", url: "u", published_utc: null };
+    for (const phase of ["available", "downloading", "installing", "waiting", "error"] as const) {
+      const own = downloadSections({
+        launcher: launcher({ phase: "current" }),
+        games: [{ ...games[0]!, updates: { server: { ...IDLE, phase, latest: release } } }],
+      });
+      expect(somethingWaits(own), phase).toBe(true);
+    }
     // "Nothing waits" is said only when nothing waits and nothing is wrong.
     expect(allQuiet(quiet)).toBe(true);
     expect(allQuiet(refused)).toBe(false);

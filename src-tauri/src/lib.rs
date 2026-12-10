@@ -15,6 +15,7 @@
 //! The window's size, position and maximized state are remembered
 //! separately (see [`WINDOW_STATE_FILE`]).
 
+pub mod components;
 pub mod games;
 pub mod info;
 pub mod pin;

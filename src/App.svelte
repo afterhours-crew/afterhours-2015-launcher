@@ -14,6 +14,7 @@
   import Notification from "$lib/console/Notification.svelte";
   import { startPad } from "$lib/console/input.svelte";
   import { GAMES, SOURCES } from "$lib/games/registry";
+  import { components } from "$lib/state/components.svelte";
   import { downloadSections, somethingWaits } from "$lib/state/downloads";
   import { gameState, railEnds, type ShownGame } from "$lib/state/games";
   import { launcher } from "$lib/state/launcher.svelte";
@@ -49,6 +50,7 @@
       void launcher.load().then(() => {
         for (const game of GAMES) void game.start();
         updater.start();
+        components.start();
       });
     });
   });
@@ -180,6 +182,12 @@
         versions: Object.fromEntries(
           (game.components ?? []).map((component) => [component.id, component.version()]),
         ),
+        updates: Object.fromEntries(
+          (game.components ?? []).map((component) => [
+            component.id,
+            components.state(game.id, component.id),
+          ]),
+        ),
       })),
     }),
   );
@@ -236,7 +244,7 @@
     <TopBar
       onNavigate={(v, page) => router.go(v, page)}
       onDownloads={() => (downloadsOpen = true)}
-      waiting={somethingWaits(downloads)}
+      waiting={somethingWaits(downloads) || downloadsOpen}
       bare={gameView}
     />
   {/if}

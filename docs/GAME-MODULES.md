@@ -117,24 +117,58 @@ imports another, and the shell's files name no game.
   whether an update may install now, and the copy of the saves made first);
 - its components on this PC: the version of each in use.
 
-## Downloads
+## Downloads and a component's own updates
 
-The icon in the middle of the top row opens Downloads, as the console's: the
-launcher and each game's components, the version each is at and what can be
-had for it (`src/lib/components/Downloads.svelte`; what its rows say is in
-`src/lib/state/downloads.ts`). The icon carries a dot while something
-waits. The keys and a controller reach it with Up from a screen's top edge
-and leave it with Down (`data-nav-top`, `src/lib/console/focus.ts`).
+A component with a `public_key` in `games/games.json` updates on its own,
+between launcher releases. One without a key only ever arrives with the
+launcher.
 
-Today a component arrives with the launcher, so its row shows the version
-in use, what the launcher update on offer brings for it, and opens its
-release page. A component with a `public_key` is the one that will get
-updates of its own there: checking its repository for a signed release
-newer than the one in use, and downloading it into the game's folder. That
-check and download are not built yet; the row says so.
+**What is taken** (`src-tauri/src/components.rs`). The latest release of
+the component's repository, and only when all of this holds; anything else
+is an error that changes nothing:
 
-Addresses name the game: `#/games/nfs16/profile/cars`. Older addresses
-without a game (`#/profile/cars`) open the first game that has that section.
+- its `SHA256SUMS.txt` carries a minisign signature
+  (`SHA256SUMS.txt.minisig`) made with the component's key;
+- its archive has the SHA-256 those sums list;
+- the program inside has the SHA-256 the archive's own `build-info.json`
+  records, which also names this release and a clean source tree;
+- it is newer than the version in use. Nothing ever goes back to an older
+  release, and a launcher that bundles a newer copy than the download wins
+  by itself.
+
+A release that passed is unpacked in the component's store
+(`<local data>/games/<id>/<component>/<tag>/`) and used once it is made the
+active one. The bundled copy stays where it is.
+
+**When** (`src/lib/state/components.svelte.ts`). The launcher looks for
+component updates in the background as it does for its own (shortly after
+it opens, then every six hours; never with updates Off). With Ask Me an
+update is offered; with Automatic it is installed when nothing is played.
+
+**How** (`src/lib/state/componentflow.ts`). Download and check; make sure no
+game runs (the game stops a server that only hosts, and starts it again
+afterwards); copy the saves; switch; take it into use. If the new release
+does not start, the one from before is used again. An update that has to
+wait keeps its download.
+
+**Where it shows.** The icon in the middle of the top row appears, with its
+dot, only while an update can be had or is under way, and opens Downloads
+(`src/lib/components/Downloads.svelte`; its rows are in
+`src/lib/state/downloads.ts`): the launcher and each game's components, a
+press to update, a bar under a row while it downloads, and the release's
+notes. A game's hub shows the same for its own components above Play
+(`src/lib/components/UpdateStrip.svelte`), with Update and Details. The keys
+and a controller reach the icon with Up from a screen's top edge
+(`data-nav-top`, `src/lib/console/focus.ts`).
+
+**What a component's publisher has to do.** Publish releases with the
+archive and `SHA256SUMS.txt` as now, and add `SHA256SUMS.txt.minisig`:
+`minisign -S -s <secret key> -m SHA256SUMS.txt`. The public half
+(`minisign -G` prints it; one base64 line) goes in `games/games.json` as the
+component's `public_key`. The secret key never enters this repository.
+
+**In the browser preview**, `?sample&update` makes up a newer release and
+"downloads" it over a few seconds, to look at all of this without one.
 
 ## The backend: one plugin per game
 

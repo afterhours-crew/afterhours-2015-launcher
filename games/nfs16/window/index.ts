@@ -11,7 +11,7 @@ import Prompts from "./Prompts.svelte";
 import SettingsRows from "./SettingsRows.svelte";
 import Setup from "./Setup.svelte";
 import { ART, BLURB, COVER, FACTS, NAME, PLACE, SHORT, TINT } from "./about";
-import { api } from "./api/tauri";
+import { api, onComponentProgress } from "./api/tauri";
 import { ID } from "./nav";
 import { SECTIONS } from "./sections";
 import { lastSession } from "./state/garage";
@@ -20,6 +20,7 @@ import { launch } from "./state/launch.svelte";
 import { current, records } from "./state/records.svelte";
 import { session } from "./state/session.svelte";
 import { start } from "./state/start.svelte";
+import { isLive } from "./state/launchbar";
 import { installGate } from "./state/updategate";
 
 async function gate(): Promise<Gate> {
@@ -32,6 +33,50 @@ async function gate(): Promise<Gate> {
       reason: "unverified-session",
       message: `The update waits: could not check for a running session (${why}).`,
     };
+  }
+}
+
+/**
+ * Before the server is replaced by an update of its own: never under a game;
+ * a server that only hosts (the launcher starts it when it opens) is stopped
+ * first, and `settle` starts it again.
+ */
+async function prepare(): Promise<Gate> {
+  const status = session.status;
+  if (isLive(status?.state) && status?.game_running) {
+    return {
+      allowed: false,
+      reason: "in-game",
+      message: "The update waits: a game is running. It installs once you stop playing.",
+    };
+  }
+  if (!(await session.stopForUpdate())) {
+    return {
+      allowed: false,
+      reason: "unverified-session",
+      message: `The update waits: the server did not stop${session.error ? ` (${session.error})` : " in time"}.`,
+    };
+  }
+  return gate();
+}
+
+/** After the server was replaced or put back: read it again and host again. */
+async function settle(): Promise<string | null> {
+  await session.refreshInfo();
+  const problem = session.info?.server.error ?? null;
+  await session.refreshServer();
+  return problem;
+}
+
+async function downloadServer(
+  tag: string,
+  onProgress: (downloaded: number, total: number | null) => void,
+): Promise<void> {
+  const stop = await onComponentProgress("server", onProgress);
+  try {
+    await api.componentDownload(tag);
+  } finally {
+    stop();
   }
 }
 
@@ -81,12 +126,23 @@ export const game: GameModule = {
   About: AboutRows,
 
   // Its server, as games/games.json lists it.
-  components: [{ id: "server", version: () => session.serverTag }],
+  components: [
+    {
+      id: "server",
+      version: () => session.serverInUse,
+      check: () => api.componentCheck(),
+      download: downloadServer,
+      activate: (tag) => api.componentActivate(tag),
+      revert: () => api.componentRevert(),
+    },
+  ],
 
   start,
   updates: {
     serverTag: () => session.serverTag,
     gate,
     backup: (from, to) => api.backupSaves(from, to),
+    prepare,
+    settle,
   },
 };

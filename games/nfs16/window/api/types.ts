@@ -180,10 +180,12 @@ export interface Activity {
 export interface ServerInfo {
   repository: string;
   pinned_tag: string;
+  /** The version in use: a newer download's, else the pinned one. */
+  in_use_tag: string;
   pinned_sha256: string;
   override_allowed: boolean;
   path: string | null;
-  source: "bundled" | "override" | null;
+  source: "bundled" | "downloaded" | "override" | null;
   version_line: string | null;
   matches_pin: boolean | null;
   /** From `version --json`; null for servers without it (v0.3.0). */

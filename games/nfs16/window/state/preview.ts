@@ -26,6 +26,7 @@ export async function sampleInfo(): Promise<GameInfo> {
     server: {
       repository: "afterhours-crew/afterhours-2015",
       pinned_tag: "sample",
+      in_use_tag: "sample",
       pinned_sha256: "0".repeat(64),
       override_allowed: true,
       path: "Afterhours.exe",

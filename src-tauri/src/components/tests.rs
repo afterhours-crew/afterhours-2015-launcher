@@ -1,0 +1,652 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A made-up component, released on a stand-in for GitHub that runs on this
+//! PC for the length of a test, and signed with a key made for that test run
+//! and never kept. No real server, repository or key is involved.
+
+use super::*;
+use ring::signature::{Ed25519KeyPair, KeyPair};
+use std::{
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    sync::{Arc, Mutex as StdMutex},
+};
+
+const REPOSITORY: &str = "someone/racer-server";
+const ASSET: &str = "Racer-windows-x64.zip";
+
+fn b64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().fold(0u32, |n, b| (n << 8) | *b as u32) << (8 * (3 - chunk.len()));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// A signing key for one test, and its public key as the games list takes it.
+struct Signer {
+    pair: Ed25519KeyPair,
+    id: [u8; 8],
+}
+
+impl Signer {
+    fn new(id: u8) -> Signer {
+        let document = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+        Signer {
+            pair: Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap(),
+            id: [id; 8],
+        }
+    }
+
+    fn public_key(&self) -> &'static str {
+        let mut bytes = b"Ed".to_vec();
+        bytes.extend(self.id);
+        bytes.extend(self.pair.public_key().as_ref());
+        Box::leak(b64(&bytes).into_boxed_str())
+    }
+
+    /// A `.minisig` file for `bytes`.
+    fn sign(&self, bytes: &[u8]) -> String {
+        let signature = self.pair.sign(bytes);
+        let mut first = b"Ed".to_vec();
+        first.extend(self.id);
+        first.extend(signature.as_ref());
+        let comment = "made for a test";
+        let mut global = signature.as_ref().to_vec();
+        global.extend(comment.as_bytes());
+        format!(
+            "untrusted comment: a test's signature\n{}\ntrusted comment: {comment}\n{}\n",
+            b64(&first),
+            b64(self.pair.sign(&global).as_ref())
+        )
+    }
+}
+
+/// A ZIP of `files`, stored or deflated.
+fn zip(files: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut directory = Vec::new();
+    for (name, bytes) in files {
+        let mut crc = flate2::Crc::new();
+        crc.update(bytes);
+        let data = if deflate {
+            let mut encoder =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+            encoder.write_all(bytes).unwrap();
+            encoder.finish().unwrap()
+        } else {
+            bytes.to_vec()
+        };
+        let method: u16 = if deflate { 8 } else { 0 };
+        let offset = out.len() as u32;
+        let mut fields = Vec::new();
+        fields.extend(method.to_le_bytes());
+        fields.extend([0u8; 4]); // time and date
+        fields.extend(crc.sum().to_le_bytes());
+        fields.extend((data.len() as u32).to_le_bytes());
+        fields.extend((bytes.len() as u32).to_le_bytes());
+        fields.extend((name.len() as u16).to_le_bytes());
+        fields.extend(0u16.to_le_bytes()); // extra
+        out.extend([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0]);
+        out.extend(&fields);
+        out.extend(name.as_bytes());
+        out.extend(&data);
+        directory.extend([0x50, 0x4b, 0x01, 0x02, 20, 0, 20, 0, 0, 0]);
+        directory.extend(&fields);
+        directory.extend([0u8; 2]); // comment
+        directory.extend([0u8; 8]); // disk, attributes
+        directory.extend(offset.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let at = out.len() as u32;
+    out.extend(&directory);
+    out.extend([0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
+    out.extend((files.len() as u16).to_le_bytes());
+    out.extend((files.len() as u16).to_le_bytes());
+    out.extend((directory.len() as u32).to_le_bytes());
+    out.extend(at.to_le_bytes());
+    out.extend(0u16.to_le_bytes());
+    out
+}
+
+/// A stand-in for GitHub on this PC: answers `GET <path>` with the bytes
+/// set for it, anything else with 404, and counts the requests.
+struct Host {
+    files: Arc<StdMutex<HashMap<String, Vec<u8>>>>,
+    hits: Arc<StdMutex<Vec<String>>>,
+    hosts: Hosts,
+}
+
+impl Host {
+    fn start() -> Host {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let files: Arc<StdMutex<HashMap<String, Vec<u8>>>> = Arc::default();
+        let hits: Arc<StdMutex<Vec<String>>> = Arc::default();
+        let (served, seen) = (files.clone(), hits.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let path = line.split(' ').nth(1).unwrap_or("").to_owned();
+                // The rest of the request's head.
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+                    header.clear();
+                }
+                seen.lock().unwrap().push(path.clone());
+                let body = served.lock().unwrap().get(&path).cloned();
+                let (status, body) = match body {
+                    Some(body) => ("200 OK", body),
+                    None => ("404 Not Found", b"nothing here".to_vec()),
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(&body);
+            }
+        });
+        Host {
+            files,
+            hits,
+            hosts: Hosts {
+                api: base.clone(),
+                download: base,
+            },
+        }
+    }
+
+    fn put(&self, path: &str, bytes: impl Into<Vec<u8>>) {
+        self.files
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), bytes.into());
+    }
+
+    /// Publish `tag` as the latest release, with its archive and signed sums.
+    fn publish(&self, signer: &Signer, tag: &str, archive: &[u8]) {
+        let latest = serde_json::json!({
+            "tag_name": tag,
+            "name": format!("Racer server {tag}"),
+            "body": "## Fixed\n\n- Rivals stay on the road.",
+            "html_url": format!("{}/{REPOSITORY}/releases/tag/{tag}", self.hosts.download),
+            "published_at": "2026-12-10T12:00:00Z",
+            "draft": false,
+            "prerelease": false,
+        });
+        self.put(
+            &format!("/repos/{REPOSITORY}/releases/latest"),
+            serde_json::to_vec(&latest).unwrap(),
+        );
+        let sums = format!(
+            "{}  {ASSET}\n{}  other.txt\n",
+            sha256(archive),
+            "0".repeat(64)
+        );
+        let base = format!("/{REPOSITORY}/releases/download/{tag}");
+        self.put(
+            &format!("{base}/{SUMS_SIGNATURE}"),
+            signer.sign(sums.as_bytes()),
+        );
+        self.put(&format!("{base}/{SUMS}"), sums);
+        self.put(&format!("{base}/{ASSET}"), archive);
+    }
+}
+
+/// The archive of release `tag`: the program, a notice and what the build said.
+fn archive(tag: &str, program: &[u8]) -> Vec<u8> {
+    let info = serde_json::json!({
+        "release": tag,
+        "executable_sha256": sha256(program),
+        "dirty_source": false,
+    });
+    zip(
+        &[
+            ("Racer.exe", program),
+            ("LICENSE", b"MIT"),
+            (BUILD_INFO, serde_json::to_vec(&info).unwrap().as_slice()),
+            ("README.txt", b"not kept"),
+        ],
+        true,
+    )
+}
+
+fn component(public_key: Option<&'static str>) -> Component {
+    Component {
+        game: "racer",
+        id: "server",
+        repository: REPOSITORY,
+        public_key,
+        asset: ASSET,
+        executable: "Racer.exe",
+        file: "RacerServer.exe",
+        notices: vec!["LICENSE", BUILD_INFO],
+        bundled_tag: "v0.5.0",
+    }
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "afterhours-components-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn versions_are_ordered_as_releases_and_nothing_else_is_newer() {
+    assert!(is_newer("v0.5.1", "v0.5.0"));
+    assert!(is_newer("v0.10.0", "v0.9.9"));
+    assert!(is_newer("v1.0.0", "v1.0.0-rc.1"));
+    assert!(!is_newer("v0.5.0", "v0.5.0"));
+    assert!(!is_newer("v0.4.9", "v0.5.0"));
+    for bad in ["0.5.1", "v0.5", "latest", "v0.5.1/../x", ""] {
+        assert!(!is_newer(bad, "v0.5.0"), "{bad}");
+        assert!(!is_newer("v0.5.1", bad), "{bad}");
+    }
+}
+
+#[test]
+fn a_signature_counts_only_from_the_components_key_over_these_bytes() {
+    let signer = Signer::new(1);
+    let other = Signer::new(2);
+    let sums = b"abc  file.zip\n";
+    let signature = signer.sign(sums);
+    assert_eq!(
+        verify_signature(signer.public_key(), sums, &signature),
+        Ok(())
+    );
+    // Tauri's form of a public key: the base64 of the whole key file.
+    let file = format!(
+        "untrusted comment: minisign public key\n{}\n",
+        signer.public_key()
+    );
+    assert_eq!(
+        verify_signature(&b64(file.as_bytes()), sums, &signature),
+        Ok(())
+    );
+
+    assert!(verify_signature(other.public_key(), sums, &signature).is_err());
+    assert!(verify_signature(signer.public_key(), b"abd  file.zip\n", &signature).is_err());
+    assert!(verify_signature(signer.public_key(), sums, &other.sign(sums)).is_err());
+    // Another key that claims this key's id is still another key.
+    let forger = Signer {
+        pair: other.pair,
+        id: signer.id,
+    };
+    assert!(verify_signature(signer.public_key(), sums, &forger.sign(sums)).is_err());
+    assert!(verify_signature(signer.public_key(), sums, "not a signature").is_err());
+    assert!(verify_signature("not a key", sums, &signature).is_err());
+}
+
+#[test]
+fn an_archive_gives_exactly_the_named_files_or_an_error() {
+    let files: [(&str, &[u8]); 3] = [
+        ("Racer.exe", &[7u8; 5000]),
+        ("LICENSE", b"MIT"),
+        ("docs/readme.txt", b"deeper"),
+    ];
+    for deflate in [false, true] {
+        let bytes = zip(&files, deflate);
+        let out = unzip(&bytes, &["Racer.exe", "LICENSE"], 1 << 20).unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out["Racer.exe"], vec![7u8; 5000]);
+        assert_eq!(out["LICENSE"], b"MIT");
+        assert!(
+            unzip(&bytes, &["Missing.exe"], 1 << 20)
+                .unwrap_err()
+                .contains("no Missing.exe")
+        );
+        assert!(
+            unzip(&bytes, &["Racer.exe"], 4999)
+                .unwrap_err()
+                .contains("too large")
+        );
+    }
+    // A changed byte of a stored file no longer matches its checksum.
+    let mut damaged = zip(&files, false);
+    let at = damaged.windows(4).position(|w| w == [7, 7, 7, 7]).unwrap();
+    damaged[at] = 8;
+    assert!(
+        unzip(&damaged, &["Racer.exe"], 1 << 20)
+            .unwrap_err()
+            .contains("damaged")
+    );
+    for junk in [&b""[..], b"PK", b"not a zip at all, only some text"] {
+        assert!(unzip(junk, &["Racer.exe"], 1 << 20).is_err());
+    }
+}
+
+#[test]
+fn the_sums_file_is_read_in_both_of_its_usual_forms() {
+    let (a, b) = ("a".repeat(64), "B".repeat(64));
+    let sums = format!(
+        "{a}  one.zip\n{b} *two.zip\nnot a line\n{}  short.zip\n",
+        "c".repeat(10)
+    );
+    assert_eq!(listed_sum(&sums, "one.zip"), Some(a));
+    assert_eq!(listed_sum(&sums, "two.zip"), Some("b".repeat(64)));
+    assert_eq!(listed_sum(&sums, "three.zip"), None);
+    assert_eq!(listed_sum(&sums, "short.zip"), None);
+}
+
+#[tokio::test]
+async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_again() {
+    let signer = Signer::new(3);
+    let host = Host::start();
+    let component = component(Some(signer.public_key()));
+    let store = scratch("flow");
+    let program = b"the v0.5.1 program".repeat(900);
+    host.publish(&signer, "v0.5.1", &archive("v0.5.1", &program));
+
+    // Before anything: the bundled copy is in use.
+    assert_eq!(in_use(&component, &store), "v0.5.0");
+    assert_eq!(active(&component, &store), None);
+
+    let found = check(&component, &store, &host.hosts).await.unwrap();
+    assert_eq!(
+        (found.in_use.as_str(), found.bundled.as_str()),
+        ("v0.5.0", "v0.5.0")
+    );
+    assert!(found.updatable);
+    let latest = found.latest.unwrap();
+    assert_eq!(latest.tag, "v0.5.1");
+    assert_eq!(latest.title, "Racer server v0.5.1");
+    assert!(latest.notes.contains("Rivals stay on the road"));
+    assert!(
+        latest
+            .url
+            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
+    );
+
+    let seen: StdMutex<Vec<(u64, Option<u64>)>> = StdMutex::default();
+    download(&component, "v0.5.1", &store, &host.hosts, |done, total| {
+        seen.lock().unwrap().push((done, total));
+    })
+    .await
+    .unwrap();
+    let seen = seen.into_inner().unwrap();
+    let size = host.files.lock().unwrap()
+        [&format!("/{REPOSITORY}/releases/download/v0.5.1/{ASSET}")]
+        .len() as u64;
+    assert_eq!(seen.first(), Some(&(0, Some(size))));
+    assert_eq!(seen.last(), Some(&(size, Some(size))));
+    assert!(seen.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+
+    // Downloaded is not yet used.
+    assert_eq!(in_use(&component, &store), "v0.5.0");
+    let dir = store.join("v0.5.1");
+    assert_eq!(std::fs::read(dir.join("RacerServer.exe")).unwrap(), program);
+    assert_eq!(std::fs::read(dir.join("LICENSE")).unwrap(), b"MIT");
+    assert!(dir.join(BUILD_INFO).is_file());
+    assert!(
+        !dir.join("README.txt").exists(),
+        "only the named files are kept"
+    );
+    assert!(!store.join("v0.5.1.zip.partial").exists());
+
+    activate(&component, &store, "v0.5.1").unwrap();
+    let now = active(&component, &store).unwrap();
+    assert_eq!(now.tag, "v0.5.1");
+    assert_eq!(now.path, dir.join("RacerServer.exe"));
+    assert_eq!(in_use(&component, &store), "v0.5.1");
+    // Nothing newer than what is in use now.
+    assert_eq!(
+        check(&component, &store, &host.hosts).await.unwrap().latest,
+        None
+    );
+
+    // A launcher that bundles something newer wins by itself.
+    let newer_launcher = Component {
+        bundled_tag: "v0.6.0",
+        ..component.clone()
+    };
+    assert_eq!(active(&newer_launcher, &store), None);
+    assert_eq!(in_use(&newer_launcher, &store), "v0.6.0");
+
+    // A program changed on disk is not used.
+    std::fs::write(dir.join("RacerServer.exe"), b"something else").unwrap();
+    assert_eq!(active(&component, &store), None);
+    assert_eq!(in_use(&component, &store), "v0.5.0");
+    std::fs::write(dir.join("RacerServer.exe"), &program).unwrap();
+    assert!(active(&component, &store).is_some());
+
+    revert(&store).unwrap();
+    assert_eq!(in_use(&component, &store), "v0.5.0");
+    revert(&store).unwrap();
+    std::fs::remove_dir_all(store).unwrap();
+}
+
+#[tokio::test]
+async fn a_newer_download_replaces_the_earlier_one() {
+    let signer = Signer::new(4);
+    let host = Host::start();
+    let component = component(Some(signer.public_key()));
+    let store = scratch("replace");
+    for tag in ["v0.5.1", "v0.5.2"] {
+        host.publish(&signer, tag, &archive(tag, tag.as_bytes()));
+        download(&component, tag, &store, &host.hosts, |_, _| {})
+            .await
+            .unwrap();
+        activate(&component, &store, tag).unwrap();
+        assert_eq!(in_use(&component, &store), tag);
+    }
+    assert!(
+        !store.join("v0.5.1").exists(),
+        "the earlier download is removed"
+    );
+    // An older or equal release is never downloaded over a newer one.
+    host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"v0.5.1"));
+    let refused = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {}).await;
+    assert!(refused.unwrap_err().contains("not newer"));
+    // Activating what is not there changes nothing.
+    assert!(activate(&component, &store, "v0.5.3").is_err());
+    assert_eq!(in_use(&component, &store), "v0.5.2");
+    std::fs::remove_dir_all(store).unwrap();
+}
+
+#[tokio::test]
+async fn a_component_without_a_key_is_never_looked_up_or_downloaded() {
+    let signer = Signer::new(5);
+    let host = Host::start();
+    host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"program"));
+    let component = component(None);
+    let store = scratch("no-key");
+    let found = check(&component, &store, &host.hosts).await.unwrap();
+    assert!(!found.updatable);
+    assert_eq!(found.latest, None);
+    assert!(host.hits.lock().unwrap().is_empty(), "nothing was asked");
+    let refused = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {}).await;
+    assert!(refused.unwrap_err().contains("no key"));
+    assert!(host.hits.lock().unwrap().is_empty());
+    assert!(!store.exists());
+}
+
+#[tokio::test]
+async fn a_release_that_fails_any_check_changes_nothing() {
+    let signer = Signer::new(6);
+    let stranger = Signer::new(7);
+    let component = component(Some(signer.public_key()));
+    let base = format!("/{REPOSITORY}/releases/download/v0.5.1");
+    let good = archive("v0.5.1", b"program");
+    type Break = fn(&Host, &Signer, &str, &[u8]);
+    let cases: [(&str, Break, &str); 7] = [
+        (
+            "signed by someone else",
+            |host, stranger, _, good| host.publish(stranger, "v0.5.1", good),
+            "not signed with this component's key",
+        ),
+        (
+            "sums changed after signing",
+            |host, _, base, _| {
+                host.put(
+                    &format!("{base}/{SUMS}"),
+                    format!("{}  {ASSET}\n", "0".repeat(64)),
+                )
+            },
+            "not signed with this component's key",
+        ),
+        (
+            "no signature",
+            |host, _, base, _| {
+                host.files
+                    .lock()
+                    .unwrap()
+                    .remove(&format!("{base}/{SUMS_SIGNATURE}"));
+            },
+            "answered 404",
+        ),
+        (
+            "archive swapped",
+            |host, _, base, _| {
+                host.put(
+                    &format!("{base}/{ASSET}"),
+                    archive("v0.5.1", b"another program"),
+                )
+            },
+            "does not match",
+        ),
+        (
+            "archive for another release",
+            |host, signer, _, _| host.publish(signer, "v0.5.1", &archive("v0.5.2", b"program")),
+            "is not for v0.5.1",
+        ),
+        (
+            "built from a dirty tree",
+            |host, signer, _, _| {
+                let info = serde_json::json!({"release": "v0.5.1", "executable_sha256": sha256(b"program"), "dirty_source": true});
+                let files: [(&str, &[u8]); 3] = [
+                    ("Racer.exe", b"program"),
+                    ("LICENSE", b"MIT"),
+                    (BUILD_INFO, &serde_json::to_vec(&info).unwrap()),
+                ];
+                host.publish(signer, "v0.5.1", &zip(&files, false));
+            },
+            "dirty source tree",
+        ),
+        (
+            "program not the one the build recorded",
+            |host, signer, _, _| {
+                let info = serde_json::json!({"release": "v0.5.1", "executable_sha256": sha256(b"program"), "dirty_source": false});
+                let files: [(&str, &[u8]); 3] = [
+                    ("Racer.exe", b"patched"),
+                    ("LICENSE", b"MIT"),
+                    (BUILD_INFO, &serde_json::to_vec(&info).unwrap()),
+                ];
+                host.publish(signer, "v0.5.1", &zip(&files, false));
+            },
+            "does not record the program",
+        ),
+    ];
+    for (name, breakage, expected) in cases {
+        let host = Host::start();
+        host.publish(&signer, "v0.5.1", &good);
+        let other = if name == "signed by someone else" {
+            &stranger
+        } else {
+            &signer
+        };
+        breakage(&host, other, &base, &good);
+        let store = scratch(&format!("refused-{}", name.replace(' ', "-")));
+        let error = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {})
+            .await
+            .unwrap_err();
+        assert!(error.contains(expected), "{name}: {error}");
+        assert!(
+            !store.join("v0.5.1").exists(),
+            "{name}: nothing is unpacked"
+        );
+        assert!(activate(&component, &store, "v0.5.1").is_err(), "{name}");
+        assert_eq!(in_use(&component, &store), "v0.5.0", "{name}");
+        let left: Vec<_> = std::fs::read_dir(&store)
+            .map(|dir| dir.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        assert!(left.is_empty(), "{name}: left {left:?}");
+        let _ = std::fs::remove_dir_all(store);
+    }
+}
+
+#[tokio::test]
+async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
+    let signer = Signer::new(8);
+    let component = component(Some(signer.public_key()));
+    let store = scratch("nothing");
+    let host = Host::start();
+    let latest = |patch: serde_json::Value| {
+        let mut release =
+            serde_json::json!({"tag_name": "v0.5.1", "draft": false, "prerelease": false});
+        release
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        host.put(
+            &format!("/repos/{REPOSITORY}/releases/latest"),
+            serde_json::to_vec(&release).unwrap(),
+        );
+    };
+    latest(serde_json::json!({}));
+    let plain = check(&component, &store, &host.hosts)
+        .await
+        .unwrap()
+        .latest
+        .unwrap();
+    // A release without a name or notes is named by its tag, and its page is its own.
+    assert_eq!((plain.title.as_str(), plain.notes.as_str()), ("v0.5.1", ""));
+    assert!(
+        plain
+            .url
+            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
+    );
+    latest(serde_json::json!({"html_url": "https://example.org/elsewhere"}));
+    let elsewhere = check(&component, &store, &host.hosts)
+        .await
+        .unwrap()
+        .latest
+        .unwrap();
+    assert!(
+        elsewhere
+            .url
+            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
+    );
+
+    for patch in [
+        serde_json::json!({"draft": true}),
+        serde_json::json!({"prerelease": true}),
+        serde_json::json!({"tag_name": "v0.5.0"}),
+        serde_json::json!({"tag_name": "v0.4.0"}),
+        serde_json::json!({"tag_name": "nightly"}),
+    ] {
+        latest(patch.clone());
+        assert_eq!(
+            check(&component, &store, &host.hosts).await.unwrap().latest,
+            None,
+            "{patch}"
+        );
+    }
+    host.put(&format!("/repos/{REPOSITORY}/releases/latest"), "not json");
+    assert!(check(&component, &store, &host.hosts).await.is_err());
+    host.files.lock().unwrap().clear();
+    assert!(
+        check(&component, &store, &host.hosts)
+            .await
+            .unwrap_err()
+            .contains("404")
+    );
+}

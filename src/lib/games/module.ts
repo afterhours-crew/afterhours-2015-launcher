@@ -52,12 +52,50 @@ export interface ComponentSource {
   publicKey: string | null;
 }
 
-/** A component as the game has it on this PC. */
+/** A published release of a component. */
+export interface ComponentRelease {
+  tag: string;
+  title: string;
+  /** The release's own notes, as its publisher wrote them (Markdown). */
+  notes: string;
+  /** Its page, for the details. */
+  url: string;
+  published_utc: string | null;
+}
+
+/** What a look for a component's updates found. */
+export interface ComponentCheck {
+  /** The version in use. */
+  in_use: string;
+  /** The version the launcher was built with. */
+  bundled: string;
+  /** It has a key in games/games.json, so it can update on its own. */
+  updatable: boolean;
+  /** The latest release, when it is newer than the one in use. */
+  latest: ComponentRelease | null;
+}
+
+/**
+ * A component as the game has it on this PC. A component the game's backend
+ * can update on its own (src-tauri/src/components.rs) also says how; the
+ * launcher's Downloads carries the update out (state/components.svelte.ts).
+ */
 export interface GameComponent {
   /** As in games/games.json. */
   id: string;
   /** The version in use, such as `v0.5.0`; `null` when not known. Reactive. */
   version: () => string | null;
+  /** Look for a release newer than the one in use. */
+  check?: () => Promise<ComponentCheck>;
+  /** Download release `tag` and check it; it is not used yet. */
+  download?: (
+    tag: string,
+    onProgress: (downloaded: number, total: number | null) => void,
+  ) => Promise<void>;
+  /** Use the downloaded release `tag` from now on. */
+  activate?: (tag: string) => Promise<void>;
+  /** Go back to the version the launcher was built with. */
+  revert?: () => Promise<void>;
 }
 
 /** What the launcher's updater has to know about a game's bundled server. */
@@ -68,6 +106,17 @@ export interface GameUpdates {
   gate: () => Promise<Gate>;
   /** Copy the game's saves aside before its server changes. */
   backup: (from: string, to: string) => Promise<BackupReport>;
+  /**
+   * Before one of the game's components is replaced by its own update: stop
+   * what uses it when nothing is being played, and say whether it may be
+   * replaced now. Without this, `gate` decides.
+   */
+  prepare?: (component: string) => Promise<Gate>;
+  /**
+   * After a component was replaced, or put back: take it into use again.
+   * A problem with it, in words, or `null` when it works.
+   */
+  settle?: (component: string) => Promise<string | null>;
 }
 
 export interface GameModule {

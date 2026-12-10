@@ -18,6 +18,7 @@ function serverWith(capabilities: string[] | null): GameInfo["server"] {
   return {
     repository: "afterhours-crew/afterhours-2015",
     pinned_tag: "v0.4.1",
+    in_use_tag: "v0.4.1",
     pinned_sha256: "0".repeat(64),
     override_allowed: false,
     path: "Afterhours.exe",

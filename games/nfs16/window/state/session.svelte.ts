@@ -85,6 +85,22 @@ export class Session {
     return this.info?.server.pinned_tag ?? null;
   }
 
+  /** Tag of the server in use: a newer download's, else the bundled one. */
+  get serverInUse(): string | null {
+    return this.info?.server.in_use_tag ?? this.serverTag;
+  }
+
+  /**
+   * Stop the session so the server can be replaced, and wait until it has
+   * ended; whether it has. With no session there is nothing to stop.
+   */
+  async stopForUpdate(): Promise<boolean> {
+    if (!this.running && !isLive(this.status?.state)) return true;
+    await this.stop();
+    if (this.error) return false;
+    return this.ended(RESTART_WAIT_MS);
+  }
+
   async load(): Promise<void> {
     if (!inTauri) {
       if (sampleMode) {

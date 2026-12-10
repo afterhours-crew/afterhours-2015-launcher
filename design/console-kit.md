@@ -42,26 +42,27 @@ marked below as _assumed_.
 
 ## Components
 
-| Component     | Looks                                                                                    | Behaves                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `Row`         | 20 px label, optional 14 px grey description, grey value right, thin divider             | Cross opens or runs it                                                                 |
-| `PictureRow`  | Small square picture, the name, one grey line under it; no card; two to a row            | Cross opens or runs it                                                                 |
-| `SwitchRow`   | Row with a small pill switch; off: outline, knob left; on: blue, knob right (_assumed_)  | Cross flips it; dim when it cannot be chosen                                           |
-| `CheckRow`    | Square box, ✓ when checked (_assumed_ blue fill)                                         | Cross flips it                                                                         |
-| `OptionList`  | Rows; the chosen one has ✓ at its left                                                   | Cross chooses; one at a time                                                           |
-| `Select`      | Row showing the current value                                                            | Cross opens a popup list beside it, ✓ on the current value; Cross picks, Circle closes |
-| `Slider`      | Row with a thin track, filled part and round knob                                        | Left/right step the value while highlighted                                            |
-| `TextField`   | Row showing the text, or dots for a password                                             | Cross opens the on-screen keyboard; typing on a real keyboard works too                |
-| `Keyboard`    | Dark panel: text box, 10-column keys, Shift, ABC / @#:, space, delete, Done              | Arrows move over keys, Cross types; Done or Circle closes                              |
-| `SideMenu`    | Categories, dim unless open; focus: filled box                                           | Highlighting a category shows its page beside it                                       |
-| `Button`      | Rounded, translucent; highlighted: white with dark text (_assumed_)                      | Cross presses it                                                                       |
-| `ChoiceCards` | Large cards with icon, label, ✓ when chosen, details under the highlighted one           | Cross chooses                                                                          |
-| `Dialog`      | Centred dark panel, title, text, buttons                                                 | Traps the highlight; Circle cancels                                                    |
-| `OptionsMenu` | Panel sliding in from the right with rows                                                | Opens with Options; Circle closes                                                      |
-| `.ps-side`    | The right-edge panel's shell (the Options menu, a mod's details), with `.ps-scrim.light` | Slides in from the right; Circle or a click beside it closes                           |
-| `Progress`    | Centred panel with steps and a line of text, "◯ Cancel" under it                         | Circle cancels                                                                         |
-| `Toast`       | Small card at the top right                                                              | Goes away by itself                                                                    |
-| `Hints`       | Button glyph and label, bottom right                                                     | Each hint is also a mouse button                                                       |
+| Component     | Looks                                                                                     | Behaves                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `Row`         | 20 px label, optional 14 px grey description, grey value right, thin divider              | Cross opens or runs it                                                                 |
+| `PictureRow`  | Small square picture, the name, one grey line under it; no card; two to a row             | Cross opens or runs it                                                                 |
+| `SwitchRow`   | Row with a small pill switch; off: outline, knob left; on: blue, knob right (_assumed_)   | Cross flips it; dim when it cannot be chosen                                           |
+| `CheckRow`    | Square box, ✓ when checked (_assumed_ blue fill)                                          | Cross flips it                                                                         |
+| `OptionList`  | Rows; the chosen one has ✓ at its left                                                    | Cross chooses; one at a time                                                           |
+| `Select`      | Row showing the current value                                                             | Cross opens a popup list beside it, ✓ on the current value; Cross picks, Circle closes |
+| `Slider`      | Row with a thin track, filled part and round knob                                         | Left/right step the value while highlighted                                            |
+| `TextField`   | Row showing the text, or dots for a password                                              | Cross opens the on-screen keyboard; typing on a real keyboard works too                |
+| `Keyboard`    | Dark panel: text box, 10-column keys, Shift, ABC / @#:, space, delete, Done               | Arrows move over keys, Cross types; Done or Circle closes                              |
+| `SideMenu`    | Categories, dim unless open; focus: filled box                                            | Highlighting a category shows its page beside it                                       |
+| `Button`      | Rounded, translucent; highlighted: white with dark text (_assumed_)                       | Cross presses it                                                                       |
+| `ChoiceCards` | Large cards with icon, label, ✓ when chosen, details under the highlighted one            | Cross chooses                                                                          |
+| `Dialog`      | Centred dark panel, title, text, buttons                                                  | Traps the highlight; Circle cancels                                                    |
+| `OptionsMenu` | Panel sliding in from the right with rows                                                 | Opens with Options; Circle closes                                                      |
+| `.ps-side`    | The right-edge panel's shell (the Options menu, a mod's details), with `.ps-scrim.light`  | Slides in from the right; Circle or a click beside it closes                           |
+| `Progress`    | Centred panel with steps and a line of text, "◯ Cancel" under it                          | Circle cancels                                                                         |
+| `Bar`         | Thin track that fills from the left; a light travels along it while the size is not known | Read out as progress; no keys                                                          |
+| `Toast`       | Small card at the top right                                                               | Goes away by itself                                                                    |
+| `Hints`       | Button glyph and label, bottom right                                                      | Each hint is also a mouse button                                                       |
 
 ## Motion and sound (measured)
 

@@ -32,7 +32,8 @@ fn main() {
         pin::Games::parse(&read(&root.join(pin::GAMES_FILE))).unwrap_or_else(|e| panic!("{e}"));
 
     let mut attributes = tauri_build::Attributes::new();
-    for id in games.ids() {
+    for listed in &games.games {
+        let id = listed.id.as_str();
         let dir = root.join("games").join(id);
 
         // The window may call exactly the commands the game's plugin handles.
@@ -64,6 +65,34 @@ fn main() {
             pin.executable_sha256
         );
         println!("cargo:rustc-env=GAME_{name}_SERVER_FILE={}", server.file);
+        // For updates of the server on its own (src/components.rs): what its
+        // release holds, and the key the games list gives for it ("" for none).
+        println!("cargo:rustc-env=GAME_{name}_SERVER_ASSET={}", pin.asset);
+        println!(
+            "cargo:rustc-env=GAME_{name}_SERVER_EXECUTABLE={}",
+            pin.executable
+        );
+        println!(
+            "cargo:rustc-env=GAME_{name}_SERVER_NOTICES={}",
+            server.notices.join(",")
+        );
+        let source = listed
+            .components
+            .iter()
+            .find(|component| component.id == "server")
+            .unwrap_or_else(|| panic!("{} lists no server component for {id}.", pin::GAMES_FILE));
+        if source.repository != pin.repository {
+            panic!(
+                "games/{id} pins its server from {}, but {} says it comes from {}.",
+                pin.repository,
+                pin::GAMES_FILE,
+                source.repository
+            );
+        }
+        println!(
+            "cargo:rustc-env=GAME_{name}_SERVER_PUBLIC_KEY={}",
+            source.public_key.as_deref().unwrap_or("")
+        );
 
         // Only Windows bundles servers (tauri.windows.conf.json). Elsewhere a
         // game runs whatever its development override names.

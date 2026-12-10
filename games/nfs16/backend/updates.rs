@@ -146,6 +146,86 @@ pub async fn info(app: AppHandle) -> Result<GameInfo, String> {
     })
 }
 
+/// Where the server's downloaded releases are kept; an error before the
+/// plugin has started.
+fn server_store() -> Result<&'static std::path::Path, String> {
+    server::store().ok_or_else(|| "The server's store is not ready yet.".to_owned())
+}
+
+/// Look for a release of the server newer than the one in use. Nothing is
+/// asked of the network while the server has no key in the games list.
+#[tauri::command]
+pub async fn component_check() -> Result<crate::components::Check, String> {
+    let hosts = crate::components::Hosts::github();
+    crate::components::check(&server::component(), server_store()?, &hosts).await
+}
+
+/// How far a download of the server is: the archive's bytes so far, and its
+/// size when the host says it.
+#[derive(Debug, Clone, Serialize)]
+struct Progress {
+    game: &'static str,
+    component: &'static str,
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+/// Download release `tag` of the server and check it (its signature, its
+/// hashes, what its build recorded). The window hears the progress as
+/// `component-progress` events. The release is not used until
+/// [`component_activate`].
+#[tauri::command]
+pub async fn component_download(app: AppHandle, tag: String) -> Result<(), String> {
+    use tauri::Emitter;
+    let component = server::component();
+    let (game, id) = (component.game, component.id);
+    // At most a few events a second, and always the last one.
+    let last = std::sync::Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    let progress = move |downloaded: u64, total: Option<u64>| {
+        let due = last.lock().is_ok_and(|mut last| {
+            let due = last.elapsed() >= std::time::Duration::from_millis(150)
+                || total == Some(downloaded);
+            if due {
+                *last = std::time::Instant::now();
+            }
+            due
+        });
+        if due {
+            let _ = app.emit(
+                "component-progress",
+                Progress {
+                    game,
+                    component: id,
+                    downloaded,
+                    total,
+                },
+            );
+        }
+    };
+    let hosts = crate::components::Hosts::github();
+    crate::components::download(&component, &tag, server_store()?, &hosts, progress).await
+}
+
+/// Use the downloaded release `tag` of the server from now on. Refused
+/// while a session runs: the server is never replaced under a game.
+#[tauri::command]
+pub fn component_activate(state: State<'_, super::AppState>, tag: String) -> Result<(), String> {
+    if state.window_session_runs() {
+        return Err("A session is running. The server is replaced once it has stopped.".into());
+    }
+    crate::components::activate(&server::component(), server_store()?, &tag)
+}
+
+/// Go back to the server the launcher was built with. Refused while a
+/// session runs.
+#[tauri::command]
+pub fn component_revert(state: State<'_, super::AppState>) -> Result<(), String> {
+    if state.window_session_runs() {
+        return Err("A session is running. The server is replaced once it has stopped.".into());
+    }
+    crate::components::revert(server_store()?)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

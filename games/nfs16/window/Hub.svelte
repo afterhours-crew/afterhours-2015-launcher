@@ -13,6 +13,7 @@
   import ModIcon from "./components/ModIcon.svelte";
   import { featureReady } from "./state/capabilities";
   import { carName } from "./state/cars";
+  import UpdateStrip from "$lib/components/UpdateStrip.svelte";
   import { FACTS, NAME } from "./about";
   import { lastSession } from "./state/garage";
   import { activeMods } from "./state/mods";
@@ -20,7 +21,7 @@
   import { launch } from "./state/launch.svelte";
   import { driverCard } from "./state/profile";
   import { current, records } from "./state/records.svelte";
-  import { go, type LogsSection, type ProfileSection, type Section } from "./nav";
+  import { go, ID, type LogsSection, type ProfileSection, type Section } from "./nav";
   import { session } from "./state/session.svelte";
   import { storySummary } from "./state/story";
   import { reducedMotion } from "$lib/state/motion";
@@ -121,6 +122,10 @@
 >
   <h1>{NAME}</h1>
   <p class="facts">{FACTS}</p>
+
+  <!-- This game's own updates (its server): on offer, under way, or why
+       one waits; above Play, where it is started and followed. -->
+  <UpdateStrip game={ID} />
 
   <div class="actions">
     <button

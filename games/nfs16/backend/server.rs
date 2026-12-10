@@ -21,11 +21,12 @@
 //! that name or as `Afterhours.exe`; both remain supported, after the
 //! game's folder.
 
-use crate::pin;
+use crate::{components, pin};
 use serde::Serialize;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 /// Development override for the server executable.
@@ -38,6 +39,52 @@ pub const PINNED_SHA256: &str = env!("GAME_NFS16_SERVER_SHA256");
 /// The program's file name in the game's `server` folder, from `../game.json`.
 pub const BUNDLED_FILE: &str = env!("GAME_NFS16_SERVER_FILE");
 
+/// What the server's release holds, from `../server-pin.json`.
+const RELEASE_ASSET: &str = env!("GAME_NFS16_SERVER_ASSET");
+const RELEASE_EXECUTABLE: &str = env!("GAME_NFS16_SERVER_EXECUTABLE");
+const NOTICES: &str = env!("GAME_NFS16_SERVER_NOTICES");
+/// The key its own updates must be signed with, from `games/games.json`;
+/// empty while it only ever arrives with the launcher.
+const PUBLIC_KEY: &str = env!("GAME_NFS16_SERVER_PUBLIC_KEY");
+
+/// The server as a component that can update on its own
+/// (`crate::components`).
+pub fn component() -> components::Component {
+    components::Component {
+        game: super::ID,
+        id: "server",
+        repository: PINNED_REPOSITORY,
+        public_key: (!PUBLIC_KEY.is_empty()).then_some(PUBLIC_KEY),
+        asset: RELEASE_ASSET,
+        executable: RELEASE_EXECUTABLE,
+        file: BUNDLED_FILE,
+        notices: NOTICES.split(',').filter(|name| !name.is_empty()).collect(),
+        bundled_tag: PINNED_TAG,
+    }
+}
+
+/// Where downloaded releases of the server are kept, set when the plugin
+/// starts (the app's local data folder is only known then).
+static STORE: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_store(local_data: &Path) {
+    let _ = STORE.set(components::store_dir(local_data, &component()));
+}
+
+pub fn store() -> Option<&'static Path> {
+    STORE.get().map(PathBuf::as_path)
+}
+
+/// A downloaded release in use: newer than the bundled copy, and intact.
+fn downloaded() -> Option<components::Active> {
+    components::active(&component(), store()?)
+}
+
+/// The server version in use: a newer download's, else the bundled one.
+pub fn in_use_tag() -> String {
+    downloaded().map_or_else(|| PINNED_TAG.to_owned(), |active| active.tag)
+}
+
 /// Whether this build honours `AFTERHOURS_EXE`.
 pub const OVERRIDE_ALLOWED: bool = cfg!(debug_assertions);
 
@@ -46,6 +93,9 @@ pub const OVERRIDE_ALLOWED: bool = cfg!(debug_assertions);
 pub enum Source {
     /// The pinned copy installed next to the launcher.
     Bundled,
+    /// A newer release the launcher downloaded and verified
+    /// (`crate::components`).
+    Downloaded,
     /// `AFTERHOURS_EXE` in a development build.
     Override,
 }
@@ -75,6 +125,7 @@ pub fn resolve(
     override_value: Option<OsString>,
     override_allowed: bool,
     launcher_dir: Option<&Path>,
+    downloaded: Option<PathBuf>,
 ) -> Result<Server, String> {
     if override_allowed && let Some(value) = override_value.filter(|v| !v.is_empty()) {
         let path = PathBuf::from(value);
@@ -89,6 +140,14 @@ pub fn resolve(
                 path.display()
             ))
         };
+    }
+    // A newer release the launcher downloaded comes before the copy it was
+    // built with; `crate::components` has checked that it is both.
+    if let Some(path) = downloaded.filter(|path| path.is_file()) {
+        return Ok(Server {
+            path,
+            source: Source::Downloaded,
+        });
     }
     // The game's own folder first; then where earlier versions kept it,
     // beside the launcher, under its distribution name or the server's own.
@@ -125,6 +184,7 @@ pub fn current() -> Result<Server, String> {
         std::env::var_os(OVERRIDE_ENV),
         OVERRIDE_ALLOWED,
         launcher_dir.as_deref(),
+        downloaded().map(|active| active.path),
     )
 }
 
@@ -133,6 +193,8 @@ pub fn current() -> Result<Server, String> {
 pub struct ServerInfo {
     pub repository: &'static str,
     pub pinned_tag: &'static str,
+    /// The version in use: a newer download's, else the pinned one.
+    pub in_use_tag: String,
     pub pinned_sha256: &'static str,
     pub override_allowed: bool,
     pub path: Option<PathBuf>,
@@ -181,6 +243,7 @@ pub fn info() -> ServerInfo {
     let mut info = ServerInfo {
         repository: PINNED_REPOSITORY,
         pinned_tag: PINNED_TAG,
+        in_use_tag: in_use_tag(),
         pinned_sha256: PINNED_SHA256,
         override_allowed: OVERRIDE_ALLOWED,
         path: None,
@@ -302,31 +365,31 @@ mod tests {
         std::fs::write(&bundled, b"x").unwrap();
         std::fs::write(&other, b"x").unwrap();
 
-        let plain = resolve(None, true, Some(&dir)).unwrap();
+        let plain = resolve(None, true, Some(&dir), None).unwrap();
         assert_eq!(plain.source, Source::Bundled);
         assert_eq!(plain.path, bundled);
 
-        let dev = resolve(Some(other.clone().into()), true, Some(&dir)).unwrap();
+        let dev = resolve(Some(other.clone().into()), true, Some(&dir), None).unwrap();
         assert_eq!((dev.source, dev.path), (Source::Override, other.clone()));
 
         // Release builds ignore the variable entirely.
-        let release = resolve(Some(other.into()), false, Some(&dir)).unwrap();
+        let release = resolve(Some(other.into()), false, Some(&dir), None).unwrap();
         assert_eq!(release.source, Source::Bundled);
 
         // An empty variable is unset; a wrong one is an error, not a fallback.
         assert_eq!(
-            resolve(Some(OsString::new()), true, Some(&dir))
+            resolve(Some(OsString::new()), true, Some(&dir), None)
                 .unwrap()
                 .source,
             Source::Bundled
         );
-        let wrong = resolve(Some(dir.join("missing").into()), true, Some(&dir)).unwrap_err();
+        let wrong = resolve(Some(dir.join("missing").into()), true, Some(&dir), None).unwrap_err();
         assert!(wrong.contains(OVERRIDE_ENV));
 
         std::fs::remove_file(&bundled).unwrap();
-        let missing = resolve(None, true, Some(&dir)).unwrap_err();
+        let missing = resolve(None, true, Some(&dir), None).unwrap_err();
         assert!(missing.contains("bundled") || missing.contains(OVERRIDE_ENV));
-        assert!(resolve(None, true, None).is_err());
+        assert!(resolve(None, true, None, None).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -338,12 +401,68 @@ mod tests {
         std::fs::create_dir_all(own.parent().unwrap()).unwrap();
         std::fs::write(&own, b"this version").unwrap();
         std::fs::write(&beside, b"an earlier version").unwrap();
-        assert_eq!(resolve(None, false, Some(&dir)).unwrap().path, own);
+        assert_eq!(resolve(None, false, Some(&dir), None).unwrap().path, own);
 
         // An installation from before games had folders still works.
         std::fs::remove_file(&own).unwrap();
-        assert_eq!(resolve(None, false, Some(&dir)).unwrap().path, beside);
+        assert_eq!(resolve(None, false, Some(&dir), None).unwrap().path, beside);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_verified_newer_download_comes_before_the_bundled_copy_but_not_a_development_override() {
+        let dir = temp("downloaded");
+        let bundled = bundled_path(&dir);
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        std::fs::write(&bundled, b"built with").unwrap();
+        let newer = dir.join("store").join("v9.9.9").join(bundled_file_name());
+        std::fs::create_dir_all(newer.parent().unwrap()).unwrap();
+        std::fs::write(&newer, b"downloaded").unwrap();
+
+        let used = resolve(None, false, Some(&dir), Some(newer.clone())).unwrap();
+        assert_eq!(
+            (used.source, used.path),
+            (Source::Downloaded, newer.clone())
+        );
+        // Without a launcher folder too: the download stands on its own.
+        assert_eq!(
+            resolve(None, false, None, Some(newer.clone()))
+                .unwrap()
+                .source,
+            Source::Downloaded
+        );
+        // A development build's override still names what runs.
+        let dev = resolve(
+            Some(bundled.clone().into()),
+            true,
+            Some(&dir),
+            Some(newer.clone()),
+        );
+        assert_eq!(dev.unwrap().source, Source::Override);
+        // A download that is gone from disk falls back to the bundled copy.
+        std::fs::remove_file(&newer).unwrap();
+        let back = resolve(None, false, Some(&dir), Some(newer)).unwrap();
+        assert_eq!((back.source, back.path), (Source::Bundled, bundled));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_server_is_a_component_the_games_list_and_its_pin_describe() {
+        let component = component();
+        assert_eq!((component.game, component.id), ("nfs16", "server"));
+        assert_eq!(component.repository, PINNED_REPOSITORY);
+        assert_eq!(component.bundled_tag, PINNED_TAG);
+        assert_eq!(component.file, BUNDLED_FILE);
+        let pinned = pin::Pin::parse(include_str!("../server-pin.json")).unwrap();
+        assert_eq!(component.asset, pinned.asset);
+        assert_eq!(component.executable, pinned.executable);
+        let game = pin::GameManifest::parse(include_str!("../game.json")).unwrap();
+        assert_eq!(component.notices, game.server.unwrap().notices);
+        // The key is the one the games list gives, and no key means no updates of its own.
+        let games = pin::Games::parse(include_str!("../../games.json")).unwrap();
+        let listed = games.games.iter().find(|g| g.id == "nfs16").unwrap();
+        let source = listed.components.iter().find(|c| c.id == "server").unwrap();
+        assert_eq!(component.public_key, source.public_key.as_deref());
     }
 
     #[test]
@@ -359,13 +478,13 @@ mod tests {
 
         // Installed/release behavior ignores a development override and uses
         // the explicitly named copy, never the leftover legacy executable.
-        let selected = resolve(Some(legacy.clone().into()), false, Some(&dir)).unwrap();
+        let selected = resolve(Some(legacy.clone().into()), false, Some(&dir), None).unwrap();
         assert_eq!(selected.path, distinct);
         assert_eq!(selected.source, Source::Bundled);
 
         // Existing installations with only the legacy name still work.
         std::fs::remove_file(distinct).unwrap();
-        assert_eq!(resolve(None, false, Some(&dir)).unwrap().path, legacy);
+        assert_eq!(resolve(None, false, Some(&dir), None).unwrap().path, legacy);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

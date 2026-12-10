@@ -234,6 +234,8 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             std::thread::spawn(move || responder.respond(images::content_response(&app, &path)));
         })
         .setup(|app, _api| {
+            // Where newer releases of the server are kept once downloaded.
+            server::set_store(&app.path().app_local_data_dir()?);
             let settings = settings::load(app)?;
             let servers = servers::load(app, &settings)?;
             let discord = discord::Presence::start(&settings);
@@ -297,6 +299,10 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             updates::session_activity,
             updates::backup_saves,
             updates::info,
+            updates::component_check,
+            updates::component_download,
+            updates::component_activate,
+            updates::component_revert,
             reads::profile,
             reads::story,
             story::story_preview,

@@ -8,10 +8,11 @@
   // language: the Afterhours mark and name on the left (where a console puts
   // its user; the driver belongs to the game), the time on the right, then
   // the window's own buttons. Settings and About are on the home's row
-  // (its Settings tile), so the middle holds one icon: Downloads, as the
-  // console's, with a dot while something there waits. The keys and a
-  // controller reach it with Up from a screen's top edge (`data-nav-top`,
-  // console/focus.ts) and leave it with Down.
+  // (its Settings tile), so the middle holds one icon, and only while there
+  // is something to it: Downloads, as the console's, with its dot, when an
+  // update can be had or is under way. The keys and a controller reach it
+  // with Up from a screen's top edge (`data-nav-top`, console/focus.ts) and
+  // leave it with Down.
   let {
     onNavigate,
     onDownloads,
@@ -21,7 +22,7 @@
     onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
     /** Open Downloads (components/Downloads.svelte). */
     onDownloads: () => void;
-    /** Something in Downloads waits: an update that can be had. */
+    /** Something in Downloads waits: an update that can be had or is under way. */
     waiting?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */
     bare?: boolean;
@@ -46,18 +47,20 @@
   {/if}
 
   <div class="icons">
-    <button
-      type="button"
-      class="icon"
-      data-nav-top
-      aria-haspopup="dialog"
-      aria-label={waiting ? "Downloads, an update is ready" : "Downloads"}
-      onclick={onDownloads}
-    >
-      <IconDownload size={19} stroke={2.4} aria-hidden="true" />
-      <span class="tip" aria-hidden="true">Downloads</span>
-      {#if waiting}<span class="ping" aria-hidden="true"></span>{/if}
-    </button>
+    {#if waiting}
+      <button
+        type="button"
+        class="icon"
+        data-nav-top
+        aria-haspopup="dialog"
+        aria-label="Downloads, an update is ready"
+        onclick={onDownloads}
+      >
+        <IconDownload size={19} stroke={2.4} aria-hidden="true" />
+        <span class="tip" aria-hidden="true">Downloads</span>
+        <span class="ping" aria-hidden="true"></span>
+      </button>
+    {/if}
   </div>
 
   <div class="right">
