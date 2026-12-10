@@ -170,7 +170,9 @@
   {:else}
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
 
-    <div class="tiles" role="group" aria-label="Mods" data-nav-group>
+    <!-- Part of the page's own list, not a group of its own, so Down from
+         Play With lands on the mods and Down from them reaches the rows. -->
+    <div class="tiles" role="group" aria-label="Mods">
       {#each rows as row (row.key)}
         <button
           type="button"

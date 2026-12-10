@@ -90,3 +90,46 @@ export function stepValue(
   const next = Math.round((value + delta * step - min) / step) * step + min;
   return Math.min(max, Math.max(min, Number(next.toFixed(6))));
 }
+
+/** One axis of a scrolling box and an item in it, in the box's content pixels. */
+export interface ScrollAxis {
+  /** The item's start and size along the axis, from the content's start. */
+  itemStart: number;
+  itemSize: number;
+  /** The visible length of the box and the length of everything in it. */
+  view: number;
+  content: number;
+  /** Where the box is scrolled to now. */
+  scroll: number;
+  /** No item before or after this one in the box. */
+  first: boolean;
+  last: boolean;
+  /** The least room kept between the item and an edge (a fade, a ring). */
+  margin: number;
+}
+
+/** The share of the view kept clear past the highlighted item, and its cap. */
+export const LOOKAHEAD = 0.3;
+export const LOOKAHEAD_MAX = 160;
+
+/**
+ * Where to scroll so the highlighted item sits comfortably: with room past
+ * it on both sides (30 % of the view, at most 160 px, at least `margin`),
+ * so what comes next is in sight and the end of a list shows as the end.
+ * The first item scrolls the box to its very start and the last to its
+ * very end. An item too large for that room is centred. The box moves
+ * only as far as needed; the result is always a reachable position.
+ */
+export function scrollTarget(a: ScrollAxis): number {
+  const max = Math.max(0, a.content - a.view);
+  const clamp = (v: number) => Math.min(max, Math.max(0, v));
+  if (a.first) return 0;
+  if (a.last) return max;
+  let room = Math.max(a.margin, Math.min(a.view * LOOKAHEAD, LOOKAHEAD_MAX));
+  if (a.itemSize + 2 * room > a.view) room = Math.max(0, (a.view - a.itemSize) / 2);
+  const start = a.itemStart - a.scroll;
+  const end = start + a.itemSize;
+  if (start < room) return clamp(a.itemStart - room);
+  if (end > a.view - room) return clamp(a.itemStart + a.itemSize - a.view + room);
+  return clamp(a.scroll);
+}

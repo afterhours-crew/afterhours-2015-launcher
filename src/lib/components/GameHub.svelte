@@ -83,9 +83,9 @@
     () =>
       router.go(view, section);
 
-  // The hub scrolls when it holds more than fits. Its top (the name and
-  // Play) shows again whenever the highlight is on Play's row or leaves the
-  // hub for the small row above it.
+  // The hub scrolls when it holds more than fits. The highlight scrolls it
+  // (focus.ts, reveal: Play's row is its first item, so its top shows); when
+  // the highlight leaves for the small row above, its top shows again too.
   let body: HTMLElement | undefined = $state();
   let scrolled = $state(false);
   let more = $state(false);
@@ -111,9 +111,6 @@
         body.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
     });
   }
-  function focusin(event: FocusEvent) {
-    if ((event.target as HTMLElement | null)?.closest(".actions")) toTop();
-  }
   function focusout(event: FocusEvent) {
     const next = event.relatedTarget as Node | null;
     if (!next || !body?.contains(next)) toTop();
@@ -132,7 +129,6 @@
   bind:this={body}
   data-reveal-margin="24"
   onscroll={edges}
-  onfocusin={focusin}
   onfocusout={focusout}
 >
   <h1>{game.name}</h1>

@@ -11,7 +11,8 @@
 // (`aria-current` or `aria-checked`), else the one last highlighted there,
 // as the console returns to the open category.
 
-import { ARROWS, nearest } from "./nav";
+import { reducedMotion } from "$lib/state/motion";
+import { ARROWS, nearest, scrollTarget } from "./nav";
 import { play } from "./sound";
 
 interface Scope {
@@ -51,41 +52,71 @@ export function items(): HTMLElement[] {
   );
 }
 
-/** Highlight `el` (moves keyboard focus and keeps it in view). */
 /**
- * Scrolls the lists an item sits in just far enough to show it. Unlike
- * `scrollIntoView` it moves only boxes that scroll (overflow auto or
- * scroll), never the window or a clipped page around them. A box keeps the
- * item 8 px inside its edges, or `data-reveal-margin` px (one that fades
- * its edges keeps the item clear of the fade).
+ * Where each box is already scrolling to, so a press that comes while a
+ * smooth scroll is still moving builds on where it is going, not on where
+ * it happens to be.
+ */
+const heading = new WeakMap<HTMLElement, { top: number; left: number; until: number }>();
+
+/**
+ * Scrolls the boxes an item sits in so it sits comfortably (nav.ts,
+ * scrollTarget): with room past it, so the next item is in sight and the
+ * end of a list shows as its end; the first item scrolls to the very start
+ * and the last to the very end. Unlike `scrollIntoView` it moves only boxes
+ * that scroll (overflow auto or scroll), never the window or a clipped page
+ * around them. A box keeps at least 8 px between the item and its edges, or
+ * `data-reveal-margin` px (one that fades its edges keeps the item clear of
+ * the fade). Smooth unless the person asked for less motion.
  */
 function reveal(el: HTMLElement, smooth: boolean): void {
+  const peers = items().filter((other) => other !== el);
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
-    const margin = Number(box.dataset.revealMargin ?? 8) || 8;
     const style = getComputedStyle(box);
     const downward = /(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight;
     const sideways = /(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth;
     if (!downward && !sideways) continue;
+    const margin = Number(box.dataset.revealMargin ?? 8) || 8;
     const outer = box.getBoundingClientRect();
     const inner = el.getBoundingClientRect();
     // Rectangles are on screen, scrolling is in the box's own pixels (the
     // window is zoomed to fit).
     const scale = outer.height > 0 ? box.offsetHeight / outer.height : 1;
-    let top = 0;
-    let left = 0;
+    const inBox = peers
+      .filter((other) => box!.contains(other))
+      .map((o) => o.getBoundingClientRect());
+    const going = heading.get(box);
+    const fresh = going && going.until > performance.now() ? going : null;
+    let top = box.scrollTop;
+    let left = box.scrollLeft;
     if (downward) {
-      if (inner.top < outer.top + margin) top = inner.top - outer.top - margin;
-      else if (inner.bottom > outer.bottom - margin) top = inner.bottom - outer.bottom + margin;
-      // Taller than the box: its top shows.
-      if (inner.height > outer.height - 2 * margin) top = inner.top - outer.top - margin;
+      top = scrollTarget({
+        itemStart: (inner.top - outer.top) * scale + box.scrollTop,
+        itemSize: inner.height * scale,
+        view: box.clientHeight,
+        content: box.scrollHeight,
+        scroll: fresh?.top ?? box.scrollTop,
+        first: !inBox.some((r) => r.top < inner.top - 1),
+        last: !inBox.some((r) => r.bottom > inner.bottom + 1),
+        margin,
+      });
     }
     if (sideways) {
-      if (inner.left < outer.left + margin) left = inner.left - outer.left - margin;
-      else if (inner.right > outer.right - margin) left = inner.right - outer.right + margin;
+      left = scrollTarget({
+        itemStart: (inner.left - outer.left) * scale + box.scrollLeft,
+        itemSize: inner.width * scale,
+        view: box.clientWidth,
+        content: box.scrollWidth,
+        scroll: fresh?.left ?? box.scrollLeft,
+        first: !inBox.some((r) => r.left < inner.left - 1),
+        last: !inBox.some((r) => r.right > inner.right + 1),
+        margin,
+      });
     }
-    if (top || left) {
-      box.scrollBy({ top: top * scale, left: left * scale, behavior: smooth ? "smooth" : "auto" });
-    }
+    if (Math.abs(top - box.scrollTop) < 0.5 && Math.abs(left - box.scrollLeft) < 0.5) continue;
+    const motion = smooth && !reducedMotion();
+    heading.set(box, { top, left, until: performance.now() + (motion ? 600 : 0) });
+    box.scrollTo({ top, left, behavior: motion ? "smooth" : "auto" });
   }
 }
 
@@ -103,10 +134,16 @@ export function scroller(from: Element | null): HTMLElement | null {
   return null;
 }
 
-export function highlight(el: HTMLElement | null | undefined): void {
+/**
+ * Highlight `el`: moves keyboard focus and scrolls it comfortably into view
+ * (reveal). The keys and a controller move it smoothly (`smooth`); a page
+ * opening or the highlight coming back puts it in place at once. The mouse
+ * never comes here: hovering or clicking only focuses, nothing scrolls.
+ */
+export function highlight(el: HTMLElement | null | undefined, smooth = false): void {
   if (!el) return;
   el.focus({ preventScroll: true });
-  reveal(el, false);
+  reveal(el, smooth);
   // A row that folds open its description grows after arriving: keep all
   // of it in view once it has.
   setTimeout(() => {
@@ -212,7 +249,7 @@ function keydown(event: KeyboardEvent) {
     const from = active.getBoundingClientRect();
     const target = step(active, from, others, dir);
     if (target) {
-      highlight(landing(target, active, all));
+      highlight(landing(target, active, all), true);
       play("move");
     } else {
       // Nothing that way: a dull knock, and the highlight nudges.
