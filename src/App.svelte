@@ -137,10 +137,11 @@
     }),
   );
 
-  // Enter on the home's selected tile: Play the game, or open Add.
+  // Enter on the home's selected tile: the game's hub, or Add.
   function onEnter(index: number) {
+    library.picked = index;
     if (index >= games.length) router.go("add");
-    else if (model.play.action && !model.play.disabled) onPlay(model.play.action);
+    else library.hub = true;
   }
 
   function play() {
@@ -151,16 +152,23 @@
   // shows its buttons. Those with an action are buttons for the mouse too.
   let hints = $derived(
     view === "home"
-      ? selected
+      ? selected && library.hub
         ? [
-            { key: "Enter", label: model.play.label, action: play },
+            { key: "Enter", label: "Select" },
+            { key: "Esc", label: "Back", action: () => (library.hub = false) },
             { key: "O", label: "Options", action: () => router.go("garage") },
             { key: "Q E", label: "Sections" },
           ]
-        : [
-            { key: "Enter", label: "Add a game", action: () => router.go("add") },
-            { key: "Q E", label: "Sections" },
-          ]
+        : selected
+          ? [
+              { key: "Enter", label: "Open", action: () => onEnter(library.picked) },
+              { key: "O", label: "Options", action: () => router.go("garage") },
+              { key: "Q E", label: "Sections" },
+            ]
+          : [
+              { key: "Enter", label: "Add a game", action: () => router.go("add") },
+              { key: "Q E", label: "Sections" },
+            ]
       : launcherView
         ? [{ key: "Q E", label: "Sections" }]
         : [
@@ -295,7 +303,7 @@
          panels fade in (Stage, staggerIn). -->
     <Stage key={view} rise={8}>
       {#if view === "home"}
-        <Home {games} {model} {onEnter} />
+        <Home {games} {model} {onEnter} {onPlay} />
       {:else if view === "add"}
         <AddGame />
       {:else}

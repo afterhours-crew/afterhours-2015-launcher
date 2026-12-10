@@ -57,8 +57,7 @@
     position: relative;
     height: 170px;
     border-radius: 8px;
-    background-color: rgba(255, 255, 255, 0.04);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
     color: var(--ps-soft);
     display: flex;
     flex-direction: column;
@@ -69,7 +68,7 @@
   }
   .card:focus {
     color: var(--ps-text);
-    background-color: rgba(255, 255, 255, 0.09);
+    background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
   }
   .art {
     transition: transform 260ms var(--ps-spring);

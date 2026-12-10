@@ -9,8 +9,9 @@
   --ps-focus-line: rgba(255, 255, 255, 0.5);
   --ps-focus-fill: rgba(255, 255, 255, 0.07);
   --ps-menu-fill: rgba(255, 255, 255, 0.17);
-  --ps-panel: rgba(34, 35, 40, 0.97);
-  --ps-panel-line: rgba(255, 255, 255, 0.1);
+  /* Surfaces have no edge: a soft top-lit gradient sets them apart, as the
+     console's menus, notifications and tiles do. */
+  --ps-surface: linear-gradient(rgba(62, 64, 72, 0.97), rgba(32, 33, 38, 0.97));
   --ps-blue: #2f6fe0;
   --ps-radius: 6px;
   --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -296,8 +297,7 @@ html[data-pointer] [data-nav-passive]:focus::before {
 
 /* ---------- Overlays ---------- */
 .ps-panel {
-  background: var(--ps-panel);
-  border: 1px solid var(--ps-panel-line);
+  background: var(--ps-surface);
   border-radius: 10px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
   color: var(--ps-text);

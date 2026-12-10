@@ -7,9 +7,8 @@
   // Add. The row slides so the selected tile always stands first, at the
   // page margin, with the one before it peeking in from the left. The
   // selected tile is larger and ringed. Arrow keys, Home and End move along
-  // the row (one tab stop, roving focus); Enter plays the selected game, as
-  // a console's confirm button does. A click selects a tile; a click on the
-  // selected one opens it: the game's page, or the supported list.
+  // the row (one tab stop, roving focus); Enter, Down, or a click on the
+  // selected tile opens it: the game's hub, or the supported list.
   let {
     games,
     icons,
@@ -25,7 +24,7 @@
     selected: number;
     onSelect: (index: number) => void;
     onOpen: (index: number) => void;
-    /** Enter on the selected tile: Play a game, or open the supported list. */
+    /** Enter on the selected tile: a game's hub, or the supported list. */
     onEnter: (index: number) => void;
   } = $props();
 
@@ -62,7 +61,7 @@
       onEnter(index);
       return;
     }
-    // Down opens the selected tile: the game's page, or the supported list.
+    // Down opens the selected tile too.
     if (event.key === "ArrowDown") {
       event.preventDefault();
       onOpen(index);
@@ -217,9 +216,9 @@
   .on .short {
     font-size: 36px;
   }
+  /* No edge: a soft top-lit gradient, as the console's own tiles. */
   .add {
-    background: rgba(38, 39, 43, 0.8);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(rgba(74, 76, 86, 0.82), rgba(30, 31, 36, 0.86));
   }
   .badge {
     position: absolute;

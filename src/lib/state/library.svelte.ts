@@ -38,6 +38,9 @@ export class GameLibrary {
   icons = $state<Record<string, string>>({});
   /** The rail's selected tile; the one after the last game is Add. */
   picked = $state(0);
+  /** The selected game's hub is open: the row shrinks to the top and the
+   *  game's details, Play and its sections show below (GameHub.svelte). */
+  hub = $state(false);
 
   get added(): ReadonlySet<string> {
     if (inTauri) return new Set(session.settings.first_run_done ? ["nfs16"] : []);

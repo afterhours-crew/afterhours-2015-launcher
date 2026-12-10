@@ -1,32 +1,40 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import GameHub from "$lib/components/GameHub.svelte";
   import GameRail from "$lib/components/GameRail.svelte";
   import { lastSession } from "$lib/state/garage";
   import { EMPTY_HERO, type Game, type GameState } from "$lib/state/games";
-  import type { LaunchBarModel } from "$lib/state/launchbar";
+  import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
   import { library } from "$lib/state/library.svelte";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
   import { session } from "$lib/state/session.svelte";
 
   // The console home: the row of game tiles, then the selected game's name
-  // and three of its numbers (server, REP level, last session). Its buttons are the key hints along the bottom
-  // (App.svelte). The game's art, or the launcher's own animation, fills
-  // the window behind it.
+  // and three of its numbers (server, REP level, last session). Cross, or
+  // Down, on a game opens its hub (GameHub.svelte): the row shrinks to the
+  // top, with Play and the game's details below. Options (O, the Menu
+  // button) opens the game's page. Its buttons are the key hints along the
+  // bottom (App.svelte). The game's art, or the launcher's own animation,
+  // fills the window behind it.
   let {
     games,
     model,
     onEnter,
+    onPlay,
   }: {
     games: (Game & { state: GameState })[];
     model: LaunchBarModel;
-    /** Enter on the selected tile (App.svelte: Play, or Add). */
+    /** Enter on the selected tile (App.svelte: the hub, or Add). */
     onEnter: (index: number) => void;
+    onPlay: (action: PlayAction) => void;
   } = $props();
 
   let index = $derived(Math.min(library.picked, games.length));
   let rail: { step: (key: string) => boolean } | undefined = $state();
   let game = $derived(games[index] ?? null);
+  // The hub is a game's: on Add, or with no games, the row stays large.
+  let hub = $derived(library.hub && game !== null);
 
   let profile = $derived(current(records.profile));
   let sessions = $derived(current(records.sessions)?.sessions ?? null);
@@ -37,9 +45,11 @@
 
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
 
+  /** Cross or Down on a tile: a game's hub, or the supported games. */
   function open(i: number) {
     library.picked = i;
-    router.go(i < games.length ? "garage" : "add");
+    if (i < games.length) library.hub = true;
+    else router.go("add");
   }
 
   // O opens the selected game's page (its options), as the key hint says.
@@ -48,7 +58,11 @@
     if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)))
       return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key.toLowerCase() === "o" && game) open(index);
+    if (event.key.toLowerCase() === "o" && game) {
+      router.go("garage");
+      return;
+    }
+    if (hub) return;
     // Nothing highlighted yet (the window just opened): Enter still acts on
     // the selected tile, as the hint says.
     const onItem = el instanceof Element ? el.closest("button, a, [data-nav]") : null;
@@ -71,38 +85,50 @@
 <svelte:window onkeydown={keydown} />
 
 <main>
-  <GameRail
-    bind:this={rail}
-    {games}
-    icons={library.icons}
-    selected={index}
-    onSelect={(i) => (library.picked = i)}
-    onOpen={open}
-    {onEnter}
-  />
+  {#if hub}
+    <GameHub
+      {games}
+      icons={library.icons}
+      selected={index}
+      {model}
+      {onPlay}
+      onSelect={(i) => (library.picked = i)}
+      onClose={() => (library.hub = false)}
+    />
+  {:else}
+    <GameRail
+      bind:this={rail}
+      {games}
+      icons={library.icons}
+      selected={index}
+      onSelect={(i) => (library.picked = i)}
+      onOpen={open}
+      {onEnter}
+    />
 
-  <section class="info ah-on-art" aria-label={game?.name ?? "Add a game"}>
-    {#if game}
-      <h1>{game.name}</h1>
-      <dl class="stats">
-        <div class="stat">
-          <dt>Server</dt>
-          <dd>{serverState}</dd>
-        </div>
-        <div class="stat">
-          <dt>REP level</dt>
-          <dd>{profile?.reputation?.level ?? "–"}</dd>
-        </div>
-        <div class="stat">
-          <dt>{last?.title ?? "Last session"}</dt>
-          <dd>{last?.state ?? "None yet"}</dd>
-        </div>
-      </dl>
-    {:else}
-      <h1>{games.length === 0 ? EMPTY_HERO.title : "Add a game"}</h1>
-      <p class="body">{EMPTY_HERO.body}</p>
-    {/if}
-  </section>
+    <section class="info ah-on-art" aria-label={game?.name ?? "Add a game"}>
+      {#if game}
+        <h1>{game.name}</h1>
+        <dl class="stats">
+          <div class="stat">
+            <dt>Server</dt>
+            <dd>{serverState}</dd>
+          </div>
+          <div class="stat">
+            <dt>REP level</dt>
+            <dd>{profile?.reputation?.level ?? "–"}</dd>
+          </div>
+          <div class="stat">
+            <dt>{last?.title ?? "Last session"}</dt>
+            <dd>{last?.state ?? "None yet"}</dd>
+          </div>
+        </dl>
+      {:else}
+        <h1>{games.length === 0 ? EMPTY_HERO.title : "Add a game"}</h1>
+        <p class="body">{EMPTY_HERO.body}</p>
+      {/if}
+    </section>
+  {/if}
 </main>
 
 <style>

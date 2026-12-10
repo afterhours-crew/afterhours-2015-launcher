@@ -45,8 +45,7 @@
     width: 400px;
     padding: 90px 22px 24px;
     box-sizing: border-box;
-    background: rgba(28, 29, 33, 0.96);
-    border-left: 1px solid var(--ps-panel-line);
+    background: linear-gradient(90deg, rgba(40, 41, 47, 0.97), rgba(26, 27, 31, 0.97));
     display: flex;
     flex-direction: column;
     gap: 2px;

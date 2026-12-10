@@ -6,7 +6,7 @@
   import { SUPPORTED, type Game } from "$lib/state/games";
   import { library } from "$lib/state/library.svelte";
   import { router } from "$lib/state/router.svelte";
-  import { COVERS } from "$lib/state/covers";
+  import { COVERS, FACTS } from "$lib/state/covers";
   import { addPage } from "./add/page.svelte";
 
   // Add a game, laid out as the console's game rows: each supported game as
@@ -14,7 +14,6 @@
   // state under it. Cross on a cover opens its page (the cover, what the
   // game is, what setup needs) with Set Up; Circle goes back to the rows.
   // A game already added offers Go to Game instead.
-  const FACTS: Record<string, string> = { nfs16: "Ghost Games · 2015 · Racing" };
 
   // The rows first; the open game's id is shared with the window's
   // background, which shows its art behind the page.

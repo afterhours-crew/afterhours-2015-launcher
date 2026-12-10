@@ -65,7 +65,7 @@
     gap: 12px;
     padding: 14px 16px;
     border-radius: 8px;
-    background: linear-gradient(#1c1f24, #24272b);
+    background: var(--ps-surface);
     overflow: hidden;
     pointer-events: auto;
     animation: ps-note-in 380ms var(--ps-spring);
