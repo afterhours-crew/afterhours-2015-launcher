@@ -249,3 +249,16 @@ export function activeMods(
     more: Math.max(0, mods.length - STACK_LIMIT),
   };
 }
+
+/** Why a pack shows no mods: no list, an unreadable one, or none built in. */
+export function emptyPackNote(pack: ModPack): string {
+  if (pack.list === "unreadable") {
+    return "This pack's mod list could not be read. Launch the pack once from Frosty Mod Manager to write it again.";
+  }
+  if (pack.list === "missing") {
+    return pack.name.toLowerCase() === "editor"
+      ? "Frosty Editor made this pack with its test launch, which records no mod list. Packs from Frosty Mod Manager show their mods here."
+      : "Frosty Mod Manager records a pack's mods when it finishes building it, and this pack has no list: it may not have finished. Launch it once from Frosty Mod Manager.";
+  }
+  return "This pack was built with no mods switched on.";
+}

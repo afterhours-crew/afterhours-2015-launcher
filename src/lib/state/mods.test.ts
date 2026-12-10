@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModsReport } from "$lib/api/types";
 import {
   activeMods,
+  emptyPackNote,
   firstChoice,
   kindNote,
   linkText,
@@ -209,5 +210,15 @@ describe("the hub's active mods", () => {
     const active = activeMods(many, "Night Drive")!;
     expect(active.mods).toHaveLength(5);
     expect(active.more).toBe(3);
+  });
+});
+
+describe("a pack without mods", () => {
+  it("says why: Frosty Editor, an unfinished build, a damaged list, or none switched on", () => {
+    const [ready, , editor] = SAMPLE_MODS.packs;
+    expect(emptyPackNote(editor!)).toMatch(/Frosty Editor made this pack/);
+    expect(emptyPackNote({ ...editor!, name: "Night" })).toMatch(/may not have finished/);
+    expect(emptyPackNote({ ...ready!, list: "unreadable" })).toMatch(/could not be read/);
+    expect(emptyPackNote({ ...ready!, mods: [] })).toMatch(/no mods switched on/);
   });
 });

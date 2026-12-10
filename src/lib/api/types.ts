@@ -272,6 +272,8 @@ export interface ModPack {
   size_bytes: number | null;
   mods: PackMod[];
   changed_since_built: boolean | null;
+  /** The pack's mod list (`mods.json`): read, absent or unreadable. */
+  list: "recorded" | "missing" | "unreadable";
 }
 
 export interface PackMod {

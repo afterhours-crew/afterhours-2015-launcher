@@ -88,6 +88,21 @@ pub struct Pack {
     /// The mods switched on in Frosty's settings differ from the ones the
     /// pack was built with. `None` when either side is unknown.
     pub changed_since_built: Option<bool>,
+    /// Whether the pack has the mod list Frosty Mod Manager writes when it
+    /// finishes a build (`Update\Patch\Data\mods.json`).
+    pub list: ListState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ListState {
+    /// Read: `mods` holds what the pack was built with.
+    Recorded,
+    /// No list: a pack Frosty Editor's test launch made, or a build that did
+    /// not finish.
+    Missing,
+    /// A list that could not be read (damaged, too large, not a list).
+    Unreadable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -257,27 +272,37 @@ fn own_size(dir: &Path, budget: &mut usize) -> u64 {
     total
 }
 
-/// One entry of a pack's `mods.json`.
-fn pack_list(pack: &Path) -> Option<Vec<PackMod>> {
-    let text = read_text(&pack.join(PATCH).join("mods.json"))?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let list = value.as_array()?;
-    Some(
-        list.iter()
-            .filter_map(|item| {
-                let file = some_text(item.get("FileName"))?;
-                plain_name(&file).then(|| PackMod {
-                    file,
-                    name: some_text(item.get("Name")),
-                    version: some_text(item.get("Version")),
-                    category: some_text(item.get("Category")),
-                    link: some_text(item.get("Link")),
-                    built: true,
-                    enabled: None,
-                })
+/// A pack's `mods.json`: whether there is one, and its entries. An entry's
+/// file is kept by its name; one listed with a folder (a mod kept in a
+/// subfolder of Frosty's mods folder) keeps the part after the last slash.
+fn pack_list(pack: &Path) -> (ListState, Vec<PackMod>) {
+    let path = pack.join(PATCH).join("mods.json");
+    if !path.exists() {
+        return (ListState::Missing, Vec::new());
+    }
+    let Some(list) = read_text(&path)
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.as_array().cloned())
+    else {
+        return (ListState::Unreadable, Vec::new());
+    };
+    let mods = list
+        .iter()
+        .filter_map(|item| {
+            let listed = some_text(item.get("FileName"))?;
+            let file = listed.rsplit(['/', '\\']).next()?.to_owned();
+            plain_name(&file).then(|| PackMod {
+                file,
+                name: some_text(item.get("Name")),
+                version: some_text(item.get("Version")),
+                category: some_text(item.get("Category")),
+                link: some_text(item.get("Link")),
+                built: true,
+                enabled: None,
             })
-            .collect(),
-    )
+        })
+        .collect();
+    (ListState::Recorded, mods)
 }
 
 fn pack_state(game: &Path, pack: &Path) -> PackState {
@@ -306,17 +331,19 @@ fn built_packs(game: &Path) -> Vec<Pack> {
         .filter_map(|e| {
             let name = e.file_name().to_str()?.to_owned();
             let path = e.path();
-            let list = path.join(PATCH).join("mods.json");
+            let list_file = path.join(PATCH).join("mods.json");
+            let (list, mods) = pack_list(&path);
             let mut budget = 50_000;
             Some(Pack {
                 state: pack_state(game, &path),
-                built_utc: std::fs::metadata(&list)
+                built_utc: std::fs::metadata(&list_file)
                     .and_then(|m| m.modified())
                     .ok()
                     .and_then(utc),
                 size_bytes: Some(own_size(&path, &mut budget)),
-                mods: pack_list(&path).unwrap_or_default(),
+                mods,
                 changed_since_built: None,
+                list,
                 path: Some(path.to_string_lossy().into_owned()),
                 name,
             })
@@ -434,6 +461,7 @@ fn merge(packs: &mut Vec<Pack>, configured: &BTreeMap<String, Vec<(String, bool)
                     })
                     .collect(),
                 changed_since_built: None,
+                list: ListState::Missing,
             }),
         }
     }

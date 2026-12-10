@@ -17,6 +17,7 @@
     packOf,
     packProblem,
     packStateLabel,
+    emptyPackNote,
     playChoices,
     playProblem,
     type ModChoice,
@@ -195,11 +196,7 @@
           </span>
         </button>
       {:else}
-        <Notice
-          >{pack
-            ? "Frosty Mod Manager did not record a mod list in this pack."
-            : "No mod files in Frosty's mods folder."}</Notice
-        >
+        <Notice>{pack ? emptyPackNote(pack) : "No mod files in Frosty's mods folder."}</Notice>
       {/each}
     </div>
 

@@ -180,15 +180,16 @@ fn link_dir(target: &Path, link: &Path) {
 }
 
 fn mods_json(entries: &[(&str, &str)]) -> String {
-    let items: Vec<String> = entries
+    let items: Vec<serde_json::Value> = entries
         .iter()
         .map(|(name, file)| {
-            format!(
-                r#"{{"Name": "{name}", "Version": "1.0", "Category": "Visuals", "Link": "", "FileName": "{file}"}}"#
-            )
+            serde_json::json!({
+                "Name": name, "Version": "1.0", "Category": "Visuals", "Link": "", "FileName": file
+            })
         })
         .collect();
-    format!("\u{feff}[{}]", items.join(","))
+    // Frosty writes JSON with a byte-order mark.
+    format!("\u{feff}{}", serde_json::Value::Array(items))
 }
 
 /// A game folder with `Data`, and a pack built from it with `mods`.
@@ -373,8 +374,9 @@ fn lists_a_built_pack_and_its_mods() {
     let own = "modded toc".len()
         + mods_json(&[("Neon Nights", "neon.fbmod"), ("Bad", "../escape.fbmod")]).len();
     assert_eq!(pack.size_bytes, Some(own as u64));
-    // A name that is a path is dropped.
-    assert_eq!(pack.mods.len(), 1);
+    // A name listed with a folder keeps only the file name.
+    assert_eq!(pack.mods.len(), 2);
+    assert_eq!(pack.mods[1].file, "escape.fbmod");
     assert_eq!(pack.mods[0].name.as_deref(), Some("Neon Nights"));
     assert_eq!(pack.mods[0].version.as_deref(), Some("1.0"));
     assert_eq!(pack.mods[0].link, None);
@@ -582,6 +584,7 @@ fn the_play_log_names_the_pack_and_every_mod_with_its_version() {
         built_utc: Some("2026-12-09T21:14:00Z".into()),
         size_bytes: Some(1),
         changed_since_built: Some(false),
+        list: ListState::Recorded,
         mods: vec![
             PackMod {
                 file: "neon.fbmod".into(),
@@ -638,4 +641,32 @@ fn the_play_log_names_the_pack_and_every_mod_with_its_version() {
     let mut one = pack.clone();
     one.mods.truncate(1);
     assert!(play_log(&one, None).0.ends_with("(1 mod)"));
+}
+
+#[test]
+fn a_pack_says_whether_it_has_a_mod_list_and_keeps_listed_file_names() {
+    let dir = Dir::new("lists");
+    // A mod kept in a subfolder of Frosty's mods folder is listed with it.
+    let game = game_with_pack(
+        &dir.0,
+        "Built",
+        &[("Neon", "Visuals\\neon.fbmod"), ("Rain", "more/rain.fbmod")],
+    );
+    let r = report(&game, &Sources::default());
+    let built = &r.packs[0];
+    assert_eq!(built.list, ListState::Recorded);
+    let files: Vec<_> = built.mods.iter().map(|m| m.file.as_str()).collect();
+    assert_eq!(files, ["neon.fbmod", "rain.fbmod"]);
+
+    // Frosty Editor's test launch: no list.
+    std::fs::create_dir_all(game.join("ModData/Editor/Update/Patch/Data")).unwrap();
+    // A damaged list.
+    write(
+        &game.join("ModData/Broken/Update/Patch/Data/mods.json"),
+        b"{not json",
+    );
+    let r = report(&game, &Sources::default());
+    let list = |name: &str| r.packs.iter().find(|p| p.name == name).unwrap().list;
+    assert_eq!(list("Editor"), ListState::Missing);
+    assert_eq!(list("Broken"), ListState::Unreadable);
 }

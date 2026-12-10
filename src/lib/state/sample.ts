@@ -767,6 +767,7 @@ export const SAMPLE_MODS: ModsReport = {
       built_utc: "2026-12-09T21:14:00Z",
       size_bytes: 1_843_000_000,
       changed_since_built: false,
+      list: "recorded",
       mods: [
         {
           file: "neon_nights.fbmod",
@@ -804,6 +805,7 @@ export const SAMPLE_MODS: ModsReport = {
       built_utc: "2026-12-02T18:40:00Z",
       size_bytes: 412_000_000,
       changed_since_built: true,
+      list: "recorded",
       mods: [
         {
           file: "neon_nights.fbmod",
@@ -841,6 +843,7 @@ export const SAMPLE_MODS: ModsReport = {
       built_utc: null,
       size_bytes: 0,
       changed_since_built: null,
+      list: "missing",
       mods: [],
     },
   ],
