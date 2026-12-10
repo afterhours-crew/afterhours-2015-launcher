@@ -187,10 +187,12 @@
           <span class="art"><ModIcon icon={row.details?.icon} name={row.title} /></span>
           <span class="info">
             <span class="name">{row.title}</span>
-            <span class="meta"
-              >{[row.version, row.category].filter(Boolean).join(" · ") || "\u00a0"}</span
+            <span class="line"
+              >{[row.version, row.category]
+                .filter(Boolean)
+                .map((part) => `${part} · `)
+                .join("")}<span class="status {row.tone}">{row.status}</span></span
             >
-            <span class="status {row.tone}">{row.status}</span>
           </span>
         </button>
       {:else}
@@ -253,12 +255,18 @@
 {/if}
 
 <style>
-  /* Small cards: the mod's icon, its name and details beside it. */
+  /* The mods as the game page's trophy items (reference image 4, "Last
+     trophy" and "Best earned trophy"), the layout PS5 also gives add-ons in
+     Manage Game Content: a small square picture, the name, and one grey line
+     under it; no card or background, two to a row, the focus outline as on
+     any row. Sizes follow the reference's proportions at this page's row
+     font: picture 2.65 x the title's size, the gap 1.35 x. Each item keeps
+     the row padding, so pictures line up with the rows' text. */
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 8px;
-    margin: 14px 0 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+    margin: 8px 0 6px;
   }
   .tiles > :global(.notice) {
     grid-column: 1 / -1;
@@ -267,57 +275,43 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px 8px 8px;
-    border-radius: 10px;
+    gap: 20px;
+    padding: var(--ps-row-pad);
+    border-radius: var(--ps-radius);
     color: var(--ps-text);
     text-align: left;
-    background: rgba(255, 255, 255, 0.04);
+    background: transparent;
+  }
+  .art {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--ps-radius);
+    overflow: hidden;
   }
   .info {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 1px;
-  }
-  .art {
-    flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    border-radius: 7px;
-    overflow: hidden;
-    transition: transform 200ms var(--ps-spring);
-  }
-  .tile:focus .art {
-    transform: scale(1.06);
+    gap: 3px;
   }
   .name {
-    font-size: 14px;
-    line-height: 1.3;
+    font-size: var(--ps-row-font);
+    line-height: 1.25;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .meta,
-  .status {
-    font-size: 12px;
+  .line {
+    font-size: var(--ps-value-font);
     line-height: 1.3;
     color: var(--ps-soft);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .status.plain {
-    color: var(--ps-text);
-    opacity: 0.8;
-  }
   .status.warn {
     color: #ffd772;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .art {
-      transition: none;
-    }
   }
 </style>
