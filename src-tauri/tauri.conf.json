@@ -37,7 +37,7 @@
     "targets": "all",
     "createUpdaterArtifacts": true,
     "publisher": "Afterhours Crew",
-    "homepage": "https://github.com/afterhours-crew/afterhours-2015-launcher",
+    "homepage": "https://github.com/afterhours-crew/afterhours-launcher",
     "shortDescription": "Launcher for the Afterhours 2015 local server",
     "copyright": "Afterhours Crew. MPL-2.0.",
     "icon": [
@@ -60,7 +60,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDMzE3MjJFMEFCNTI3OTMKUldTVEo3VUtMbkl4ZkQ1ZHhpVllNTlVCQTIrYXdMeDZ0bW00ZUZ6VGk4ZUhLaU1xODhBU0wzN2kK",
       "endpoints": [
-        "https://github.com/afterhours-crew/afterhours-2015-launcher/releases/latest/download/latest.json"
+        "https://github.com/afterhours-crew/afterhours-launcher/releases/latest/download/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {

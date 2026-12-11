@@ -61,7 +61,7 @@ function Get-ExpectedInstalledHash([string]$Path) {
 try {
     # Immutable published baseline; digest from its GitHub release asset metadata.
     $legacy = Join-Path $output 'legacy-setup.exe'
-    Invoke-WebRequest -Uri 'https://github.com/afterhours-crew/afterhours-2015-launcher/releases/download/v0.5.0/Afterhours_0.5.0_x64-setup.exe' -OutFile $legacy
+    Invoke-WebRequest -Uri 'https://github.com/afterhours-crew/afterhours-launcher/releases/download/v0.5.0/Afterhours_0.5.0_x64-setup.exe' -OutFile $legacy
     $legacyHash = 'f8112dab96e8a92391e6436058eda5e6858b45996c03be00d08b1b87b7e87162'
     if ((Get-FileHash -LiteralPath $legacy).Hash.ToLowerInvariant() -cne $legacyHash) { throw 'Legacy installer digest mismatch.' }
     Invoke-Installer $legacy '/S'
