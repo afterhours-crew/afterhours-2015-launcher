@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import Glyph from "./Glyph.svelte";
   import { navScope } from "./focus";
+  import { portal } from "./portal";
   import "./console.css";
 
   // A wait, as the console's "Connecting to the internet…": a centred panel
@@ -10,24 +11,26 @@
   let { text, onCancel, steps }: { text: string; onCancel: () => void; steps?: Snippet } = $props();
 </script>
 
-<div class="ps-scrim" role="presentation"></div>
-<div
-  class="wrap"
-  role="alertdialog"
-  aria-label={text}
-  aria-busy="true"
-  use:navScope={{ onBack: onCancel }}
->
-  <div class="ps-panel box">
-    <div class="steps" aria-hidden="true">
-      {#if steps}{@render steps()}{/if}
-      <span class="dots"><span></span><span></span><span></span></span>
-    </div>
-    <p>{text}</p>
-  </div>
-  <button type="button" class="cancel" data-nav onclick={onCancel}
-    ><Glyph kind="circle" /> Cancel</button
+<div class="ps-layer" use:portal>
+  <div class="ps-scrim" role="presentation"></div>
+  <div
+    class="wrap"
+    role="alertdialog"
+    aria-label={text}
+    aria-busy="true"
+    use:navScope={{ onBack: onCancel }}
   >
+    <div class="ps-panel box">
+      <div class="steps" aria-hidden="true">
+        {#if steps}{@render steps()}{/if}
+        <span class="dots"><span></span><span></span><span></span></span>
+      </div>
+      <p>{text}</p>
+    </div>
+    <button type="button" class="cancel" data-nav onclick={onCancel}
+      ><Glyph kind="circle" /> Cancel</button
+    >
+  </div>
 </div>
 
 <style>

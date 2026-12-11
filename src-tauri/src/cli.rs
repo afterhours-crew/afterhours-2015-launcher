@@ -110,6 +110,10 @@ pub enum Forward {
     Output(OutputLine),
     /// A `map-feed` record, forwarded whole as a `map-feed` event.
     MapFeed(serde_json::Value),
+    /// The session ended refused or failed (`final` with a non-zero exit
+    /// code) and says why: a console line, and a `session-refused` event so
+    /// the window shows the reason instead of leaving it in the log.
+    Refused(String),
     /// Nothing to show: a successful `final`, or an event kind this
     /// launcher does not read (readers ignore what they do not know).
     Skip,
@@ -178,12 +182,19 @@ pub fn parse_event(line: &str) -> Forward {
             None => Forward::Skip,
         },
         // The refusal the human stream printed on stderr.
-        Some("final") => match text("message") {
-            Some(message) => Forward::Output(OutputLine::Text {
-                text: message.to_owned(),
-            }),
-            None => Forward::Skip,
-        },
+        Some("final") => {
+            let failed = value
+                .get("exit_code")
+                .and_then(serde_json::Value::as_i64)
+                .is_some_and(|code| code != 0);
+            match text("message") {
+                Some(message) if failed => Forward::Refused(message.to_owned()),
+                Some(message) => Forward::Output(OutputLine::Text {
+                    text: message.to_owned(),
+                }),
+                None => Forward::Skip,
+            }
+        }
         _ => Forward::Skip,
     }
 }
@@ -330,9 +341,13 @@ pub fn start_args(
     settings: &Settings,
     action: &str,
     stream: Stream,
+    mod_packs: bool,
 ) -> Result<Vec<String>, String> {
     let mut args = data_dir_args(settings);
     args.extend(session_args(settings, action)?);
+    if mod_packs {
+        args.extend(mod_pack_args(settings, action));
+    }
     match stream {
         Stream::Lines => {}
         Stream::Events => args.push("--events".into()),
@@ -600,8 +615,71 @@ pub async fn play_game(
             "Play: the game starts on this PC's server",
             String::new(),
         );
+        // The game plays the pack this window's serve session started with.
+        let mods = SESSION_MODS.lock().ok().and_then(|last| last.clone());
+        if let Some((message, detail)) = mods {
+            crate::connlog::record(&app, &key, &message, detail);
+        }
     }
     Ok(result)
+}
+
+/// `--mod-pack` for a session that starts the game on this PC: `start`
+/// (here or relayed to another PC's server), and a `serve` that hosts the
+/// game here. A shared `serve` runs without game support, so it gets none.
+pub fn mod_pack_args(settings: &Settings, action: &str) -> Vec<String> {
+    let starts_game =
+        action == "start" || (action == "serve" && sharing_args(settings, action).is_empty());
+    match settings.mod_pack.as_deref().map(str::trim) {
+        Some(pack) if starts_game && !pack.is_empty() => {
+            vec!["--mod-pack".to_owned(), pack.to_owned()]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The mods of the session this window started last: the launcher log's
+/// line, written again each time that session starts the game (Play).
+static SESSION_MODS: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// Logs, in the launcher's log of the server in use, which pack and mods a
+/// session that starts the game plays: the pack, when it was built, and each
+/// mod with its version and file (mods.rs, play_log). A pack picked for a
+/// server without `mod-packs` is logged as not used.
+fn log_mods(
+    app: &AppHandle,
+    state: &State<'_, crate::AppState>,
+    settings: &Settings,
+    mods: &[String],
+    mod_packs: bool,
+) {
+    let (key, _) = crate::servers::in_use_label(state);
+    let entry = match (mods.get(1), &settings.game_dir) {
+        (Some(pack), Some(game)) if mod_packs => Some(crate::mods::play_log_for(
+            game,
+            &crate::mods::Sources::this_pc(settings.frosty_dir.clone()),
+            pack,
+        )),
+        (Some(pack), _) => {
+            crate::connlog::record(
+                app,
+                &key,
+                &format!(
+                    "Mods: the {pack} pack is picked, but this server cannot start the game with mods"
+                ),
+                "The game starts without mods. A server with the mod-packs capability plays the pack."
+                    .into(),
+            );
+            None
+        }
+        _ => None,
+    };
+    if let Some((message, detail)) = &entry {
+        crate::connlog::record(app, &key, message, detail.clone());
+    }
+    if let Ok(mut last) = SESSION_MODS.lock() {
+        *last = entry;
+    }
 }
 
 /// Arguments for a `serve` shared with your other PCs: on this PC's network
@@ -809,7 +887,13 @@ fn launch(
     {
         return Err("A session is already running.".into());
     }
-    let mut args = start_args(&settings, &action, stream)?;
+    // `--mod-pack` only for a server that has it: an older one would refuse
+    // to start at all.
+    let mod_packs = server::info()
+        .capabilities
+        .is_some_and(|c| c.iter().any(|name| name == "mod-packs"));
+    let mut args = start_args(&settings, &action, stream, mod_packs)?;
+    let mods = mod_pack_args(&settings, &action);
     args.extend(extra);
     args.extend(sharing_args(&settings, &action));
     // The launcher's own server answers at the address and token it chose.
@@ -845,6 +929,15 @@ fn launch(
             pump_stdout(stdout, stream != Stream::Lines, |forward| {
                 let _ = match forward {
                     Forward::Output(line) => app.emit("session-output", &line),
+                    Forward::Refused(message) => {
+                        let _ = app.emit(
+                            "session-output",
+                            &OutputLine::Text {
+                                text: message.clone(),
+                            },
+                        );
+                        app.emit("session-refused", &message)
+                    }
                     Forward::MapFeed(record) => app.emit("map-feed", &record),
                     Forward::Skip => Ok(()),
                 };
@@ -887,6 +980,7 @@ fn launch(
         api: stream == Stream::Api,
     });
     drop(guard);
+    log_mods(&app, state, &settings, &mods, mod_packs);
     // Watch for exit on a thread; the mutex is only held briefly each poll.
     let state_app = app.clone();
     std::thread::spawn(move || {
@@ -1049,7 +1143,17 @@ mod tests {
             parse_event(
                 r#"{"version":1,"utc":"2026-10-20T15:52:13Z","event":"final","exit_code":1,"message":"Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe.","status":null}"#
             ),
-            text("Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe.")
+            Forward::Refused(
+                "Installed file missing: NFS16.exe. Pass the directory containing NFS16.exe."
+                    .into()
+            )
+        );
+        // A message on a successful end is only a console line.
+        assert_eq!(
+            parse_event(
+                r#"{"version":1,"utc":"x","event":"final","exit_code":0,"message":"Done.","status":null}"#
+            ),
+            text("Done.")
         );
         assert_eq!(
             parse_event(
@@ -1162,6 +1266,50 @@ mod tests {
     }
 
     #[test]
+    fn a_picked_mod_pack_goes_to_sessions_that_start_the_game_here() {
+        let mut settings = Settings {
+            game_dir: Some(PathBuf::from("/g")),
+            mod_pack: Some("Night Drive".into()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            start_args(&settings, "start", Stream::Api, true).unwrap(),
+            [
+                "start",
+                "--game-dir",
+                "/g",
+                "--mod-pack",
+                "Night Drive",
+                "--api"
+            ]
+        );
+        // A server without `mod-packs` would refuse the option: none is passed.
+        assert_eq!(
+            start_args(&settings, "start", Stream::Api, false).unwrap(),
+            ["start", "--game-dir", "/g", "--api"]
+        );
+        assert_eq!(
+            mod_pack_args(&settings, "serve"),
+            ["--mod-pack", "Night Drive"]
+        );
+        // Setup and check start no game.
+        assert!(mod_pack_args(&settings, "setup").is_empty());
+        assert!(mod_pack_args(&settings, "check").is_empty());
+        // A shared server runs without game support.
+        settings.share_address = Some([192, 168, 1, 20].into());
+        assert!(mod_pack_args(&settings, "serve").is_empty());
+        assert_eq!(
+            mod_pack_args(&settings, "start"),
+            ["--mod-pack", "Night Drive"]
+        );
+        // No pack, or a blank one: no argument.
+        settings.mod_pack = Some("  ".into());
+        assert!(mod_pack_args(&settings, "start").is_empty());
+        settings.mod_pack = None;
+        assert!(mod_pack_args(&settings, "start").is_empty());
+    }
+
+    #[test]
     fn sessions_use_the_best_stream_the_server_offers() {
         let settings = Settings {
             game_dir: Some(PathBuf::from("/g")),
@@ -1173,23 +1321,23 @@ mod tests {
         assert_eq!(Stream::offered(true, false), Stream::Events);
         assert_eq!(Stream::offered(false, false), Stream::Lines);
         assert_eq!(
-            start_args(&settings, "serve", Stream::Api).unwrap(),
+            start_args(&settings, "serve", Stream::Api, false).unwrap(),
             ["--data-dir", "/d", "serve", "--game-dir", "/g", "--api"]
         );
         assert_eq!(
-            start_args(&settings, "serve", Stream::Events).unwrap(),
+            start_args(&settings, "serve", Stream::Events, false).unwrap(),
             ["--data-dir", "/d", "serve", "--game-dir", "/g", "--events"]
         );
         assert_eq!(
-            start_args(&settings, "start", Stream::Lines).unwrap(),
+            start_args(&settings, "start", Stream::Lines, false).unwrap(),
             ["--data-dir", "/d", "start", "--game-dir", "/g"]
         );
         assert!(
-            !start_args(&settings, "setup", Stream::Api)
+            !start_args(&settings, "setup", Stream::Api, false)
                 .unwrap()
                 .contains(&"--json".to_owned())
         );
-        assert!(start_args(&Settings::default(), "serve", Stream::Api).is_err());
+        assert!(start_args(&Settings::default(), "serve", Stream::Api, false).is_err());
     }
 
     #[test]

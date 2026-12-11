@@ -22,11 +22,13 @@ export async function sampleAppInfo(): Promise<AppInfo> {
   const { SAMPLE_VERSION } = await loadSample();
   const query = new URLSearchParams(window.location.search);
   // `&noplay`: a server from before `play`, which can only restart with the game.
-  // `&nomapfeed`: one without live map positions.
-  const capabilities = SAMPLE_VERSION.capabilities.filter(
+  // `&nomapfeed`: one without live map positions. `&nomodplay`: one from
+  // before `--mod-pack` (the pinned server's schemas do not name it yet).
+  const capabilities: string[] = SAMPLE_VERSION.capabilities.filter(
     (name) =>
       !(name === "play" && query.has("noplay")) && !(name === "map-feed" && query.has("nomapfeed")),
   );
+  if (!query.has("nomodplay")) capabilities.push("mod-packs");
   return {
     launcher_version: "0.1.0",
     server: {

@@ -76,6 +76,10 @@ export interface Settings {
   launches: number;
   /** When the Garage last showed the support line, UTC. */
   support_shown_utc: string | null;
+  /** The Frosty Mod Manager folder picked on the game's Mods section. */
+  frosty_dir: string | null;
+  /** The Frosty mod pack the game starts with; `null` plays without mods. */
+  mod_pack: string | null;
 }
 
 /** A server on another PC: what its `api --json` prints there. */
@@ -242,5 +246,74 @@ export function emptySettings(): Settings {
     share_address: null,
     launches: 0,
     support_shown_utc: null,
+    frosty_dir: null,
+    mod_pack: null,
   };
+}
+
+/**
+ * The game's Frosty mods (src-tauri/src/mods.rs): packs built in the game's
+ * `ModData`, Frosty Mod Manager's own switches and the mod files' details.
+ */
+export interface ModsReport {
+  mod_data: string;
+  packs: ModPack[];
+  manager: ModManager | null;
+  library: ModLibrary | null;
+}
+
+export type ModPackState = "ready" | "incomplete" | "other-install" | "not-built";
+
+export interface ModPack {
+  name: string;
+  state: ModPackState;
+  path: string | null;
+  built_utc: string | null;
+  size_bytes: number | null;
+  mods: PackMod[];
+  changed_since_built: boolean | null;
+  /** The pack's mod list (`mods.json`): read, absent or unreadable. */
+  list: "recorded" | "missing" | "unreadable";
+}
+
+export interface PackMod {
+  file: string;
+  name: string | null;
+  version: string | null;
+  category: string | null;
+  link: string | null;
+  built: boolean;
+  enabled: boolean | null;
+}
+
+export interface ModManager {
+  config: string;
+  game_path: string | null;
+  same_game: boolean;
+  custom_mods_dir: string | null;
+}
+
+export interface ModLibrary {
+  dir: string;
+  mods: ModFile[];
+}
+
+export type ModKind = "mod" | "collection" | "legacy" | "other-game" | "unreadable";
+
+export interface ModFile {
+  file: string;
+  kind: ModKind;
+  title: string | null;
+  author: string | null;
+  version: string | null;
+  category: string | null;
+  description: string | null;
+  link: string | null;
+  icon: string | null;
+  screenshots: number;
+  size_bytes: number;
+  format: number | null;
+  game_version: number | null;
+  profile: string | null;
+  contains: string[];
 }

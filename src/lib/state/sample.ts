@@ -10,6 +10,8 @@ import type {
   MapCar,
   MapFeed,
   MapImagesReport,
+  ModFile,
+  ModsReport,
   Preflight,
   Profile,
   ProfileList,
@@ -717,4 +719,202 @@ export const SAMPLE_PREFLIGHT: Preflight = {
   requires_administrator: false,
   machine_changes: [],
   directory_write_access: "writable",
+};
+
+/** A square picture in one colour with a letter, as a mod's icon. */
+function sampleIcon(hue: number, letter: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 55%)"/><stop offset="1" stop-color="hsl(${hue + 40} 60% 22%)"/></linearGradient></defs><rect width="64" height="64" fill="url(#g)"/><text x="32" y="42" font-family="sans-serif" font-size="28" font-weight="700" fill="white" text-anchor="middle">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** A wide picture, as a mod's screenshot. */
+export function sampleScreenshot(hue: number, n: number): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue} 50% 18%)"/><stop offset="1" stop-color="hsl(${hue + 60} 60% 40%)"/></linearGradient></defs><rect width="320" height="180" fill="url(#s)"/><rect x="0" y="120" width="320" height="60" fill="rgba(0,0,0,0.45)"/><text x="16" y="160" font-family="sans-serif" font-size="18" fill="white">Screenshot ${n}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function sampleMod(file: string, hue: number, fields: Partial<ModFile>): ModFile {
+  return {
+    file,
+    kind: "mod",
+    title: null,
+    author: null,
+    version: null,
+    category: "Misc",
+    description: null,
+    link: null,
+    icon: sampleIcon(hue, (fields.title ?? file).charAt(0)),
+    screenshots: 0,
+    size_bytes: 0,
+    format: 5,
+    game_version: 1449064563,
+    profile: "NFS16",
+    contains: [],
+    ...fields,
+  };
+}
+
+const SAMPLE_MOD_DATA = "C:\\Games\\Need for Speed\\ModData";
+
+/** Two built packs, one Frosty has changed since, one never built, and the mod files. */
+export const SAMPLE_MODS: ModsReport = {
+  mod_data: SAMPLE_MOD_DATA,
+  packs: [
+    {
+      name: "Night Drive",
+      state: "ready",
+      path: `${SAMPLE_MOD_DATA}\\Night Drive`,
+      built_utc: "2026-12-09T21:14:00Z",
+      size_bytes: 1_843_000_000,
+      changed_since_built: false,
+      list: "recorded",
+      mods: [
+        {
+          file: "neon_nights.fbmod",
+          name: "Neon Nights Lighting",
+          version: "2.1",
+          category: "Visuals",
+          link: null,
+          built: true,
+          enabled: true,
+        },
+        {
+          file: "wet_roads.fbmod",
+          name: "Wet Road Reflections",
+          version: "1.0",
+          category: "Visuals",
+          link: null,
+          built: true,
+          enabled: true,
+        },
+        {
+          file: "clean_hud.fbmod",
+          name: "Clean HUD",
+          version: "0.9",
+          category: "Interface",
+          link: null,
+          built: true,
+          enabled: true,
+        },
+      ],
+    },
+    {
+      name: "Testing",
+      state: "ready",
+      path: `${SAMPLE_MOD_DATA}\\Testing`,
+      built_utc: "2026-12-02T18:40:00Z",
+      size_bytes: 412_000_000,
+      changed_since_built: true,
+      list: "recorded",
+      mods: [
+        {
+          file: "neon_nights.fbmod",
+          name: "Neon Nights Lighting",
+          version: "2.0",
+          category: "Visuals",
+          link: null,
+          built: true,
+          enabled: true,
+        },
+        {
+          file: "garage_lights.fbmod",
+          name: "Warm Garage Lights",
+          version: "1.3",
+          category: "Visuals",
+          link: null,
+          built: true,
+          enabled: false,
+        },
+        {
+          file: "sign_pack.fbmod",
+          name: null,
+          version: null,
+          category: null,
+          link: null,
+          built: false,
+          enabled: true,
+        },
+      ],
+    },
+    {
+      name: "Editor",
+      state: "other-install",
+      path: `${SAMPLE_MOD_DATA}\\Editor`,
+      built_utc: null,
+      size_bytes: 0,
+      changed_since_built: null,
+      list: "missing",
+      mods: [],
+    },
+  ],
+  manager: {
+    config: "C:\\Users\\Driver\\AppData\\Local\\Frosty\\manager_config.json",
+    game_path: "C:\\Games\\Need for Speed\\",
+    same_game: true,
+    custom_mods_dir: null,
+  },
+  library: {
+    dir: "C:\\Tools\\FrostyModManager\\Mods\\NFS16",
+    mods: [
+      sampleMod("clean_hud.fbmod", 190, {
+        title: "Clean HUD",
+        author: "Sample Author",
+        version: "0.9",
+        category: "Interface",
+        description: "Hides the speedometer background and the minimap frame.",
+        size_bytes: 3_400_000,
+      }),
+      sampleMod("neon_nights.fbmod", 300, {
+        title: "Neon Nights Lighting",
+        author: "Sample Author",
+        version: "2.1",
+        category: "Visuals",
+        description:
+          "Stronger neon and street lights at night across Ventura Bay.\n\nNo gameplay changes; works with any car.",
+        link: "https://example.org/mods/neon-nights",
+        screenshots: 3,
+        size_bytes: 1_210_000_000,
+      }),
+      sampleMod("old_tune.fbmod", 30, {
+        kind: "legacy",
+        format: null,
+        game_version: null,
+        profile: null,
+        category: null,
+        icon: null,
+        size_bytes: 88_000,
+      }),
+      sampleMod("payback_wheels.fbmod", 10, {
+        kind: "other-game",
+        title: "Payback Wheels",
+        author: "Someone Else",
+        version: "1.0",
+        profile: "NFSPayback",
+        size_bytes: 12_000_000,
+      }),
+      sampleMod("sign_pack.fbmod", 120, {
+        title: "Ventura Bay Signs",
+        author: "Sample Author",
+        version: "1.1",
+        category: "Visuals",
+        screenshots: 1,
+        size_bytes: 54_000_000,
+      }),
+      sampleMod("garage_lights.fbmod", 45, {
+        title: "Warm Garage Lights",
+        version: "1.3",
+        category: "Visuals",
+        size_bytes: 21_000_000,
+      }),
+      sampleMod("wet_roads.fbmod", 210, {
+        title: "Wet Road Reflections",
+        author: "Sample Author",
+        version: "1.0",
+        category: "Visuals",
+        description: "Sharper reflections on wet roads.",
+        screenshots: 2,
+        size_bytes: 560_000_000,
+      }),
+    ],
+  },
 };

@@ -16,6 +16,7 @@ import { hasCapability } from "./capabilities";
 import { isLive } from "./launchbar";
 import { feedSurvives, takeFeed } from "./mapfeed";
 import { sampleAppInfo, sampleFeed, sampleMapFeed, sampleMode, sampleStatus } from "./preview";
+import { explainRefusal, type Refusal } from "./refusals";
 import { shouldNudge } from "./support";
 
 export const MAX_CONSOLE_LINES = 400;
@@ -37,6 +38,8 @@ export class Session {
   /** Lines received since the console was last cleared, trimmed ones included. */
   received = $state(0);
   error = $state<string | null>(null);
+  /** Why the last session or Play did not start, explained (refusals.ts). */
+  refusal = $state<Refusal | null>(null);
   loaded = $state(false);
   /** The window refused to close because its session still runs. */
   closeBlocked = $state(false);
@@ -102,6 +105,12 @@ export class Session {
         this.status = await sampleStatus();
         this.running = this.status !== null;
         if (this.running) this.startedAt = new Date(Date.now() - 4 * 60_000);
+        // `?sample&refused`: the last start was refused because the EA app ran.
+        if (new URLSearchParams(window.location.search).has("refused")) {
+          this.refusal = explainRefusal(
+            "Close the existing EADesktop process before starting Afterhours.",
+          );
+        }
         // `?sample&feed`: server lines keep arriving, for the live log panels.
         void sampleFeed((line) => this.receive(line));
         // `?sample`: cars drive around the sample map, for the Map's markers.
@@ -158,6 +167,9 @@ export class Session {
       },
       serverSwitching: (message) => {
         this.switching = message;
+      },
+      refused: (message) => {
+        this.refusal = explainRefusal(message);
       },
     });
   }
@@ -238,6 +250,7 @@ export class Session {
 
   async start(action: SessionAction): Promise<void> {
     this.error = null;
+    this.refusal = null;
     this.console = [];
     this.received = 0;
     this.mapFeed = null;
@@ -263,9 +276,10 @@ export class Session {
    */
   async play(): Promise<void> {
     this.error = null;
+    this.refusal = null;
     try {
       const result = await api.playGame();
-      if (result.kind === "error") this.error = result.message;
+      if (result.kind === "error") this.refusal = explainRefusal(result.message);
     } catch (e) {
       this.error = message(e);
     }

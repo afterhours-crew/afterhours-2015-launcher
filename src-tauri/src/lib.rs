@@ -34,6 +34,7 @@ pub mod detect;
 mod discord;
 pub mod icon;
 pub mod images;
+pub mod mods;
 pub mod pin;
 pub mod reads;
 pub mod server;
@@ -261,6 +262,8 @@ pub fn run() {
             settings::set_sharing,
             detect::detect_game_dirs,
             icon::game_icon,
+            mods::game_mods,
+            mods::mod_screenshots,
             cli::run_check,
             cli::session_status,
             cli::start_session,

@@ -1,11 +1,16 @@
 <script lang="ts" generics="T extends string">
+  import IconChevronRight from "@tabler/icons-svelte/icons/chevron-right";
   import Tick from "./Tick.svelte";
   import { navScope } from "./focus";
+  import { portal } from "./portal";
   import "./console.css";
 
   // A dropdown, as the console's "Trigger Effect Intensity": the row shows
-  // the current value; Cross opens a list beside it, the current value
-  // ticked and lined up with the row; Cross picks, Circle closes.
+  // the current value and the same arrow as a row that opens something
+  // (Row's chevron), so it reads as a choice; Cross opens a list beside it, the current value
+  // ticked and lined up with the row; Cross picks, Circle closes. The list
+  // and its dimming are lifted to the window (portal), so the dimming covers
+  // the whole window, not only the page the row sits in.
   let {
     label,
     description = null,
@@ -82,38 +87,51 @@
     {#if description}<span class="ps-reveal"><span><span>{description}</span></span></span>{/if}
   </span>
   <span class="ps-value">{current}</span>
+  <IconChevronRight size={18} stroke={1.8} aria-hidden="true" class="chev" />
 </button>
 
 {#if open}
-  <div class="ps-scrim" role="presentation" onclick={() => (open = false)}></div>
-  <div
-    class="ps-panel popup"
-    role="listbox"
-    aria-label={label}
-    style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px; max-height: {place.height}px; transform-origin: 100% {place.origin}px"
-    use:navScope={{ onBack: () => (open = false) }}
-  >
-    {#each options as option (option.value)}
-      <button
-        type="button"
-        class="item ps-hl"
-        data-nav
-        data-nav-default={option.value === value ? "" : undefined}
-        role="option"
-        aria-selected={option.value === value}
-        disabled={option.disabled}
-        onclick={() => pick(option.value)}
-      >
-        <span class="tick" aria-hidden="true">
-          {#if option.value === value}<Tick size={18} />{/if}
-        </span>
-        {option.label}
-      </button>
-    {/each}
+  <div class="ps-layer" use:portal>
+    <div class="ps-scrim" role="presentation" onclick={() => (open = false)}></div>
+    <div
+      class="ps-panel popup"
+      role="listbox"
+      aria-label={label}
+      style="left: {place.left}px; top: {place.top}px; width: {WIDTH}px; max-height: {place.height}px; transform-origin: 100% {place.origin}px"
+      use:navScope={{ onBack: () => (open = false) }}
+    >
+      {#each options as option (option.value)}
+        <button
+          type="button"
+          class="item ps-hl"
+          data-nav
+          data-nav-default={option.value === value ? "" : undefined}
+          role="option"
+          aria-selected={option.value === value}
+          disabled={option.disabled}
+          onclick={() => pick(option.value)}
+        >
+          <span class="tick" aria-hidden="true">
+            {#if option.value === value}<Tick size={18} />{/if}
+          </span>
+          {option.label}
+        </button>
+      {/each}
+    </div>
   </div>
 {/if}
 
 <style>
+  /* As Row's chevron: soft, and nudged right with the highlight. */
+  button :global(.chev) {
+    flex: 0 0 auto;
+    color: var(--ps-soft);
+    transition: transform 200ms var(--ps-ease);
+  }
+  button:focus :global(.chev) {
+    transform: translateX(3px);
+    color: var(--ps-text);
+  }
   .popup {
     position: fixed;
     z-index: 51;
@@ -128,11 +146,14 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 44px;
-    padding: 0 12px;
+    /* A long choice wraps inside its own row. */
+    min-height: 44px;
+    padding: 8px 12px;
+    box-sizing: border-box;
     border-radius: var(--ps-radius);
     color: var(--ps-text);
     font-size: 17px;
+    line-height: 1.3;
     text-align: left;
   }
   @keyframes grow {

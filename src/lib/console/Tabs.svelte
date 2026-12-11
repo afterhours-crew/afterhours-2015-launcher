@@ -1,18 +1,22 @@
 <script lang="ts" generics="T extends string">
+  import Tick from "./Tick.svelte";
   import "./console.css";
 
   // A row of tabs inside a page (a section's own sub-pages), as the
   // console's tab rows: plain labels, the open one with an underline that
   // slides to it. Moving the highlight onto a tab opens it at once (left and
   // right walk the row); a click opens one too. L1 / R1 (LB / RB, or Q / E)
-  // switch tabs from anywhere on the page.
+  // switch tabs from anywhere on the page. A tab can carry the kit's tick
+  // (as a dropdown ticks its current value) when it is the chosen one of
+  // the row in some way other than being open; `tick` is what it stands for,
+  // for a screen reader.
   let {
     items,
     value = $bindable(),
     label,
     onselect,
   }: {
-    items: { id: T; label: string; disabled?: boolean }[];
+    items: { id: T; label: string; disabled?: boolean; tick?: string | null }[];
     value: T;
     label: string;
     onselect?: (id: T) => void;
@@ -89,7 +93,10 @@
       aria-current={item.id === value ? "page" : undefined}
       disabled={item.disabled}
       onfocus={() => open(item.id)}
-      onclick={() => open(item.id)}>{item.label}</button
+      onclick={() => open(item.id)}
+      >{#if item.tick}<Tick size={15} />{/if}{item.label}{#if item.tick}<span class="said"
+          >, {item.tick}</span
+        >{/if}</button
     >
   {/each}
   <span class="bar" style="transform: translateX({bar.left}px); width: {bar.width}px"></span>
@@ -105,6 +112,9 @@
     border-bottom: 1px solid var(--ps-line);
   }
   .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 42px;
     padding: 0 14px;
     border-radius: var(--ps-radius);
@@ -120,6 +130,15 @@
   }
   .tab:disabled {
     opacity: 0.5;
+  }
+  /* Read out, not shown. */
+  .said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .bar {
     position: absolute;

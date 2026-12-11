@@ -35,6 +35,7 @@
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
   import Logs from "$lib/views/Logs.svelte";
+  import Mods from "$lib/views/Mods.svelte";
   import Profile from "$lib/views/Profile.svelte";
   import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
@@ -116,10 +117,6 @@
       : null,
   );
 
-  // The console background shows everywhere but on the home with games
-  // (its own art and animation) and the component kit (its own copy).
-  let consoleShown = $derived(view !== "kit" && !(view === "home" && games.length > 0));
-
   let model = $derived(
     launchBarModel({
       platform,
@@ -141,6 +138,13 @@
   let ends = $derived(railEnds(games.length));
   let homeEnd = $derived(
     view === "home" && !selected ? (ends[library.picked - games.length] ?? null) : null,
+  );
+
+  // The console background shows everywhere but on a game's tile of the
+  // home (its art and animation) and the component kit (its own copy). On
+  // the home's Add and Settings tiles it fades in, full, as on their pages.
+  let consoleShown = $derived(
+    view !== "kit" && !(view === "home" && games.length > 0 && homeEnd === null),
   );
 
   // Cross on one of the home's tiles: the game's hub, Add or Settings.
@@ -221,14 +225,20 @@
     {#if view === "home" && games.length > 0}
       <!-- The abstract animation loops behind the home; a selected game's
            art fades in over it. -->
-      <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
+      <Backdrop
+        side
+        ambient
+        art={selected?.art ?? null}
+        tint={selected?.tint ?? null}
+        hub={library.hub && selected !== null}
+      />
     {:else if pageGame && !launcherView}
       <!-- A game's page: its art under the settings background, which is
            faded so the art shows through. -->
       <Backdrop art={pageGame.art ?? null} />
     {/if}
     <div class="console" class:shown={consoleShown}>
-      <ConsoleBackdrop over={!launcherView} />
+      <ConsoleBackdrop over={!launcherView && homeEnd === null} />
     </div>
     {#if setup}
       <ArtWash src={COVERS[NFS16.id]!} />
@@ -238,7 +248,6 @@
   </div>
   {#if !setup && view !== "kit"}
     <TopBar
-      {view}
       onNavigate={(v, section) => router.go(v, section)}
       updateReady={updater.canInstall}
       bare={!launcherView}
@@ -266,6 +275,35 @@
         Stop it before closing the launcher: closing now would end your game.
         {#snippet actions()}
           <Button label="OK" small onclick={() => (session.closeBlocked = false)} />
+        {/snippet}
+      </Notification>
+    {/if}
+    {#if session.refusal}
+      {@const refusal = session.refusal}
+      <!-- Why the session or Play did not start, in plain words, with what
+           to do; the program's own line stays in the log (refusals.ts). -->
+      <Notification title={refusal.title} kind="warn">
+        {refusal.text}
+        {#snippet actions()}
+          {#if refusal.retry && model.play.action && !model.play.disabled}
+            <Button
+              label="Try Again"
+              small
+              onclick={() => {
+                session.refusal = null;
+                onPlay(model.play.action!);
+              }}
+            />
+          {/if}
+          <Button
+            label="Show Log"
+            small
+            onclick={() => {
+              session.refusal = null;
+              router.go("logs", "sessions");
+            }}
+          />
+          <Button label="OK" small onclick={() => (session.refusal = null)} />
         {/snippet}
       </Notification>
     {/if}
@@ -333,6 +371,8 @@
           <Profile />
         {:else if view === "world"}
           <World />
+        {:else if view === "mods"}
+          <Mods />
         {:else if view === "server"}
           <Server />
         {:else if view === "logs"}

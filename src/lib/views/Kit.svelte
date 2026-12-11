@@ -17,6 +17,7 @@
   import Hints from "$lib/console/Hints.svelte";
   import OptionList from "$lib/console/OptionList.svelte";
   import OptionsMenu from "$lib/console/OptionsMenu.svelte";
+  import PictureRow from "$lib/console/PictureRow.svelte";
   import Progress from "$lib/console/Progress.svelte";
   import Row from "$lib/console/Row.svelte";
   import Select from "$lib/console/Select.svelte";
@@ -143,6 +144,17 @@
               value="Don't Turn Off"
             />
             <Row label="A row that cannot be chosen now" disabled />
+            <div class="ps-section">Items with a picture</div>
+            <div class="pictures">
+              <PictureRow title="Last trophy" onclick={() => notify("Trophy", "Pressed.")}>
+                {#snippet picture()}<IconUser size={26} stroke={1.5} />{/snippet}
+                Bronze · Earned yesterday
+              </PictureRow>
+              <PictureRow title="Add-on pack" onclick={() => notify("Add-on", "Pressed.")}>
+                {#snippet picture()}<IconWorld size={26} stroke={1.5} />{/snippet}
+                1.2 GB · Installed
+              </PictureRow>
+            </div>
           {:else if page === "switches"}
             <div class="ps-section">Switches</div>
             <SwitchRow
@@ -327,6 +339,14 @@
 </div>
 
 <style>
+  .pictures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
+  }
+  .pictures :global(.art) {
+    background: var(--ps-surface);
+  }
   /* The console's settings background: dark grey-blue, a soft beam of light
      from the top left. */
   .kit {

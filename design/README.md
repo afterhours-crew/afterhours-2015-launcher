@@ -71,23 +71,28 @@ the 1280 × 800 window; the selection ring is `--ring` (app.css).
 
 - **Top row** (`TopBar`, every screen but a setup): the Afterhours mark and
   name on the left, where a console puts its user (the driver belongs to the
-  game); three round icons in the middle (about, updates, settings); the
-  time on the right, then the window's buttons.
+  game); the time on the right, then the window's buttons. The middle is
+  empty but for the update icon while a launcher update waits; Settings and
+  About are reached from the home row's Settings tile.
 - **Home.** No tab row: the tile row (`GameRail`) sits under the top row,
   one 168 px tile per added game, then a ＋ tile while a supported game is
   still to be added, then a Settings tile; the selected tile is 198 px with
   the ring, and the row slides so it always stands first at the margin with
   the previous tile peeking in. Under it, the selected tile's name: for a
   game, three numbers (server, REP level, last session). The game's art
-  fills the window behind (fading in when its tile is selected); otherwise
-  an abstract animation loops. The key hints along the bottom (`HintBar`)
+  fills the window behind (fading in when its tile is selected); on the ＋
+  and Settings tiles the launcher's own background (light and particles)
+  fades in, as on their pages. The key hints along the bottom (`HintBar`)
   are the actions, and are buttons for the mouse: Enter (or Down) opens the
   tile, O opens the game's page.
 - **A game's hub** (`GameHub`), as the console's: Enter on a game shrinks
   the whole row to small tiles along the top and shows the game below: its
   name, Play, a "…" button for its page, and cards for the driver, story,
-  last session, server and garage, each opening that section. Left and
-  right along the small row change game; Circle grows the row back.
+  last session, server and garage, each opening that section. The row is
+  the same one, never drawn anew: its tiles shrink and slide into place
+  (360 ms) while the game's details fade in below. Left and right along the
+  small row change game; Circle grows the row back. Coming back to the hub
+  from a page, it all simply fades in.
 - **A game's page** (`GamePage`). The game's art in a band across the top
   (274 px, behind the top row; slate `#262a33` below). On it, the game's name
   and its numbers (server, REP level, bank); the game's tile (its own `.exe`
