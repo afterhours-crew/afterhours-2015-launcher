@@ -97,6 +97,13 @@ pub fn run() {
             settings::save_launcher_settings,
             info::app_info,
             components::open_release_page,
+            components::registry::components_installed,
+            components::registry::component_info,
+            components::registry::component_check,
+            components::registry::component_download,
+            components::registry::component_activate,
+            components::registry::component_revert,
+            components::registry::component_open_folder,
         ])
         .build(context)
         .expect("error while building the Afterhours launcher");

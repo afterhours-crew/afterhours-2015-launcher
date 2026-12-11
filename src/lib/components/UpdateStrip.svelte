@@ -79,10 +79,7 @@
                   ? "Download"
                   : "Update"}
               small
-              onclick={() =>
-                void (state.latest
-                  ? components.update(game, source.id)
-                  : components.check(game, source.id, true))}
+              onclick={() => void components.download(game, source.id)}
             />
             {#if state.latest?.url}
               <Button

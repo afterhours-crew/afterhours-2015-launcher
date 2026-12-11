@@ -237,11 +237,17 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             // The launcher's one folder: newer releases of the server are kept
             // in it once downloaded, and a preview's own server data.
             let home = app.path().app_local_data_dir()?;
-            server::set_store(&home);
-            // What an earlier launcher shipped beside this one becomes the
-            // server in use, in the launcher's folder.
-            for problem in server::adopt_legacy(detect::launcher_dir().as_deref()) {
-                eprintln!("Afterhours: an earlier server copy was not taken over: {problem}");
+            // Its server, to the launcher's component API: the launcher
+            // keeps it, and takes over what an earlier launcher left.
+            match crate::components::registry::register(app, ID, server::package(), server::Hooks) {
+                Ok(problems) => {
+                    for problem in problems {
+                        eprintln!(
+                            "Afterhours: an earlier server copy was not taken over: {problem}"
+                        );
+                    }
+                }
+                Err(e) => eprintln!("Afterhours: the server is not registered: {e}"),
             }
             for problem in settings::move_preview_data(&home, &app.config().identifier) {
                 eprintln!("Afterhours: a preview's server data was not moved: {problem}");
@@ -307,12 +313,6 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             updates::session_activity,
             updates::backup_saves,
             updates::info,
-            updates::component_check,
-            updates::component_download,
-            updates::component_activate,
-            updates::component_revert,
-            updates::component_info,
-            updates::component_open_folder,
             reads::profile,
             reads::story,
             story::story_preview,

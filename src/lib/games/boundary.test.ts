@@ -97,4 +97,38 @@ describe("the boundary between the launcher and its games", () => {
     });
     expect(named).toEqual([]);
   });
+
+  // The component API (docs/GAME-MODULES.md, specs/components): a game hands
+  // its components to the launcher and never installs one itself.
+  it("leaves a game's components to the launcher's component API", () => {
+    const mechanism =
+      /components::(check|download|activate|revert|adopt|details|take_over|store_dir|unzip|verify_signature|in_use|active)\b/;
+    const backend = folders.flatMap((id) =>
+      files(`games/${id}/backend`, /\.rs$/).flatMap((file) =>
+        readFileSync(join(root, file), "utf8")
+          // A game's tests may look into the store; its code may not.
+          .split("#[cfg(test)]")[0]!
+          .split("\n")
+          .flatMap((line, at) =>
+            mechanism.test(line) && !/^\s*\/\//.test(line)
+              ? [`${file}:${at + 1}: ${line.trim()}`]
+              : [],
+          ),
+      ),
+    );
+    // Only through crate::components::registry (register, its types, active).
+    expect(backend).toEqual([]);
+
+    const commands = folders.flatMap((id) =>
+      files(`games/${id}`, /\.(ts|svelte|rs)$/).flatMap((file) =>
+        /\bcomponent_(check|download|activate|revert|info|open_folder)\b|components_installed/.test(
+          readFileSync(join(root, file), "utf8"),
+        )
+          ? [file]
+          : [],
+      ),
+    );
+    // No game defines or calls component commands of its own.
+    expect(commands).toEqual([]);
+  });
 });
