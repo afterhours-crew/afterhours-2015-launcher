@@ -19,8 +19,8 @@ their own, such as its server.
         {
           "id": "server",
           "name": "Server",
-          "repository": "afterhours-crew/afterhours-2015",
-          "public_key": null
+          "releases": "https://api.github.com/repos/afterhours-crew/afterhours-2015/releases/latest",
+          "public_key": "dW50cnVzdGVk…"
         }
       ]
     }
@@ -28,12 +28,17 @@ their own, such as its server.
 }
 ```
 
-A component says where it comes from (`repository`, a GitHub `owner/name`)
+A component says where its releases are described (`releases`: the whole
+address of its latest release, as GitHub's `releases/latest` answers it)
 and the minisign public key its own updates must be signed with
 (`public_key`). `null` means it has no updates of its own yet and only ever
-arrives with the launcher; the field is always written out. A game that
-bundles a server lists it as the component `server`, and its pin must name
-the same repository (`pnpm games` refuses otherwise).
+arrives with the launcher; the field is always written out. The address is
+https, or plain http to this PC only (`127.0.0.1`, `localhost`, `[::1]`),
+for a local host. Its files and its page are found from what that address
+answers, so the launcher names no host of its own: another host that
+answers the same way needs only its address here. A game that bundles a
+server lists it as the component `server`; its pin says which release is
+bundled, and the address where its own updates come from.
 
 The file is read where it is: the backend's build reads it, and the
 window's registry imports it. Nothing copies what it says.
@@ -123,9 +128,10 @@ A component with a `public_key` in `games/games.json` updates on its own,
 between launcher releases. One without a key only ever arrives with the
 launcher.
 
-**What is taken** (`src-tauri/src/components.rs`). The latest release of
-the component's repository, and only when all of this holds; anything else
-is an error that changes nothing:
+**What is taken** (`src-tauri/src/components.rs`). The latest release its
+`releases` address describes, downloaded from the addresses its assets
+name, and only when all of this holds; anything else is an error that
+changes nothing:
 
 - its `SHA256SUMS.txt` carries a minisign signature
   (`SHA256SUMS.txt.minisig`) made with the component's key;
@@ -156,16 +162,25 @@ dot, only while an update can be had or is under way, and opens Downloads
 (`src/lib/components/Downloads.svelte`; its rows are in
 `src/lib/state/downloads.ts`): the launcher and each game's components, a
 press to update, a bar under a row while it downloads, and the release's
-notes. A game's hub shows the same for its own components above Play
+notes. A release's page opens only when its check named it, and the
+launcher opens it itself (`open_release_page`). A game's hub shows the same
+for its own components above Play
 (`src/lib/components/UpdateStrip.svelte`), with Update and Details. The keys
 and a controller reach the icon with Up from a screen's top edge
 (`data-nav-top`, `src/lib/console/focus.ts`).
 
 **What a component's publisher has to do.** Publish releases with the
-archive and `SHA256SUMS.txt` as now, and add `SHA256SUMS.txt.minisig`:
-`minisign -S -s <secret key> -m SHA256SUMS.txt`. The public half
-(`minisign -G` prints it; one base64 line) goes in `games/games.json` as the
-component's `public_key`. The secret key never enters this repository.
+archive and `SHA256SUMS.txt` as now, and add `SHA256SUMS.txt.minisig`, a
+minisign signature of the sums (`minisign -S`, or `tauri signer sign` and
+the base64 it writes decoded). The public half goes in `games/games.json`
+as the component's `public_key`, as one base64 line or as Tauri writes it.
+The secret key never enters this repository. The server signs each release
+this way (its `tools/Sign-ReleaseSums.ps1`).
+
+**Watching it happen on this PC.** `scripts/dev/update-host.mjs` serves a
+folder over http on 127.0.0.1, throttled like a remote host. Put a
+component's releases there, point its `releases` at the host, and build:
+nothing else changes.
 
 **In the browser preview**, `?sample&update` makes up a newer release and
 "downloads" it over a few seconds, to look at all of this without one.

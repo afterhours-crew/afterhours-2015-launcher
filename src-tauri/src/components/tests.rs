@@ -15,6 +15,7 @@ use std::{
 };
 
 const REPOSITORY: &str = "someone/racer-server";
+const LATEST: &str = "/someone/racer-server/releases/latest";
 const ASSET: &str = "Racer-windows-x64.zip";
 
 fn b64(bytes: &[u8]) -> String {
@@ -119,12 +120,13 @@ fn zip(files: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
     out
 }
 
-/// A stand-in for GitHub on this PC: answers `GET <path>` with the bytes
-/// set for it, anything else with 404, and counts the requests.
+/// A stand-in for a component's releases host on this PC: answers
+/// `GET <path>` with the bytes set for it, anything else with 404, and counts
+/// the requests. Its releases address is `<base>/releases/latest`.
 struct Host {
     files: Arc<StdMutex<HashMap<String, Vec<u8>>>>,
     hits: Arc<StdMutex<Vec<String>>>,
-    hosts: Hosts,
+    base: String,
 }
 
 impl Host {
@@ -162,14 +164,7 @@ impl Host {
                 let _ = stream.write_all(&body);
             }
         });
-        Host {
-            files,
-            hits,
-            hosts: Hosts {
-                api: base.clone(),
-                download: base,
-            },
-        }
+        Host { files, hits, base }
     }
 
     fn put(&self, path: &str, bytes: impl Into<Vec<u8>>) {
@@ -179,21 +174,33 @@ impl Host {
             .insert(path.to_owned(), bytes.into());
     }
 
+    /// This host's releases address, for a component's `releases`.
+    fn releases(&self) -> &'static str {
+        Box::leak(format!("{}{LATEST}", self.base).into_boxed_str())
+    }
+
+    /// The files of release `tag` as its description lists them.
+    fn assets(&self, tag: &str) -> serde_json::Value {
+        let base = format!("{}/{REPOSITORY}/releases/download/{tag}", self.base);
+        serde_json::json!([SUMS, SUMS_SIGNATURE, ASSET]
+            .iter()
+            .map(|name| serde_json::json!({"name": name, "browser_download_url": format!("{base}/{name}")}))
+            .collect::<Vec<_>>())
+    }
+
     /// Publish `tag` as the latest release, with its archive and signed sums.
     fn publish(&self, signer: &Signer, tag: &str, archive: &[u8]) {
         let latest = serde_json::json!({
             "tag_name": tag,
             "name": format!("Racer server {tag}"),
             "body": "## Fixed\n\n- Rivals stay on the road.",
-            "html_url": format!("{}/{REPOSITORY}/releases/tag/{tag}", self.hosts.download),
+            "html_url": format!("{}/{REPOSITORY}/releases/tag/{tag}", self.base),
             "published_at": "2026-12-10T12:00:00Z",
             "draft": false,
             "prerelease": false,
+            "assets": self.assets(tag),
         });
-        self.put(
-            &format!("/repos/{REPOSITORY}/releases/latest"),
-            serde_json::to_vec(&latest).unwrap(),
-        );
+        self.put(LATEST, serde_json::to_vec(&latest).unwrap());
         let sums = format!(
             "{}  {ASSET}\n{}  other.txt\n",
             sha256(archive),
@@ -227,11 +234,11 @@ fn archive(tag: &str, program: &[u8]) -> Vec<u8> {
     )
 }
 
-fn component(public_key: Option<&'static str>) -> Component {
+fn component(host: &Host, public_key: Option<&'static str>) -> Component {
     Component {
         game: "racer",
         id: "server",
-        repository: REPOSITORY,
+        releases: host.releases(),
         public_key,
         asset: ASSET,
         executable: "Racer.exe",
@@ -296,6 +303,31 @@ fn a_signature_counts_only_from_the_components_key_over_these_bytes() {
     assert!(verify_signature("not a key", sums, &signature).is_err());
 }
 
+/// What a component's release publishes, made by the tool its release job
+/// signs with (`tauri signer sign`, whose `.sig` is the base64 of the
+/// `.minisig` file), with a key made for this fixture alone.
+#[test]
+fn a_signature_from_the_release_signer_is_accepted() {
+    let key = include_str!("fixtures/tauri-signer/key.pub");
+    let sums = include_bytes!("fixtures/tauri-signer/SHA256SUMS.txt");
+    let signature = include_str!("fixtures/tauri-signer/SHA256SUMS.txt.minisig");
+    assert_eq!(verify_signature(key, sums, signature), Ok(()));
+    let mut changed = sums.to_vec();
+    changed[0] ^= 1;
+    assert!(verify_signature(key, &changed, signature).is_err());
+}
+
+/// Every key the game list gives is one the updater can read.
+#[test]
+fn every_listed_key_is_a_minisign_key() {
+    let games = crate::pin::Games::parse(include_str!("../../../games/games.json")).unwrap();
+    for component in games.games.iter().flat_map(|game| &game.components) {
+        if let Some(key) = &component.public_key {
+            assert!(public_key(key).is_ok(), "{}", component.id);
+        }
+    }
+}
+
 #[test]
 fn an_archive_gives_exactly_the_named_files_or_an_error() {
     let files: [(&str, &[u8]); 3] = [
@@ -351,7 +383,7 @@ fn the_sums_file_is_read_in_both_of_its_usual_forms() {
 async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_again() {
     let signer = Signer::new(3);
     let host = Host::start();
-    let component = component(Some(signer.public_key()));
+    let component = component(&host, Some(signer.public_key()));
     let store = scratch("flow");
     let program = b"the v0.5.1 program".repeat(900);
     host.publish(&signer, "v0.5.1", &archive("v0.5.1", &program));
@@ -360,7 +392,7 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     assert_eq!(in_use(&component, &store), "v0.5.0");
     assert_eq!(active(&component, &store), None);
 
-    let found = check(&component, &store, &host.hosts).await.unwrap();
+    let found = check(&component, &store).await.unwrap();
     assert_eq!(
         (found.in_use.as_str(), found.bundled.as_str()),
         ("v0.5.0", "v0.5.0")
@@ -370,14 +402,15 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     assert_eq!(latest.tag, "v0.5.1");
     assert_eq!(latest.title, "Racer server v0.5.1");
     assert!(latest.notes.contains("Rivals stay on the road"));
+    let page = latest.url.unwrap();
+    assert!(page.ends_with("/someone/racer-server/releases/tag/v0.5.1"));
     assert!(
-        latest
-            .url
-            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
+        PAGES.lock().unwrap().contains(&page),
+        "the page can be opened"
     );
 
     let seen: StdMutex<Vec<(u64, Option<u64>)>> = StdMutex::default();
-    download(&component, "v0.5.1", &store, &host.hosts, |done, total| {
+    download(&component, "v0.5.1", &store, |done, total| {
         seen.lock().unwrap().push((done, total));
     })
     .await
@@ -408,10 +441,7 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     assert_eq!(now.path, dir.join("RacerServer.exe"));
     assert_eq!(in_use(&component, &store), "v0.5.1");
     // Nothing newer than what is in use now.
-    assert_eq!(
-        check(&component, &store, &host.hosts).await.unwrap().latest,
-        None
-    );
+    assert_eq!(check(&component, &store).await.unwrap().latest, None);
 
     // A launcher that bundles something newer wins by itself.
     let newer_launcher = Component {
@@ -438,13 +468,11 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
 async fn a_newer_download_replaces_the_earlier_one() {
     let signer = Signer::new(4);
     let host = Host::start();
-    let component = component(Some(signer.public_key()));
+    let component = component(&host, Some(signer.public_key()));
     let store = scratch("replace");
     for tag in ["v0.5.1", "v0.5.2"] {
         host.publish(&signer, tag, &archive(tag, tag.as_bytes()));
-        download(&component, tag, &store, &host.hosts, |_, _| {})
-            .await
-            .unwrap();
+        download(&component, tag, &store, |_, _| {}).await.unwrap();
         activate(&component, &store, tag).unwrap();
         assert_eq!(in_use(&component, &store), tag);
     }
@@ -454,7 +482,7 @@ async fn a_newer_download_replaces_the_earlier_one() {
     );
     // An older or equal release is never downloaded over a newer one.
     host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"v0.5.1"));
-    let refused = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {}).await;
+    let refused = download(&component, "v0.5.1", &store, |_, _| {}).await;
     assert!(refused.unwrap_err().contains("not newer"));
     // Activating what is not there changes nothing.
     assert!(activate(&component, &store, "v0.5.3").is_err());
@@ -467,13 +495,13 @@ async fn a_component_without_a_key_is_never_looked_up_or_downloaded() {
     let signer = Signer::new(5);
     let host = Host::start();
     host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"program"));
-    let component = component(None);
+    let component = component(&host, None);
     let store = scratch("no-key");
-    let found = check(&component, &store, &host.hosts).await.unwrap();
+    let found = check(&component, &store).await.unwrap();
     assert!(!found.updatable);
     assert_eq!(found.latest, None);
     assert!(host.hits.lock().unwrap().is_empty(), "nothing was asked");
-    let refused = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {}).await;
+    let refused = download(&component, "v0.5.1", &store, |_, _| {}).await;
     assert!(refused.unwrap_err().contains("no key"));
     assert!(host.hits.lock().unwrap().is_empty());
     assert!(!store.exists());
@@ -483,11 +511,41 @@ async fn a_component_without_a_key_is_never_looked_up_or_downloaded() {
 async fn a_release_that_fails_any_check_changes_nothing() {
     let signer = Signer::new(6);
     let stranger = Signer::new(7);
-    let component = component(Some(signer.public_key()));
     let base = format!("/{REPOSITORY}/releases/download/v0.5.1");
     let good = archive("v0.5.1", b"program");
     type Break = fn(&Host, &Signer, &str, &[u8]);
-    let cases: [(&str, Break, &str); 7] = [
+    let cases: [(&str, Break, &str); 10] = [
+        (
+            "no longer the latest",
+            |host, signer, _, good| host.publish(signer, "v0.5.2", good),
+            "no longer the latest",
+        ),
+        (
+            "its files not listed",
+            |host, signer, _, good| {
+                host.publish(signer, "v0.5.1", good);
+                let mut latest: serde_json::Value =
+                    serde_json::from_slice(&host.files.lock().unwrap()[LATEST]).unwrap();
+                latest["assets"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|asset| asset["name"] != SUMS_SIGNATURE);
+                host.put(LATEST, serde_json::to_vec(&latest).unwrap());
+            },
+            "has no SHA256SUMS.txt.minisig",
+        ),
+        (
+            "a file elsewhere over plain http",
+            |host, signer, _, good| {
+                host.publish(signer, "v0.5.1", good);
+                let mut latest: serde_json::Value =
+                    serde_json::from_slice(&host.files.lock().unwrap()[LATEST]).unwrap();
+                latest["assets"][2]["browser_download_url"] =
+                    format!("http://example.org/{ASSET}").into();
+                host.put(LATEST, serde_json::to_vec(&latest).unwrap());
+            },
+            "has no Racer-windows-x64.zip",
+        ),
         (
             "signed by someone else",
             |host, stranger, _, good| host.publish(stranger, "v0.5.1", good),
@@ -564,8 +622,9 @@ async fn a_release_that_fails_any_check_changes_nothing() {
             &signer
         };
         breakage(&host, other, &base, &good);
+        let component = component(&host, Some(signer.public_key()));
         let store = scratch(&format!("refused-{}", name.replace(' ', "-")));
-        let error = download(&component, "v0.5.1", &store, &host.hosts, |_, _| {})
+        let error = download(&component, "v0.5.1", &store, |_, _| {})
             .await
             .unwrap_err();
         assert!(error.contains(expected), "{name}: {error}");
@@ -586,9 +645,9 @@ async fn a_release_that_fails_any_check_changes_nothing() {
 #[tokio::test]
 async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
     let signer = Signer::new(8);
-    let component = component(Some(signer.public_key()));
-    let store = scratch("nothing");
     let host = Host::start();
+    let component = component(&host, Some(signer.public_key()));
+    let store = scratch("nothing");
     let latest = |patch: serde_json::Value| {
         let mut release =
             serde_json::json!({"tag_name": "v0.5.1", "draft": false, "prerelease": false});
@@ -596,35 +655,25 @@ async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
             .as_object_mut()
             .unwrap()
             .extend(patch.as_object().unwrap().clone());
-        host.put(
-            &format!("/repos/{REPOSITORY}/releases/latest"),
-            serde_json::to_vec(&release).unwrap(),
-        );
+        host.put(LATEST, serde_json::to_vec(&release).unwrap());
     };
     latest(serde_json::json!({}));
-    let plain = check(&component, &store, &host.hosts)
-        .await
-        .unwrap()
-        .latest
-        .unwrap();
-    // A release without a name or notes is named by its tag, and its page is its own.
-    assert_eq!((plain.title.as_str(), plain.notes.as_str()), ("v0.5.1", ""));
-    assert!(
-        plain
-            .url
-            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
+    let plain = check(&component, &store).await.unwrap().latest.unwrap();
+    // A release without a name, notes or page is named by its tag.
+    assert_eq!(
+        (plain.title.as_str(), plain.notes.as_str(), plain.url),
+        ("v0.5.1", "", None)
     );
-    latest(serde_json::json!({"html_url": "https://example.org/elsewhere"}));
-    let elsewhere = check(&component, &store, &host.hosts)
-        .await
-        .unwrap()
-        .latest
-        .unwrap();
-    assert!(
-        elsewhere
-            .url
-            .ends_with("/someone/racer-server/releases/tag/v0.5.1")
-    );
+    // A page is kept only at an address the launcher may open.
+    for (page, kept) in [
+        ("https://example.org/racer/v0.5.1", true),
+        ("http://example.org/racer/v0.5.1", false),
+        ("javascript:alert(1)", false),
+    ] {
+        latest(serde_json::json!({ "html_url": page }));
+        let found = check(&component, &store).await.unwrap().latest.unwrap();
+        assert_eq!(found.url.is_some(), kept, "{page}");
+    }
 
     for patch in [
         serde_json::json!({"draft": true}),
@@ -635,18 +684,13 @@ async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
     ] {
         latest(patch.clone());
         assert_eq!(
-            check(&component, &store, &host.hosts).await.unwrap().latest,
+            check(&component, &store).await.unwrap().latest,
             None,
             "{patch}"
         );
     }
-    host.put(&format!("/repos/{REPOSITORY}/releases/latest"), "not json");
-    assert!(check(&component, &store, &host.hosts).await.is_err());
+    host.put(LATEST, "not json");
+    assert!(check(&component, &store).await.is_err());
     host.files.lock().unwrap().clear();
-    assert!(
-        check(&component, &store, &host.hosts)
-            .await
-            .unwrap_err()
-            .contains("404")
-    );
+    assert!(check(&component, &store).await.unwrap_err().contains("404"));
 }

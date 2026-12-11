@@ -3,7 +3,7 @@
   import IconCircleCheck from "@tabler/icons-svelte/icons/circle-check";
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import IconRefresh from "@tabler/icons-svelte/icons/refresh";
-  import { openUrl } from "$lib/api/tauri";
+  import { openReleasePage, openUrl } from "$lib/api/tauri";
   import Bar from "$lib/console/Bar.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
@@ -37,7 +37,8 @@
         await Promise.all([updater.check(true), components.checkAll(true)]);
       } else if (action.kind === "component") {
         await components.update(action.game, action.component);
-      } else await openUrl(action.url);
+      } else if (action.kind === "notes") await openReleasePage(action.url);
+      else await openUrl(action.url);
     } catch (e) {
       problem = String(e instanceof Error ? e.message : e);
     }
@@ -61,7 +62,7 @@
           label={row.label}
           value={row.value}
           description={row.detail}
-          chevron={row.action?.kind === "open"}
+          chevron={row.action?.kind === "open" || row.action?.kind === "notes"}
           onclick={() => void run(row.action)}
         >
           {#snippet icon()}

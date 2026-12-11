@@ -5,8 +5,10 @@
 //! Updates of a game's component (its server) on their own, between
 //! launcher releases (docs/GAME-MODULES.md).
 //!
-//! A component is published as GitHub releases of its repository
-//! (`games/games.json`). A release is taken only when all of this holds, and
+//! A component is published as releases at the address `games/games.json`
+//! gives for it: one that describes its latest release as GitHub's
+//! `releases/latest` does, with its tag, notes, page and files. Everything
+//! else is found from there. A release is taken only when all of this holds, and
 //! anything else is an error that changes nothing:
 //!
 //! - the component has a public key in the list; without one it only ever
@@ -44,8 +46,8 @@ use std::{
 pub struct Component {
     pub game: &'static str,
     pub id: &'static str,
-    /// `owner/name` of the repository that publishes it.
-    pub repository: &'static str,
+    /// The address that describes its latest release (`games/games.json`).
+    pub releases: &'static str,
     /// The minisign public key its releases are signed with; without one
     /// the component has no updates of its own.
     pub public_key: Option<&'static str>,
@@ -61,24 +63,6 @@ pub struct Component {
     pub bundled_tag: &'static str,
 }
 
-/// Where releases are looked up and downloaded from. GitHub, except in tests.
-#[derive(Debug, Clone)]
-pub struct Hosts {
-    /// `<api>/repos/<owner>/<name>/releases/latest`.
-    pub api: String,
-    /// `<download>/<owner>/<name>/releases/download/<tag>/<file>`.
-    pub download: String,
-}
-
-impl Hosts {
-    pub fn github() -> Hosts {
-        Hosts {
-            api: "https://api.github.com".into(),
-            download: "https://github.com".into(),
-        }
-    }
-}
-
 /// A published release of a component.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Release {
@@ -86,8 +70,8 @@ pub struct Release {
     pub title: String,
     /// The release's own notes, as its publisher wrote them (Markdown).
     pub notes: String,
-    /// Its page, for the details.
-    pub url: String,
+    /// Its page, for the details, when the release names one.
+    pub url: Option<String>,
     pub published_utc: Option<String>,
 }
 
@@ -255,8 +239,16 @@ async fn fetch(client: &reqwest::Client, url: &str, limit: u64) -> Result<Vec<u8
 }
 
 #[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+}
+
+#[derive(Deserialize)]
 struct GithubRelease {
     tag_name: String,
+    #[serde(default)]
+    assets: Vec<Asset>,
     name: Option<String>,
     body: Option<String>,
     html_url: Option<String>,
@@ -269,7 +261,7 @@ struct GithubRelease {
 
 /// Look for a release newer than the one in use. A component without a key
 /// is not looked up at all.
-pub async fn check(component: &Component, store: &Path, hosts: &Hosts) -> Result<Check, String> {
+pub async fn check(component: &Component, store: &Path) -> Result<Check, String> {
     let in_use = in_use(component, store);
     let mut found = Check {
         in_use: in_use.clone(),
@@ -280,20 +272,14 @@ pub async fn check(component: &Component, store: &Path, hosts: &Hosts) -> Result
     if !found.updatable {
         return Ok(found);
     }
-    let url = format!(
-        "{}/repos/{}/releases/latest",
-        hosts.api, component.repository
-    );
-    let body = fetch(&client(Some(CHECK_TIMEOUT))?, &url, MAX_RELEASE_JSON).await?;
-    let release: GithubRelease = serde_json::from_slice(&body)
-        .map_err(|e| format!("{} did not describe a release: {e}", component.repository))?;
+    let release = latest(&client(Some(CHECK_TIMEOUT))?, component).await?;
     if release.draft || release.prerelease || !is_newer(&release.tag_name, &in_use) {
         return Ok(found);
     }
-    let page = format!(
-        "{}/{}/releases/tag/{}",
-        hosts.download, component.repository, release.tag_name
-    );
+    let page = release.html_url.filter(|url| pin::is_web_url(url));
+    if let (Some(page), Ok(mut pages)) = (&page, PAGES.lock()) {
+        pages.insert(page.clone());
+    }
     found.latest = Some(Release {
         title: release
             .name
@@ -305,12 +291,42 @@ pub async fn check(component: &Component, store: &Path, hosts: &Hosts) -> Result
             .chars()
             .take(MAX_NOTES)
             .collect(),
-        // Its own page, never an address the release names for itself.
-        url: release.html_url.filter(|url| url == &page).unwrap_or(page),
+        url: page,
         published_utc: release.published_at,
         tag: release.tag_name,
     });
     Ok(found)
+}
+
+/// What the component's releases address says of its latest release.
+async fn latest(client: &reqwest::Client, component: &Component) -> Result<GithubRelease, String> {
+    if !pin::is_web_url(component.releases) {
+        return Err(format!(
+            "{} is not an address the launcher uses.",
+            component.releases
+        ));
+    }
+    let body = fetch(client, component.releases, MAX_RELEASE_JSON).await?;
+    serde_json::from_slice(&body)
+        .map_err(|e| format!("{} did not describe a release: {e}", component.releases))
+}
+
+/// The release pages checks have found. Only these are opened
+/// ([`open_release_page`]), so the window opens no address it was not given
+/// by a release.
+static PAGES: Mutex<std::collections::BTreeSet<String>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+/// Open a release's page in the browser, when a check found it.
+#[tauri::command]
+pub fn open_release_page(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !PAGES.lock().is_ok_and(|pages| pages.contains(&url)) {
+        return Err("That page is not one a release named.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// The key as the list gives it: the base64 line of a minisign public key,
@@ -481,7 +497,6 @@ pub async fn download(
     component: &Component,
     tag: &str,
     store: &Path,
-    hosts: &Hosts,
     progress: impl Fn(u64, Option<u64>),
 ) -> Result<(), String> {
     let key = component
@@ -490,26 +505,32 @@ pub async fn download(
     if !is_newer(tag, &in_use(component, store)) {
         return Err(format!("{tag} is not newer than the version in use."));
     }
-    let base = format!(
-        "{}/{}/releases/download/{tag}",
-        hosts.download, component.repository
-    );
     let client = client(None)?;
-    let sums = fetch(&client, &format!("{base}/{SUMS}"), MAX_SUMS).await?;
-    let signature = fetch(&client, &format!("{base}/{SUMS_SIGNATURE}"), MAX_SIGNATURE).await?;
+    // The files of the latest release, which has to be this one still.
+    let release = latest(&client, component).await?;
+    if release.tag_name != tag || release.draft || release.prerelease {
+        return Err(format!("{tag} is no longer the latest release."));
+    }
+    let file = |name: &str| {
+        release
+            .assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .map(|asset| asset.browser_download_url.clone())
+            .filter(|url| pin::is_web_url(url))
+            .ok_or_else(|| format!("{tag} has no {name}."))
+    };
+    let (sums_url, signature_url, asset_url) =
+        (file(SUMS)?, file(SUMS_SIGNATURE)?, file(component.asset)?);
+    let sums = fetch(&client, &sums_url, MAX_SUMS).await?;
+    let signature = fetch(&client, &signature_url, MAX_SIGNATURE).await?;
     verify_signature(key, &sums, &String::from_utf8_lossy(&signature))?;
     let expected = listed_sum(&String::from_utf8_lossy(&sums), component.asset)
         .ok_or_else(|| format!("{tag}'s {SUMS} does not list {}.", component.asset))?;
 
     std::fs::create_dir_all(store).map_err(|e| e.to_string())?;
     let archive = store.join(format!("{tag}.zip.partial"));
-    let fetched = fetch_file(
-        &client,
-        &format!("{base}/{}", component.asset),
-        &archive,
-        &progress,
-    )
-    .await;
+    let fetched = fetch_file(&client, &asset_url, &archive, &progress).await;
     let unpacked = match fetched {
         Ok(actual) if actual == expected => std::fs::read(&archive)
             .map_err(|e| e.to_string())

@@ -156,8 +156,7 @@ fn server_store() -> Result<&'static std::path::Path, String> {
 /// asked of the network while the server has no key in the games list.
 #[tauri::command]
 pub async fn component_check() -> Result<crate::components::Check, String> {
-    let hosts = crate::components::Hosts::github();
-    crate::components::check(&server::component(), server_store()?, &hosts).await
+    crate::components::check(&server::component(), server_store()?).await
 }
 
 /// How far a download of the server is: the archive's bytes so far, and its
@@ -202,8 +201,7 @@ pub async fn component_download(app: AppHandle, tag: String) -> Result<(), Strin
             );
         }
     };
-    let hosts = crate::components::Hosts::github();
-    crate::components::download(&component, &tag, server_store()?, &hosts, progress).await
+    crate::components::download(&component, &tag, server_store()?, progress).await
 }
 
 /// Use the downloaded release `tag` of the server from now on. Refused

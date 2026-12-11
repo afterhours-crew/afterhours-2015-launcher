@@ -45,6 +45,7 @@ const RELEASE_EXECUTABLE: &str = env!("GAME_NFS16_SERVER_EXECUTABLE");
 const NOTICES: &str = env!("GAME_NFS16_SERVER_NOTICES");
 /// The key its own updates must be signed with, from `games/games.json`;
 /// empty while it only ever arrives with the launcher.
+const RELEASES: &str = env!("GAME_NFS16_SERVER_RELEASES");
 const PUBLIC_KEY: &str = env!("GAME_NFS16_SERVER_PUBLIC_KEY");
 
 /// The server as a component that can update on its own
@@ -53,7 +54,7 @@ pub fn component() -> components::Component {
     components::Component {
         game: super::ID,
         id: "server",
-        repository: PINNED_REPOSITORY,
+        releases: RELEASES,
         public_key: (!PUBLIC_KEY.is_empty()).then_some(PUBLIC_KEY),
         asset: RELEASE_ASSET,
         executable: RELEASE_EXECUTABLE,
@@ -450,7 +451,6 @@ mod tests {
     fn the_server_is_a_component_the_games_list_and_its_pin_describe() {
         let component = component();
         assert_eq!((component.game, component.id), ("nfs16", "server"));
-        assert_eq!(component.repository, PINNED_REPOSITORY);
         assert_eq!(component.bundled_tag, PINNED_TAG);
         assert_eq!(component.file, BUNDLED_FILE);
         let pinned = pin::Pin::parse(include_str!("../server-pin.json")).unwrap();
@@ -463,6 +463,7 @@ mod tests {
         let listed = games.games.iter().find(|g| g.id == "nfs16").unwrap();
         let source = listed.components.iter().find(|c| c.id == "server").unwrap();
         assert_eq!(component.public_key, source.public_key.as_deref());
+        assert_eq!(component.releases, source.releases);
     }
 
     #[test]

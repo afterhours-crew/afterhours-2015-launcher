@@ -19,10 +19,23 @@ function plainName(name) {
   return typeof name === "string" && FILE_NAME.test(name) && name !== "." && name !== "..";
 }
 
-const REPOSITORY = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+/**
+ * An address the launcher fetches from or opens: https, or plain http only
+ * to this PC, for a local host. The same rule as `is_web_url` in
+ * src-tauri/src/pin.rs.
+ */
+export function isWebUrl(text) {
+  if (typeof text !== "string" || text.length > 400 || !/^[\x21-\x7e]+$/.test(text)) return false;
+  const found = /^(https?):\/\/([^/?#]*)/.exec(text);
+  if (!found || found[2].includes("@")) return false;
+  const authority = found[2];
+  const host = authority.startsWith("[") ? `${authority.split("]")[0]}]` : authority.split(":")[0];
+  if (host === "" || host === "[]") return false;
+  return found[1] === "https" || ["127.0.0.1", "localhost", "[::1]"].includes(host);
+}
 /** A minisign public key as Tauri's updater takes one: base64, on one line. */
 const PUBLIC_KEY = /^[A-Za-z0-9+/]{40,400}={0,2}$/;
-const COMPONENT_KEYS = ["id", "name", "repository", "public_key"];
+const COMPONENT_KEYS = ["id", "name", "releases", "public_key"];
 
 function parseComponent(game, component) {
   const where = `${GAMES_FILE}: ${game}`;
@@ -35,27 +48,29 @@ function parseComponent(game, component) {
       `${where}: a component must have exactly the keys ${COMPONENT_KEYS.join(", ")}.`,
     );
   }
-  const { id, name, repository, public_key } = component;
+  const { id, name, releases, public_key } = component;
   if (!isGameId(id)) throw new Error(`${where}: ${JSON.stringify(id)} is not a component id.`);
   if (typeof name !== "string" || name.trim() === "" || name.length > 40) {
     throw new Error(`${where}: component ${id} needs a short name.`);
   }
-  if (typeof repository !== "string" || !REPOSITORY.test(repository)) {
-    throw new Error(`${where}: component ${id}'s repository must be owner/name.`);
+  if (!isWebUrl(releases)) {
+    throw new Error(
+      `${where}: component ${id}'s releases must be an https address (plain http only to this PC).`,
+    );
   }
   if (public_key !== null && (typeof public_key !== "string" || !PUBLIC_KEY.test(public_key))) {
     throw new Error(
       `${where}: component ${id}'s public_key must be null or a base64 minisign public key.`,
     );
   }
-  return { id, name, repository, public_key };
+  return { id, name, releases, public_key };
 }
 
 /**
  * The games in `games/games.json`, in order: each game's id and its
  * components, which are the parts of it that are published and updated on
- * their own (its server): where each comes from (`repository`, a GitHub
- * `owner/name`) and the key its updates must be signed with (`public_key`;
+ * their own (its server): the address that describes each one's latest
+ * release (`releases`, as GitHub's `releases/latest` does) and the key its updates must be signed with (`public_key`;
  * `null` while it only ever arrives with the launcher). Throws with the
  * reason.
  */
@@ -187,7 +202,7 @@ export function registryTs(ids) {
     "  components: readonly {",
     "    id: string;",
     "    name: string;",
-    "    repository: string;",
+    "    releases: string;",
     "    public_key: string | null;",
     "  }[];",
     "}",
@@ -199,10 +214,10 @@ export function registryTs(ids) {
     "export const SOURCES: Readonly<Record<string, readonly ComponentSource[]>> = Object.fromEntries(",
     "  (index.games as readonly Listed[]).map((game) => [",
     "    game.id,",
-    "    game.components.map(({ id, name, repository, public_key }) => ({",
+    "    game.components.map(({ id, name, releases, public_key }) => ({",
     "      id,",
     "      name,",
-    "      repository,",
+    "      releases,",
     "      publicKey: public_key,",
     "    })),",
     "  ]),",
@@ -269,22 +284,17 @@ export function gamesTestsRs(ids) {
 }
 
 /**
- * src-tauri/capabilities/games.json: the window may call each game's plugin,
- * and open the release pages of each game's components.
+ * src-tauri/capabilities/games.json: the window may call each game's plugin.
+ * A component's release page is opened by the launcher itself, and only
+ * when a check found it (`open_release_page`).
  */
 export function capability(games) {
-  const pages = [
-    ...new Set(games.flatMap((game) => game.components.map((component) => component.repository))),
-  ].map((repository) => ({ url: `https://github.com/${repository}/*` }));
   return {
     $schema: "https://schema.tauri.app/config/2/capability",
     identifier: "games",
-    description: `${GENERATED.slice(0, -1)}: the main window may call each game's backend plugin and open its components' release pages.`,
+    description: `${GENERATED.slice(0, -1)}: the main window may call each game's backend plugin.`,
     windows: ["main"],
-    permissions: [
-      ...games.map((game) => `${game.id}:default`),
-      ...(pages.length > 0 ? [{ identifier: "opener:allow-open-url", allow: pages }] : []),
-    ],
+    permissions: games.map((game) => `${game.id}:default`),
   };
 }
 

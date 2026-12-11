@@ -4,7 +4,7 @@ import {
   componentRows,
   downloadSections,
   launcherRow,
-  releasePage,
+  releasesHost,
   somethingWaits,
   type LauncherState,
 } from "./downloads";
@@ -15,7 +15,7 @@ import type { Offer, ServerChange } from "./updates";
 const SERVER = {
   id: "server",
   name: "Server",
-  repository: "someone/racer-server",
+  releases: "https://example.org/racer/releases/latest",
   publicKey: null,
 };
 const RACER = { id: "racer", name: "Racer" };
@@ -140,18 +140,15 @@ describe("a game's components", () => {
       ...patch,
     });
 
-  it("show the version in use, where it comes from, and open its release page", () => {
+  it("show the version in use and where it comes from, and look again on a press", () => {
     expect(rows()).toEqual([
       {
         id: "racer:server",
         label: "Server",
         value: "v0.5.0",
-        detail: "From github.com/someone/racer-server. It updates with the launcher.",
+        detail: "From example.org. It updates with the launcher.",
         tone: "plain",
-        action: {
-          kind: "open",
-          url: "https://github.com/someone/racer-server/releases/tag/v0.5.0",
-        },
+        action: { kind: "check" },
         progress: null,
       },
     ]);
@@ -162,7 +159,7 @@ describe("a game's components", () => {
     const [row] = rows({ offer: NEWER_SERVER, candidateVersion: "0.6.0" });
     expect(row).toMatchObject({ value: "v0.5.0 → v0.5.1", tone: "update" });
     expect(row!.detail).toBe(
-      "Comes with launcher 0.6.0; your saves are copied first. From github.com/someone/racer-server.",
+      "Comes with launcher 0.6.0; your saves are copied first. From example.org.",
     );
     // Another game's change is not this game's, nor a server's change another component's.
     expect(rows({ game: { id: "kart" }, offer: NEWER_SERVER })[0]!.tone).toBe("plain");
@@ -173,7 +170,7 @@ describe("a game's components", () => {
   it("say that a component with a key updates on its own as well", () => {
     const [row] = rows({ sources: [{ ...SERVER, publicKey: "a".repeat(56) }] });
     expect(row!.detail).toBe(
-      "From github.com/someone/racer-server. It updates on its own, signed by its publisher, and with the launcher.",
+      "From example.org. It updates on its own, signed by its publisher, and with the launcher.",
     );
   });
 
@@ -201,7 +198,7 @@ describe("a game's components", () => {
         value: "Release notes",
         detail: "Fixed",
         tone: "plain",
-        action: { kind: "open", url: release.url },
+        action: { kind: "notes", url: release.url },
         progress: null,
       });
     });
@@ -246,12 +243,12 @@ describe("a game's components", () => {
         tone: "warn",
         action: start,
       });
-      // A check that failed has no release to try: the row opens the releases.
+      // A check that failed has no release to try: the row looks again.
       const [failed] = rows({
         updates: { server: { ...IDLE, phase: "error", message: "Offline." } },
       });
       expect(failed).toMatchObject({ value: "Check failed", tone: "warn" });
-      expect(failed!.action).toMatchObject({ kind: "open" });
+      expect(failed!.action).toEqual({ kind: "check" });
       expect(rows({ updates: { server: { ...IDLE, phase: "checking" } } })[0]).toMatchObject({
         value: "Checking…",
         tone: "busy",
@@ -278,12 +275,22 @@ describe("a game's components", () => {
     });
   });
 
-  it("link a release by its tag only when the version is one", () => {
-    const releases = "https://github.com/someone/racer-server/releases";
-    expect(releasePage("someone/racer-server", "v1.2.3-rc.1")).toBe(`${releases}/tag/v1.2.3-rc.1`);
-    for (const other of [null, "sample", "1.2.3", "v1.2.3/../x", "v1 2"]) {
-      expect(releasePage("someone/racer-server", other)).toBe(releases);
-    }
+  it("name the host the releases come from", () => {
+    expect(releasesHost("https://api.github.com/repos/a/b/releases/latest")).toBe("api.github.com");
+    expect(releasesHost("http://127.0.0.1:8787/racer/releases/latest")).toBe("127.0.0.1:8787");
+  });
+
+  it("offer the notes only when the release names a page", () => {
+    const [, notes] = rows({
+      updates: {
+        server: {
+          ...IDLE,
+          phase: "available",
+          latest: { tag: "v0.5.1", title: "", notes: "", url: null, published_utc: null },
+        },
+      },
+    });
+    expect(notes).toMatchObject({ label: "What's New in v0.5.1", action: null });
   });
 });
 

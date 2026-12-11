@@ -52,14 +52,9 @@ export function readGames(from = root) {
           : `${GAMES_FILE} lists a "${SERVER_COMPONENT}" component for ${id}, but games/${id}/${GAME_FILE} bundles none.`,
       );
     }
-    if (source) {
-      const pin = parsePin(readFileSync(pinPath(from, id), "utf8"));
-      if (pin.repository !== source.repository) {
-        throw new Error(
-          `games/${id} pins its server from ${pin.repository}, but ${GAMES_FILE} says it comes from ${source.repository}.`,
-        );
-      }
-    }
+    // The pin says which server is bundled; the list's address, where its
+    // own updates come from. Only the pin has to be readable here.
+    if (source) parsePin(readFileSync(pinPath(from, id), "utf8"));
     return {
       id,
       components,

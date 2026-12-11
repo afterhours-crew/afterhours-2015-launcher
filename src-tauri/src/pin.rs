@@ -62,8 +62,9 @@ pub struct Component {
     pub id: String,
     /// As the window names it.
     pub name: String,
-    /// `owner/name` of the repository that publishes it.
-    pub repository: String,
+    /// The address that describes its latest release, as GitHub's
+    /// `releases/latest` does: its tag, notes, page and files.
+    pub releases: String,
     /// The minisign public key its updates must be signed with; `None`
     /// while it only ever arrives with the launcher. Always said, as
     /// `null` when there is none, so a key is never left out by accident.
@@ -96,11 +97,11 @@ impl Games {
                 if !is_game_id(name)
                     || game.components[..at].iter().any(|c| &c.id == name)
                     || component.name.trim().is_empty()
-                    || !is_repository(&component.repository)
+                    || !is_web_url(&component.releases)
                     || !key_ok
                 {
                     return Err(format!(
-                        "{GAMES_FILE}: {id}'s component {name:?} needs a plain id of its own, a name, an owner/name repository and a public key that is null or base64."
+                        "{GAMES_FILE}: {id}'s component {name:?} needs a plain id of its own, a name, an https releases address (http only on this PC) and a public key that is null or base64."
                     ));
                 }
             }
@@ -112,6 +113,29 @@ impl Games {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.games.iter().map(|game| game.id.as_str())
     }
+}
+
+/// An address the launcher fetches from or opens: https, or plain http
+/// only to this PC (`127.0.0.1`, `localhost`, `[::1]`), for a local host.
+pub fn is_web_url(text: &str) -> bool {
+    let (rest, local_only) = if let Some(rest) = text.strip_prefix("https://") {
+        (rest, false)
+    } else if let Some(rest) = text.strip_prefix("http://") {
+        (rest, true)
+    } else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().map(|h| format!("[{h}]")),
+        None => authority.split(':').next().map(str::to_owned),
+    }
+    .unwrap_or_default();
+    text.len() <= 400
+        && text.bytes().all(|b| b.is_ascii_graphic())
+        && !host.is_empty()
+        && !authority.contains('@')
+        && (!local_only || ["127.0.0.1", "localhost", "[::1]"].contains(&host.as_str()))
 }
 
 /// `owner/name`.
@@ -411,7 +435,7 @@ mod tests {
 
     #[test]
     fn the_games_list_names_each_game_once_with_where_its_components_come_from() {
-        let component = r#"{"id": "server", "name": "Server", "repository": "someone/racer-server", "public_key": null}"#;
+        let component = r#"{"id": "server", "name": "Server", "releases": "https://example.org/racer/releases/latest", "public_key": null}"#;
         let list = |games: &str| format!(r#"{{"games": [{games}]}}"#);
         let game = |id: &str, components: &str| {
             format!(r#"{{"id": "{id}", "components": [{components}]}}"#)
@@ -424,8 +448,8 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.ids().collect::<Vec<_>>(), ["racer", "kart2"]);
         assert_eq!(
-            parsed.games[0].components[0].repository,
-            "someone/racer-server"
+            parsed.games[0].components[0].releases,
+            "https://example.org/racer/releases/latest"
         );
         assert_eq!(parsed.games[0].components[0].public_key, None);
         assert!(parsed.games[1].components.is_empty());
@@ -452,14 +476,18 @@ mod tests {
             list(&game("racer", &format!("{component}, {component}"))),
             list(&game(
                 "racer",
-                &component.replace("someone/racer-server", "racer-server"),
+                &component.replace("https://example.org", "http://example.org"),
+            )),
+            list(&game(
+                "racer",
+                &component.replace("https://example.org/racer/releases/latest", "racer"),
             )),
             list(&game("racer", &component.replace("null", "\"\""))),
             list(&game("racer", &component.replace("null", "\"not a key!\""))),
             list(&game("racer", &component.replace("\"Server\"", "\" \""))),
             list(&game(
                 "racer",
-                r#"{"id": "server", "name": "Server", "repository": "a/b"}"#,
+                r#"{"id": "server", "name": "Server", "releases": "https://a.b/c"}"#,
             )),
             r#"{"games": [], "extra": 1}"#.to_owned(),
             r#"["racer"]"#.to_owned(),
@@ -468,6 +496,34 @@ mod tests {
             assert!(Games::parse(&bad).is_err(), "{bad}");
         }
         assert!(is_game_id("racer16") && !is_game_id(&"a".repeat(33)));
+    }
+
+    #[test]
+    fn addresses_are_https_or_plain_http_to_this_pc_only() {
+        for good in [
+            "https://api.github.com/repos/a/b/releases/latest",
+            "https://example.org:8443/x",
+            "http://127.0.0.1:8787/racer/releases/latest",
+            "http://localhost/x",
+            "http://[::1]:9000/x",
+        ] {
+            assert!(is_web_url(good), "{good}");
+        }
+        for bad in [
+            "http://example.org/x",
+            "http://127.0.0.2/x",
+            "http://localhost.example.org/x",
+            "http://127.0.0.1@example.org/x",
+            "https://user@example.org/x",
+            "ftp://example.org/x",
+            "https://",
+            "https:///x",
+            "https://example.org/a b",
+            "file:///etc/passwd",
+            "example.org/x",
+        ] {
+            assert!(!is_web_url(bad), "{bad}");
+        }
     }
 
     #[test]

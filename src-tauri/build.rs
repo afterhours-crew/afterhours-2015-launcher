@@ -81,14 +81,11 @@ fn main() {
             .iter()
             .find(|component| component.id == "server")
             .unwrap_or_else(|| panic!("{} lists no server component for {id}.", pin::GAMES_FILE));
-        if source.repository != pin.repository {
-            panic!(
-                "games/{id} pins its server from {}, but {} says it comes from {}.",
-                pin.repository,
-                pin::GAMES_FILE,
-                source.repository
-            );
-        }
+        // Where its own updates come from; the pin says only what is bundled.
+        println!(
+            "cargo:rustc-env=GAME_{name}_SERVER_RELEASES={}",
+            source.releases
+        );
         println!(
             "cargo:rustc-env=GAME_{name}_SERVER_PUBLIC_KEY={}",
             source.public_key.as_deref().unwrap_or("")

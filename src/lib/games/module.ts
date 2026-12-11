@@ -43,8 +43,11 @@ export type Gate = { allowed: true } | { allowed: false; reason: string; message
 export interface ComponentSource {
   id: string;
   name: string;
-  /** `owner/name` of the GitHub repository that publishes it. */
-  repository: string;
+  /**
+   * The address that describes its latest release, as GitHub's
+   * `releases/latest` does; its files and page are found from there.
+   */
+  releases: string;
   /**
    * The minisign public key its own updates must be signed with; `null`
    * while it only ever arrives with the launcher.
@@ -58,8 +61,8 @@ export interface ComponentRelease {
   title: string;
   /** The release's own notes, as its publisher wrote them (Markdown). */
   notes: string;
-  /** Its page, for the details. */
-  url: string;
+  /** Its page, for the details, when the release names one. */
+  url: string | null;
   published_utc: string | null;
 }
 

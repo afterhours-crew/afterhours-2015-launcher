@@ -13,7 +13,7 @@ interface Listed {
   components: readonly {
     id: string;
     name: string;
-    repository: string;
+    releases: string;
     public_key: string | null;
   }[];
 }
@@ -25,10 +25,10 @@ interface Listed {
 export const SOURCES: Readonly<Record<string, readonly ComponentSource[]>> = Object.fromEntries(
   (index.games as readonly Listed[]).map((game) => [
     game.id,
-    game.components.map(({ id, name, repository, public_key }) => ({
+    game.components.map(({ id, name, releases, public_key }) => ({
       id,
       name,
-      repository,
+      releases,
       publicKey: public_key,
     })),
   ]),

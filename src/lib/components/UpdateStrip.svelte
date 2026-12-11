@@ -1,7 +1,7 @@
 <script lang="ts">
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconDownload from "@tabler/icons-svelte/icons/download";
-  import { openUrl } from "$lib/api/tauri";
+  import { openReleasePage } from "$lib/api/tauri";
   import Bar from "$lib/console/Bar.svelte";
   import Button from "$lib/console/Button.svelte";
   import "$lib/console/console.css";
@@ -71,8 +71,12 @@
               small
               onclick={() => void components.update(game, source.id)}
             />
-            {#if state.latest}
-              <Button label="Details" small onclick={() => void openUrl(state.latest!.url)} />
+            {#if state.latest?.url}
+              <Button
+                label="Details"
+                small
+                onclick={() => void openReleasePage(state.latest!.url!)}
+              />
             {/if}
           </span>
         {/if}

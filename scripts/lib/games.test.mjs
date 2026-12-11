@@ -9,6 +9,7 @@ import {
   capability,
   gamesRs,
   gamesTestsRs,
+  isWebUrl,
   parseGame,
   parseGames,
   placedPath,
@@ -24,7 +25,7 @@ describe("the list of games", () => {
   const server = {
     id: "server",
     name: "Server",
-    repository: "someone/racer-server",
+    releases: "https://example.org/racer/releases/latest",
     public_key: null,
   };
   const list = (...games) => JSON.stringify({ games });
@@ -62,8 +63,10 @@ describe("the list of games", () => {
     );
     const component = (patch) => list({ id: "racer", components: [{ ...server, ...patch }] });
     for (const bad of [
-      component({ repository: "racer-server" }),
-      component({ repository: "https://github.com/someone/racer-server" }),
+      component({ releases: "someone/racer-server" }),
+      component({ releases: "http://example.org/racer/releases/latest" }),
+      component({ releases: "https://user@example.org/x" }),
+      component({ repository: "someone/racer-server" }),
       component({ public_key: "" }),
       component({ public_key: "not a key!" }),
       component({ public_key: 7 }),
@@ -73,7 +76,10 @@ describe("the list of games", () => {
       list({ id: "racer", components: [server, server] }),
       list({ id: "racer", components: ["server"] }),
       // Every field is said, even the key that is not there yet.
-      list({ id: "racer", components: [{ id: "server", name: "Server", repository: "a/b" }] }),
+      list({
+        id: "racer",
+        components: [{ id: "server", name: "Server", releases: "https://a.b/c" }],
+      }),
     ]) {
       expect(() => parseGames(bad), bad).toThrow();
     }
@@ -105,16 +111,45 @@ describe("the list of games", () => {
   });
 });
 
+describe("addresses", () => {
+  it("are https, or plain http to this PC only", () => {
+    for (const good of [
+      "https://api.github.com/repos/a/b/releases/latest",
+      "https://example.org:8443/x",
+      "http://127.0.0.1:8787/racer/releases/latest",
+      "http://localhost/x",
+      "http://[::1]:9000/x",
+    ]) {
+      expect(isWebUrl(good), good).toBe(true);
+    }
+    for (const bad of [
+      "http://example.org/x",
+      "http://127.0.0.2/x",
+      "http://localhost.example.org/x",
+      "http://127.0.0.1@example.org/x",
+      "https://user@example.org/x",
+      "ftp://example.org/x",
+      "https://",
+      "https:///x",
+      "https://example.org/a b",
+      "file:///etc/passwd",
+      "example.org/x",
+    ]) {
+      expect(isWebUrl(bad), bad).toBe(false);
+    }
+  });
+});
+
 describe("what is derived from the list", () => {
-  const source = (repository, public_key = null) => ({
+  const source = (releases, public_key = null) => ({
     id: "server",
     name: "Server",
-    repository,
+    releases,
     public_key,
   });
   const racer = {
     id: "racer",
-    components: [source("someone/racer-server")],
+    components: [source("https://example.org/racer/releases/latest")],
     server: { file: "RacerServer.exe", notices: ["LICENSE"] },
   };
   const kart = { id: "kart", components: [], server: null };
@@ -156,20 +191,15 @@ describe("what is derived from the list", () => {
   it("lets the window call each game's plugin and no other", () => {
     const other = {
       id: "boat",
-      components: [source("someone/racer-server"), { ...source("x/y"), id: "maps" }],
+      components: [
+        source("https://example.org/racer/releases/latest"),
+        { ...source("https://example.org/maps/releases/latest"), id: "maps" },
+      ],
     };
     expect(capability([racer, kart, other]).permissions).toEqual([
       "racer:default",
       "kart:default",
       "boat:default",
-      // The release pages of the games' components, each repository once.
-      {
-        identifier: "opener:allow-open-url",
-        allow: [
-          { url: "https://github.com/someone/racer-server/*" },
-          { url: "https://github.com/x/y/*" },
-        ],
-      },
     ]);
     expect(capability([]).permissions).toEqual([]);
     expect(capability([kart]).permissions).toEqual(["kart:default"]);
@@ -201,7 +231,7 @@ describe("this checkout", () => {
     expect(games.map((game) => game.id)).toEqual(
       parseGames(readFileSync(join(root, GAMES_FILE), "utf8")).map((game) => game.id),
     );
-    // A game that bundles a server says where it comes from, and its pin agrees.
+    // A game that bundles a server lists it as a component.
     for (const game of games) {
       expect(Boolean(game.server), game.id).toBe(game.components.some((c) => c.id === "server"));
     }

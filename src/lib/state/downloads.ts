@@ -24,6 +24,8 @@ export type DownloadAction =
   | { kind: "download" }
   | { kind: "check" }
   | { kind: "open"; url: string }
+  /** A component release's page, as its check found it. */
+  | { kind: "notes"; url: string }
   /** Download and install a component's own update. */
   | { kind: "component"; game: string; component: string }
   | null;
@@ -151,10 +153,13 @@ function update(state: LauncherState): DownloadAction {
   return state.canInstall ? { kind: "install" } : { kind: "download" };
 }
 
-/** A component's releases on GitHub: the one in use when it is a plain tag, else all of them. */
-export function releasePage(repository: string, version: string | null): string {
-  const base = `https://github.com/${repository}/releases`;
-  return version && /^v\d[0-9A-Za-z.-]{0,40}$/.test(version) ? `${base}/tag/${version}` : base;
+/** The host a component's releases come from, as people read it. */
+export function releasesHost(releases: string): string {
+  try {
+    return new URL(releases).host;
+  } catch {
+    return releases;
+  }
 }
 
 /**
@@ -177,14 +182,15 @@ export function componentRows(input: {
   const changes = input.offer?.kind === "offer" ? input.offer.changes : [];
   return input.sources.flatMap((source): DownloadRow[] => {
     const version = input.versions[source.id] ?? null;
-    const from = `From github.com/${source.repository}.`;
+    const from = `From ${releasesHost(source.releases)}.`;
     const row = {
       id: `${input.game.id}:${source.id}`,
       label: source.name,
       progress: null,
     };
     const start = { kind: "component", game: input.game.id, component: source.id } as const;
-    const page = { kind: "open", url: releasePage(source.repository, version) } as const;
+    // Pressing a settled row looks for updates again.
+    const page = { kind: "check" } as const;
 
     const own = input.updates?.[source.id];
     const next = own?.latest?.tag ?? null;
@@ -197,7 +203,7 @@ export function componentRows(input: {
               value: "Release notes",
               detail: notesLine(own.latest.notes) || own.latest.title,
               tone: "plain",
-              action: { kind: "open", url: own.latest.url },
+              action: own.latest.url ? { kind: "notes", url: own.latest.url } : null,
               progress: null,
             },
           ]

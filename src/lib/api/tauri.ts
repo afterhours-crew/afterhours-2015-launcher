@@ -58,6 +58,18 @@ export async function openUrl(url: string): Promise<void> {
   await open(url);
 }
 
+/**
+ * Open a component release's page: one a check found, which the launcher
+ * opens itself (`open_release_page`), so the window holds no list of hosts.
+ */
+export async function openReleasePage(url: string): Promise<void> {
+  if (!inTauri) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  await invoke("open_release_page", { url });
+}
+
 export async function windowControl(
   action: "minimize" | "close" | "toggleMaximize",
 ): Promise<void> {
