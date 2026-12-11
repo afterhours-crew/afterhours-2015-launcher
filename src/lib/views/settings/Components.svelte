@@ -1,4 +1,6 @@
 <script lang="ts">
+  import IconChevronLeft from "@tabler/icons-svelte/icons/chevron-left";
+  import Bar from "$lib/console/Bar.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
@@ -7,45 +9,80 @@
   import { fraction, progressText } from "$lib/state/componentflow";
   import { components } from "$lib/state/components.svelte";
   import { releasesHost } from "$lib/state/downloads";
-  import Bar from "$lib/console/Bar.svelte";
 
-  // Every game's components on this PC (its server), as games/games.json
-  // names them: the version in use and whether a newer one is out, how it
-  // came here, who signs its releases, what is kept to go back to and where
-  // it is; then the game's own rows about it. A component that is not
-  // installed says so and offers Download; Download and Update are the
-  // same download as in Downloads and the game's hub (GUI-CMP-002, 003).
-  const games = GAMES.filter((game) => (SOURCES[game.id] ?? []).length > 0);
-  let errors = $state<Record<string, string | null>>({});
+  // Settings → Components, in two levels as the console's settings: first
+  // every game's components (as games/games.json names them), each a row
+  // with its game and where it is; choosing one replaces the list with its
+  // page: what to do with it now, what it is, then the game's own rows about
+  // it. Circle on a component's page goes back to the list. Download and
+  // Update are the same download as in Downloads and the game's hub
+  // (GUI-CMP-002, 003).
+  const items = GAMES.flatMap((game) =>
+    (SOURCES[game.id] ?? []).map((source) => ({
+      key: `${game.id}:${source.id}`,
+      game,
+      source,
+    })),
+  );
+
+  let shownKey = $state<string | null>(null);
+  let shown = $derived(items.find((item) => item.key === shownKey) ?? null);
+  let error = $state<string | null>(null);
 
   $effect(() => void components.refresh());
 
-  async function run(key: string, action: () => Promise<unknown>) {
-    errors[key] = null;
+  function open(key: string) {
+    error = null;
+    shownKey = key;
+  }
+
+  function up() {
+    shownKey = null;
+  }
+
+  // Circle on a component's page goes up to the list, as a deeper settings
+  // page does; a dialog or keyboard over it closes first by itself.
+  function circle(event: KeyboardEvent) {
+    if (!shown || event.defaultPrevented) return;
+    if (event.key !== "Escape" && event.key !== "Backspace") return;
+    const el = event.target as HTMLElement | null;
+    if (el && (el.isContentEditable || ["INPUT", "TEXTAREA"].includes(el.tagName))) return;
+    if (document.querySelectorAll("[data-nav-scope]").length > 1) return;
+    event.preventDefault();
+    up();
+  }
+
+  async function run(action: () => Promise<unknown>) {
+    error = null;
     try {
       await action();
     } catch (e) {
-      errors[key] = String(e instanceof Error ? e.message : e);
+      error = String(e instanceof Error ? e.message : e);
     }
   }
 
-  function version(game: string, id: string, info: ComponentInfo | null): string {
+  /** Where a component is, in a few words: for its row and its page. */
+  function status(game: string, id: string): string {
     const state = components.state(game, id);
-    const now = info?.details.in_use ?? "Not installed";
+    const now = components.version(game, id);
     switch (state.phase) {
+      case "checking":
+        return "Checking…";
       case "available":
-        return `${now} · ${state.latest?.tag} is available`;
-      case "downloading":
-        return `${now} · downloading ${state.latest?.tag}${
-          progressText(state.progress) ? ` · ${progressText(state.progress)}` : ""
-        }`;
+        return now ? `${state.latest?.tag} available` : "Not installed";
+      case "downloading": {
+        const amount = progressText(state.progress);
+        return amount ? `Downloading · ${amount}` : "Downloading";
+      }
       case "installing":
-        return `${now} · installing ${state.latest?.tag}`;
+        return "Installing…";
       case "waiting":
-        return `${now} · ${state.latest?.tag} waits`;
-      default:
-        return now;
+        return `${state.latest?.tag} waits`;
+      case "error":
+        return now ?? "Not installed";
     }
+    if (components.info(game, id) === null) return "…";
+    return now ?? "Not installed";
   }
 
   function origin(info: ComponentInfo): string {
@@ -70,16 +107,36 @@
   }
 </script>
 
-{#each games as game (game.id)}
-  {#each SOURCES[game.id] ?? [] as source (source.id)}
-    {@const key = `${game.id}:${source.id}`}
-    {@const info = components.info(game.id, source.id)}
-    {@const state = components.state(game.id, source.id)}
-    {@const Details = game.componentDetails?.[source.id]}
-    {@const missing = info?.details.in_use === null}
-    {@const running = state.phase === "downloading" || state.phase === "installing"}
-    <div class="ps-section">{game.name} · {source.name}</div>
-    <InfoRow label="Version" value={version(game.id, source.id, info)} mono />
+<svelte:window onkeydowncapture={circle} />
+
+{#if !shown}
+  <div class="ps-enter">
+    {#each items as item (item.key)}
+      <Row
+        label={item.source.name}
+        description={item.game.name}
+        value={status(item.game.id, item.source.id)}
+        chevron
+        onclick={() => open(item.key)}
+      />
+    {:else}
+      <Notice>No game here has components of its own.</Notice>
+    {/each}
+  </div>
+{:else}
+  {@const { game, source } = shown}
+  {@const info = components.info(game.id, source.id)}
+  {@const state = components.state(game.id, source.id)}
+  {@const Details = game.componentDetails?.[source.id]}
+  {@const missing = info?.details.in_use === null}
+  {@const running = state.phase === "downloading" || state.phase === "installing"}
+  <div class="ps-enter">
+    <Row label="All Components" value="{game.name} · {source.name}" onclick={up}>
+      {#snippet icon()}<IconChevronLeft size={20} stroke={1.8} />{/snippet}
+    </Row>
+
+    <div class="ps-section">{source.name}</div>
+    <InfoRow label="Version" value={status(game.id, source.id)} mono />
     {#if running}
       <div class="bar">
         <Bar
@@ -95,16 +152,34 @@
       <Row
         label="Download"
         description="Needed to play {game.name}. It is checked against its publisher's signature, then installed."
-        onclick={() => void run(key, () => components.download(game.id, source.id))}
+        onclick={() => void run(() => components.download(game.id, source.id))}
       />
     {:else if state.phase === "available" || state.phase === "waiting"}
       <Row
         label="Update to {state.latest?.tag}"
         description="It never installs while you're playing, and your saves are copied first."
-        onclick={() => void run(key, () => components.download(game.id, source.id))}
+        onclick={() => void run(() => components.download(game.id, source.id))}
       />
     {/if}
+    {#if !missing}
+      <Row
+        label="Check for Updates"
+        disabled={running}
+        onclick={() => void run(() => components.check(game.id, source.id, true))}
+      />
+    {/if}
+    {#if info?.details.previous}
+      <Row
+        label="Go Back to {info.details.previous}"
+        description="The version in use before the last update, kept for this. Never while you're playing."
+        disabled={running}
+        onclick={() => void run(() => components.goBack(game.id, source.id))}
+      />
+    {/if}
+    {#if error}<Notice kind="warn">{error}</Notice>{/if}
+
     {#if info}
+      <div class="ps-section">Details</div>
       <InfoRow label="Came From" value={origin(info)} stack />
       {#if info.details.installed_utc}
         <InfoRow label="Installed" value={when(info.details.installed_utc)} />
@@ -128,33 +203,19 @@
         />
       {/if}
       {#if info.error && !missing}<Notice kind="warn">{info.error}</Notice>{/if}
-    {/if}
-    {#if !missing}
       <Row
-        label="Check for Updates"
-        disabled={running}
-        onclick={() => void run(key, () => components.check(game.id, source.id, true))}
+        label="Open Its Folder"
+        chevron
+        onclick={() => void run(() => components.openFolder(game.id, source.id))}
       />
     {/if}
-    {#if info?.details.previous}
-      <Row
-        label="Go Back to {info.details.previous}"
-        description="The version in use before the last update, kept for this. Never while you're playing."
-        disabled={running}
-        onclick={() => void run(key, () => components.goBack(game.id, source.id))}
-      />
+
+    {#if Details}
+      <div class="ps-section">From {game.name}</div>
+      <Details />
     {/if}
-    <Row
-      label="Open Its Folder"
-      chevron
-      onclick={() => void run(key, () => components.openFolder(game.id, source.id))}
-    />
-    {#if errors[key]}<Notice kind="warn">{errors[key]}</Notice>{/if}
-    {#if Details}<Details />{/if}
-  {/each}
-{:else}
-  <Notice>No game here has components of its own.</Notice>
-{/each}
+  </div>
+{/if}
 
 <style>
   .bar {
