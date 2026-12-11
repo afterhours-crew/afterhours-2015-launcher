@@ -223,8 +223,10 @@ export function componentRows(input: {
           return [
             {
               ...row,
-              value: `${version ?? "This version"} → ${next}`,
-              detail: `Press to download and install. It never installs while you're playing, and your saves are copied first. ${from}`,
+              value: `${own.missing ? "Not installed" : (version ?? "This version")} → ${next}`,
+              detail: own.missing
+                ? `Needed to play. Press to download and install it; it is checked against its publisher's signature first. ${from}`
+                : `Press to download and install. It never installs while you're playing, and your saves are copied first. ${from}`,
               tone: "update",
               action: start,
             },
@@ -269,7 +271,11 @@ export function componentRows(input: {
           return [
             {
               ...row,
-              value: next ? `${next} did not install` : "Check failed",
+              value: next
+                ? `${next} did not install`
+                : own.missing
+                  ? "Not installed"
+                  : "Check failed",
               detail: `${own.message ?? "Something went wrong."} Press to try again.`,
               tone: "warn",
               action: next ? start : page,
@@ -306,7 +312,7 @@ export function componentRows(input: {
     return [
       {
         ...row,
-        value: version ?? "Not known",
+        value: version ?? "Not installed",
         detail: source.publicKey
           ? `${from} It updates on its own, signed by its publisher, and with the launcher.`
           : `${from} It updates with the launcher.`,

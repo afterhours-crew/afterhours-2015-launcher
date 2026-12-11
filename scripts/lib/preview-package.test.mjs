@@ -42,11 +42,7 @@ describe("explicit preview package", () => {
   it("bundles only the explicit server and its notices without changing the pin", () => {
     const config = previewBundleConfig("C:/test package/input", "nfs16", server);
     expect(config.bundle.externalBin).toBeUndefined();
-    // The pinned server and its notices are taken out; the candidate's go in their places.
-    expect(
-      config.bundle.resources["binaries/games/nfs16/server/Afterhours2015Server.exe"],
-    ).toBeNull();
-    expect(config.bundle.resources["binaries/games/nfs16/server/build-info.json"]).toBeNull();
+    // Only the candidate's files go in, in the game's folder.
     expect(config.bundle.resources["C:/test package/input/Afterhours2015Server.exe"]).toBe(
       "games/nfs16/server/Afterhours2015Server.exe",
     );
@@ -54,14 +50,14 @@ describe("explicit preview package", () => {
       "games/nfs16/server/build-info.json",
     );
     expect(Object.keys(config)).toEqual(["bundle"]);
-    // It replaces exactly the files the installer takes for this game.
+    expect(Object.values(config.bundle.resources)).toEqual(
+      [server.file, ...server.notices].map((name) => `games/nfs16/server/${name}`),
+    );
+    // The launcher's own installer ships no server to take out.
     const windows = JSON.parse(
       readFileSync(resolve(import.meta.dirname, "../../src-tauri/tauri.windows.conf.json")),
     );
-    const removed = Object.entries(config.bundle.resources)
-      .filter(([, to]) => to === null)
-      .map(([from]) => from);
-    expect(removed).toEqual(Object.keys(windows.bundle.resources));
+    expect(windows.bundle.resources).toBeUndefined();
   });
   it("ships the candidate in the portable ZIP and rejects replaced candidate bytes", () => {
     const options = {

@@ -76,7 +76,7 @@ try {
       game_validation: "pending",
     };
   } else {
-    layout = portableLayout({ root, exe: resolve(exe), games });
+    layout = portableLayout({ root, exe: resolve(exe) });
   }
   const stage = join(resolve(out), "stage");
   if (preview && existsSync(resolve(out))) throw new Error("Choose a new preview output folder.");

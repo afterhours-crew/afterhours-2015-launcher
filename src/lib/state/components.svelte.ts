@@ -27,14 +27,14 @@ function text(e: unknown): string {
  * game's hub can be looked at with an update on offer and under way.
  */
 function simulated(component: GameComponent): GameComponent {
-  let version = component.version() ?? "v0.5.0";
+  // `&missing`: nothing installed yet, as before a game's setup.
+  let version: string | null = previewFlag("missing") ? null : (component.version() ?? "v0.5.0");
   const next = "v0.5.1";
   return {
     id: component.id,
     version: () => version,
     check: async () => ({
       in_use: version,
-      bundled: version,
       updatable: true,
       latest:
         version === next
@@ -115,7 +115,20 @@ export class Components {
 
   private async background(): Promise<void> {
     if (backgroundChecks(launcher.settings.updates.mode)) await this.checkAll(false);
+    else await this.checkMissing();
     this.schedule(CHECK_INTERVAL_MS);
+  }
+
+  /** A component that is not installed is looked for even with updates Off:
+   *  its game cannot be played without it. */
+  private async checkMissing(): Promise<void> {
+    for (const game of this.games) {
+      for (const component of game.components ?? []) {
+        if (game.added && component.version() === null) {
+          await this.check(game.id, component.id, false);
+        }
+      }
+    }
   }
 
   /** Look for updates of every component that can have some. */
@@ -138,21 +151,33 @@ export class Components {
     if (manual) this.states[key] = { ...IDLE, phase: "checking" };
     try {
       const result = await found[1].check();
+      const missing = result.in_use === null;
       this.states[key] = result.latest
-        ? { ...IDLE, phase: "available", latest: result.latest }
-        : IDLE;
+        ? { ...IDLE, phase: "available", latest: result.latest, missing }
+        : missing
+          ? {
+              ...IDLE,
+              phase: "error",
+              missing,
+              message: "No release of it can be downloaded yet. Try again later.",
+            }
+          : IDLE;
     } catch (e) {
-      // Offline, or the host is unreachable: quiet unless asked.
-      this.states[key] = manual
-        ? { ...IDLE, phase: "error", message: `Could not check for updates: ${text(e)}` }
-        : IDLE;
+      // Offline, or the host is unreachable: quiet unless asked, or unless
+      // nothing is installed, which the player has to know.
+      const missing = found[1].version() === null;
+      this.states[key] =
+        manual || missing
+          ? { ...IDLE, phase: "error", missing, message: `Could not look for it: ${text(e)}` }
+          : IDLE;
     } finally {
       this.busy.delete(key);
     }
     if (
       this.states[key]?.phase === "available" &&
       launcher.settings.updates.mode === "auto" &&
-      !manual
+      !manual &&
+      !this.states[key]?.missing
     ) {
       await this.update(game, component);
     }
@@ -177,7 +202,7 @@ export class Components {
     try {
       await runUpdate({
         release,
-        from: part.version() ?? "",
+        from: part.version(),
         downloaded: state.downloaded,
         download: (onProgress) => download(release.tag, onProgress),
         prepare: () =>

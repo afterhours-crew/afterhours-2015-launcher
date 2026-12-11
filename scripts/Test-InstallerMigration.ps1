@@ -93,32 +93,22 @@ try {
     $installedGui = Join-Path $install 'Afterhours2015Launcher.exe'
     $builtGui = Join-Path $root 'src-tauri/target/release/Afterhours2015Launcher.exe'
     if ((Get-FileHash -LiteralPath $installedGui).Hash -cne (Get-ExpectedInstalledHash $builtGui)) { throw 'Installed GUI differs from the expected NSIS-marked build.' }
-    # Each game's server ships in the game's own folder, as its pin names it.
-    $games = @((Get-Content -Raw -LiteralPath (Join-Path $root 'games/games.json') | ConvertFrom-Json).games | ForEach-Object { $_.id })
-    $checkedServers = 0
-    foreach ($game in $games) {
-        $manifest = Get-Content -Raw -LiteralPath (Join-Path $root "games/$game/game.json") | ConvertFrom-Json
-        if ($null -eq $manifest.PSObject.Properties['server'] -or $null -eq $manifest.server) { continue }
-        $pin = Get-Content -Raw -LiteralPath (Join-Path $root "games/$game/server-pin.json") | ConvertFrom-Json
-        $server = Join-Path $install "games/$game/server/$($manifest.server.file)"
-        if ((Get-FileHash -LiteralPath $server).Hash.ToLowerInvariant() -cne $pin.executable_sha256) { throw "Installed $game server differs from its pin." }
-        foreach ($notice in $manifest.server.notices) {
-            if (!(Test-Path -LiteralPath (Join-Path $install "games/$game/server/$notice") -PathType Leaf)) { throw "Installed $game server notice missing: $notice" }
-        }
-        $checkedServers++
-    }
-    if ($checkedServers -lt 1) { throw 'No bundled server was checked.' }
-    # What the legacy version kept beside the launcher is gone.
-    foreach ($left in @('Afterhours.exe', 'Afterhours2015Server.exe', 'afterhours-server')) {
-        if (Test-Path -LiteralPath (Join-Path $install $left)) { throw "A server file of the old layout remains: $left" }
-    }
+    # No game's server ships with the launcher: a game's setup downloads it.
+    if (Test-Path -LiteralPath (Join-Path $install 'games')) { throw 'A game folder was installed beside the launcher.' }
+    # The server v0.5.0 shipped stays, untouched, for the launcher to take over
+    # into its own folder on its first start (games/nfs16/backend/server.rs).
+    $pin = Get-Content -Raw -LiteralPath (Join-Path $root 'games/nfs16/server-pin.json') | ConvertFrom-Json
+    $legacyServer = Join-Path $install 'Afterhours.exe'
+    if (!(Test-Path -LiteralPath $legacyServer -PathType Leaf)) { throw 'The earlier server was removed before the launcher could take it over.' }
+    if ($pin.tag -ceq 'v0.5.0' -and (Get-FileHash -LiteralPath $legacyServer).Hash.ToLowerInvariant() -cne $pin.executable_sha256) { throw 'The earlier server changed during the update.' }
+    if (!(Test-Path -LiteralPath (Join-Path $install 'afterhours-server/build-info.json') -PathType Leaf)) { throw 'The earlier server''s build record was removed.' }
     foreach ($link in $shortcuts) {
         if ($shell.CreateShortcut($link).TargetPath -ine $installedGui) { throw 'Shortcut target was not migrated.' }
     }
     if ((Get-FileHash -LiteralPath $settings).Hash -cne $settingsHash -or (Get-FileHash -LiteralPath $save).Hash -cne $saveHash) { throw 'Settings or save bytes changed during update.' }
     if (Test-Path -LiteralPath (Join-Path $install 'portable.txt')) { throw 'Installer incorrectly carries the portable marker.' }
     $report.status = 'passed'
-    $report.checks = @('legacy v0.5.0 installed', 'updater-mode install succeeded', 'old GUI removed', 'NSIS-marked GUI and each game''s pinned server in its own folder match', 'old server layout removed', 'desktop and start-menu shortcuts migrated', 'settings and save bytes preserved', 'installed update mode retained')
+    $report.checks = @('legacy v0.5.0 installed', 'updater-mode install succeeded', 'old GUI removed', 'NSIS-marked GUI matches', 'no server shipped', 'earlier server and its build record left for the launcher to take over', 'desktop and start-menu shortcuts migrated', 'settings and save bytes preserved', 'installed update mode retained')
     $report.candidate_sha256 = (Get-FileHash -LiteralPath $candidates[0].FullName).Hash.ToLowerInvariant()
 } finally {
     $report.finished_utc = [DateTime]::UtcNow.ToString('o')

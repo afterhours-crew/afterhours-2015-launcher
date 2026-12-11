@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_bundles_a_per_user_installer_with_no_program_beside_the_launcher() {
+    fn windows_bundles_a_per_user_installer_with_no_server_and_nothing_beside_the_launcher() {
         let config = config();
         assert_eq!(config["bundle"]["createUpdaterArtifacts"], true);
         assert_eq!(
@@ -156,14 +156,10 @@ mod tests {
         );
         let windows: serde_json::Value = serde_json::from_str(WINDOWS).unwrap();
         assert_eq!(windows["bundle"]["targets"], serde_json::json!(["nsis"]));
-        // A game's server ships in the game's own folder (games/<id>/server),
-        // as a resource; nothing is placed beside the launcher.
+        // No game's server ships with the launcher: a game's setup downloads
+        // it. Nothing is placed beside the launcher.
         assert!(windows["bundle"].get("externalBin").is_none());
-        for (from, to) in windows["bundle"]["resources"].as_object().unwrap() {
-            let to = to.as_str().unwrap();
-            assert!(to.starts_with("games/"), "{to} is outside games/");
-            assert_eq!(from, &format!("binaries/{to}"));
-        }
+        assert!(windows["bundle"].get("resources").is_none());
         assert_eq!(windows["mainBinaryName"], "Afterhours2015Launcher");
     }
 }

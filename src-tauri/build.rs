@@ -27,7 +27,6 @@ fn keep(text: String) -> &'static str {
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let root = manifest.join("..");
-    let target = std::env::var("TARGET").expect("TARGET");
     let games =
         pin::Games::parse(&read(&root.join(pin::GAMES_FILE))).unwrap_or_else(|e| panic!("{e}"));
 
@@ -81,7 +80,8 @@ fn main() {
             .iter()
             .find(|component| component.id == "server")
             .unwrap_or_else(|| panic!("{} lists no server component for {id}.", pin::GAMES_FILE));
-        // Where its own updates come from; the pin says only what is bundled.
+        // Where its server comes from: downloaded at setup and updated on its
+        // own. The pin says which release the window's types are made from.
         println!(
             "cargo:rustc-env=GAME_{name}_SERVER_RELEASES={}",
             source.releases
@@ -90,43 +90,6 @@ fn main() {
             "cargo:rustc-env=GAME_{name}_SERVER_PUBLIC_KEY={}",
             source.public_key.as_deref().unwrap_or("")
         );
-
-        // Only Windows bundles servers (tauri.windows.conf.json). Elsewhere a
-        // game runs whatever its development override names.
-        if target.contains("windows") {
-            if target != pin::BUNDLED_TARGET {
-                panic!(
-                    "{} {} is published for {} only, not {target}.",
-                    pin.repository,
-                    pin.tag,
-                    pin::BUNDLED_TARGET
-                );
-            }
-            let placed = manifest
-                .join("binaries")
-                .join(pin::server_file(id, &server.file));
-            println!("cargo:rerun-if-changed={}", placed.display());
-            let check = pin::check_file(&placed, &pin.executable_sha256)
-                .unwrap_or_else(|e| panic!("cannot read {}: {e}", placed.display()));
-            match check {
-                pin::Check::Matches => {}
-                pin::Check::Missing => panic!(
-                    "{} is missing. Run `pnpm sidecar` to download and verify {} {}.",
-                    placed.display(),
-                    pin.executable,
-                    pin.tag
-                ),
-                pin::Check::Mismatch { actual } => panic!(
-                    "{} has SHA-256 {actual}, but games/{id}/{} pins {} {} at {}. Run `pnpm sidecar` \
-                     again; never edit the pin to match a file.",
-                    placed.display(),
-                    pin::FILE_NAME,
-                    pin.executable,
-                    pin.tag,
-                    pin.executable_sha256
-                ),
-            }
-        }
     }
 
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

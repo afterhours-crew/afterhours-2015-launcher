@@ -2,11 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Which bundled Afterhours server executable the launcher runs.
+//! Which Afterhours server executable the launcher runs.
 //!
-//! Release builds always run the copy bundled in this game's folder beside
-//! the launcher (`games/nfs16/server`), which `build.rs` checked against
-//! `../server-pin.json`. Development builds may run
+//! The launcher ships no server: the game's setup downloads a signed release
+//! into the launcher's folder (`crate::components`), and that is the one
+//! run. A copy an earlier launcher shipped beside itself is taken over into
+//! the same place when the game starts ([`adopt_legacy`]), and run where it
+//! lies only while it cannot be. Development builds may run
 //! another build named by `AFTERHOURS_EXE` instead: an `Afterhours.exe` built
 //! from an afterhours-2015 checkout (`cargo build -p nfs-afterhours-bundle`).
 //! A standalone `nfs-afterhours` takes the same commands but, without
@@ -15,11 +17,11 @@
 //! setting can never make an installed launcher run a different server
 //! against a tester's saves.
 //!
-//! Distributions use `Afterhours2015Server.exe` to distinguish this
-//! process from unrelated games in desktop game detection. A copy from
-//! before games had folders of their own sits beside the launcher, under
-//! that name or as `Afterhours.exe`; both remain supported, after the
-//! game's folder.
+//! The program is kept as `Afterhours2015Server.exe` to distinguish this
+//! process from unrelated games in desktop game detection. Earlier
+//! launchers shipped it in `games/nfs16/server` beside themselves, or before
+//! that beside themselves as `Afterhours2015Server.exe` or `Afterhours.exe`
+//! with its notices in `afterhours-server`.
 
 use crate::{components, pin};
 use serde::Serialize;
@@ -60,7 +62,6 @@ pub fn component() -> components::Component {
         executable: RELEASE_EXECUTABLE,
         file: BUNDLED_FILE,
         notices: NOTICES.split(',').filter(|name| !name.is_empty()).collect(),
-        bundled_tag: PINNED_TAG,
     }
 }
 
@@ -76,14 +77,97 @@ pub fn store() -> Option<&'static Path> {
     STORE.get().map(PathBuf::as_path)
 }
 
-/// A downloaded release in use: newer than the bundled copy, and intact.
+/// The release in use, intact.
 fn downloaded() -> Option<components::Active> {
     components::active(&component(), store()?)
 }
 
-/// The server version in use: a newer download's, else the bundled one.
-pub fn in_use_tag() -> String {
-    downloaded().map_or_else(|| PINNED_TAG.to_owned(), |active| active.tag)
+/// The server version in use; `None` while it is not installed.
+pub fn in_use_tag() -> Option<String> {
+    downloaded().map(|active| active.tag)
+}
+
+/// A copy an earlier launcher shipped beside itself: the program, the
+/// folders its notices may be in, and what goes once it is taken over.
+struct Legacy {
+    program: PathBuf,
+    notices: Vec<PathBuf>,
+    remove: Vec<PathBuf>,
+}
+
+/// The copies earlier launchers left in `dir`, most recent layout first.
+fn legacy_copies(dir: &Path) -> Vec<Legacy> {
+    let own = bundled_path(dir);
+    let own_dir = own.parent().map(Path::to_path_buf).unwrap_or_default();
+    let notices = dir.join("afterhours-server");
+    let beside = |name: String| Legacy {
+        program: dir.join(name),
+        notices: vec![notices.clone()],
+        remove: vec![notices.clone()],
+    };
+    let mut copies = vec![
+        Legacy {
+            program: own,
+            notices: vec![own_dir.clone()],
+            remove: vec![own_dir],
+        },
+        beside(bundled_file_name()),
+        beside(format!("Afterhours{}", std::env::consts::EXE_SUFFIX)),
+    ];
+    for copy in &mut copies[1..] {
+        copy.remove.insert(0, copy.program.clone());
+    }
+    copies
+}
+
+/// Take over a copy of the server an earlier launcher shipped in `dir`:
+/// placed in the launcher's folder as a downloaded release, made the one in
+/// use (unless a newer one is), and removed from `dir`. One whose release
+/// cannot be told (no build record of this very program, and not the
+/// pinned release's program) stays where it is and still runs. `me` is this
+/// executable, which is never taken. What went wrong, for the log.
+fn adopt_from(dir: &Path, store: &Path, me: Option<&Path>) -> Vec<String> {
+    let mut problems = Vec::new();
+    for copy in legacy_copies(dir) {
+        if !copy.program.is_file()
+            || me.is_some_and(|me| copy.program.canonicalize().ok().as_deref() == Some(me))
+        {
+            continue;
+        }
+        let known = Some((PINNED_TAG, PINNED_SHA256));
+        match components::adopt(&component(), store, &copy.program, &copy.notices, known) {
+            Ok(_) => {
+                for path in &copy.remove {
+                    let gone = if path.is_dir() {
+                        std::fs::remove_dir_all(path)
+                    } else {
+                        std::fs::remove_file(path)
+                    };
+                    if let Err(e) = gone
+                        && e.kind() != std::io::ErrorKind::NotFound
+                    {
+                        problems.push(format!("{}: {e}", path.display()));
+                    }
+                }
+            }
+            Err(e) => problems.push(format!("{}: {e}", copy.program.display())),
+        }
+    }
+    // The game's folder beside the launcher, when nothing else is in it.
+    let _ = std::fs::remove_dir(dir.join("games").join(super::ID));
+    let _ = std::fs::remove_dir(dir.join("games"));
+    problems
+}
+
+/// Take over what an earlier launcher shipped beside this one.
+pub fn adopt_legacy(launcher_dir: Option<&Path>) -> Vec<String> {
+    let (Some(dir), Some(store)) = (launcher_dir, store()) else {
+        return Vec::new();
+    };
+    let me = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.canonicalize().ok());
+    adopt_from(dir, store, me.as_deref())
 }
 
 /// Whether this build honours `AFTERHOURS_EXE`.
@@ -92,9 +176,10 @@ pub const OVERRIDE_ALLOWED: bool = cfg!(debug_assertions);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
-    /// The pinned copy installed next to the launcher.
+    /// A copy an earlier launcher shipped beside itself, while it cannot be
+    /// taken over.
     Bundled,
-    /// A newer release the launcher downloaded and verified
+    /// A release the launcher downloaded and verified, or took over
     /// (`crate::components`).
     Downloaded,
     /// `AFTERHOURS_EXE` in a development build.
@@ -119,6 +204,10 @@ pub fn bundled_file_name() -> String {
 pub fn bundled_path(launcher_dir: &Path) -> PathBuf {
     launcher_dir.join(pin::server_file(super::ID, &bundled_file_name()))
 }
+
+/// What Play says while there is no server.
+pub const NOT_INSTALLED: &str =
+    "The server is not installed yet. Download it above Play, or in Downloads.";
 
 /// Decide which executable to run. Pure apart from checking that the
 /// chosen file exists, so the rules are tested without a real install.
@@ -166,12 +255,10 @@ pub fn resolve(
             path,
             source: Source::Bundled,
         }),
-        _ if cfg!(windows) => {
-            Err("The bundled Afterhours server is missing. Reinstall the launcher.".to_owned())
-        }
+        _ if cfg!(windows) || !override_allowed => Err(NOT_INSTALLED.to_owned()),
         _ => Err(format!(
-            "This platform has no bundled server. In a development build, set {OVERRIDE_ENV} \
-             to an nfs-afterhours build from afterhours-2015."
+            "{NOT_INSTALLED} In a development build, {OVERRIDE_ENV} may name an \
+             nfs-afterhours build from afterhours-2015 instead."
         )),
     }
 }
@@ -194,8 +281,8 @@ pub fn current() -> Result<Server, String> {
 pub struct ServerInfo {
     pub repository: &'static str,
     pub pinned_tag: &'static str,
-    /// The version in use: a newer download's, else the pinned one.
-    pub in_use_tag: String,
+    /// The version in use; `None` while it is not installed.
+    pub in_use_tag: Option<String>,
     pub pinned_sha256: &'static str,
     pub override_allowed: bool,
     pub path: Option<PathBuf>,
@@ -389,8 +476,98 @@ mod tests {
 
         std::fs::remove_file(&bundled).unwrap();
         let missing = resolve(None, true, Some(&dir), None).unwrap_err();
-        assert!(missing.contains("bundled") || missing.contains(OVERRIDE_ENV));
+        assert!(missing.contains("not installed"));
         assert!(resolve(None, true, None, None).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An earlier launcher's install folder, as `layout` left it, with a
+    /// build record of `program` as release `tag`.
+    fn earlier(name: &str, layout: &str, program: &[u8], tag: &str) -> PathBuf {
+        let dir = temp(name);
+        let info = serde_json::json!({
+            "release": tag,
+            "executable_sha256": pin::sha256_reader(program).unwrap(),
+            "dirty_source": false,
+        });
+        let notices = match layout {
+            "games" => bundled_path(&dir).parent().unwrap().to_path_buf(),
+            _ => dir.join("afterhours-server"),
+        };
+        std::fs::create_dir_all(&notices).unwrap();
+        let program_path = match layout {
+            "games" => bundled_path(&dir),
+            "v0.5.0" => dir.join(format!("Afterhours{}", std::env::consts::EXE_SUFFIX)),
+            _ => dir.join(bundled_file_name()),
+        };
+        std::fs::write(&program_path, program).unwrap();
+        std::fs::write(notices.join("LICENSE"), b"MPL").unwrap();
+        std::fs::write(notices.join("build-info.json"), info.to_string()).unwrap();
+        // The launcher's own files stay as they are.
+        std::fs::write(dir.join("LICENSE"), b"the launcher's").unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_server_an_earlier_launcher_shipped_is_taken_over_and_removed() {
+        for layout in ["v0.5.0", "beside", "games"] {
+            let dir = earlier(
+                &format!("adopt-{layout}"),
+                layout,
+                b"server v0.5.0",
+                "v0.5.0",
+            );
+            let store = dir.join("data").join("games").join("nfs16").join("server");
+            assert_eq!(
+                adopt_from(&dir, &store, None),
+                Vec::<String>::new(),
+                "{layout}"
+            );
+            let active = components::active(&component(), &store).unwrap();
+            assert_eq!(active.tag, "v0.5.0", "{layout}");
+            assert_eq!(std::fs::read(&active.path).unwrap(), b"server v0.5.0");
+            assert_eq!(std::fs::read(store.join("v0.5.0/LICENSE")).unwrap(), b"MPL");
+            // Nothing of the old copy is left beside the launcher; its own
+            // files are.
+            for gone in [
+                dir.join("afterhours-server"),
+                dir.join("games"),
+                dir.join(bundled_file_name()),
+                dir.join(format!("Afterhours{}", std::env::consts::EXE_SUFFIX)),
+            ] {
+                assert!(!gone.exists(), "{layout}: {}", gone.display());
+            }
+            assert_eq!(
+                std::fs::read(dir.join("LICENSE")).unwrap(),
+                b"the launcher's"
+            );
+            // And the server runs from the launcher's folder.
+            let used = resolve(None, false, Some(&dir), Some(active.path.clone())).unwrap();
+            assert_eq!((used.source, used.path), (Source::Downloaded, active.path));
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_copy_whose_release_cannot_be_told_stays_and_still_runs() {
+        let dir = earlier("adopt-unknown", "v0.5.0", b"server", "v0.5.0");
+        // Its record is of another program.
+        std::fs::write(
+            dir.join("afterhours-server/build-info.json"),
+            serde_json::json!({"release": "v0.5.0", "executable_sha256": "0".repeat(64), "dirty_source": false}).to_string(),
+        )
+        .unwrap();
+        let store = dir.join("store");
+        assert_eq!(adopt_from(&dir, &store, None).len(), 1);
+        assert_eq!(components::in_use(&component(), &store), None);
+        let legacy = dir.join(format!("Afterhours{}", std::env::consts::EXE_SUFFIX));
+        assert!(legacy.is_file());
+        let used = resolve(None, false, Some(&dir), None).unwrap();
+        assert_eq!((used.source, used.path), (Source::Bundled, legacy.clone()));
+        // This executable itself is never taken, whatever its name.
+        let me = legacy.canonicalize().unwrap();
+        assert_eq!(adopt_from(&dir, &store, Some(&me)), Vec::<String>::new());
+        assert!(legacy.is_file());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -451,7 +628,6 @@ mod tests {
     fn the_server_is_a_component_the_games_list_and_its_pin_describe() {
         let component = component();
         assert_eq!((component.game, component.id), ("nfs16", "server"));
-        assert_eq!(component.bundled_tag, PINNED_TAG);
         assert_eq!(component.file, BUNDLED_FILE);
         let pinned = pin::Pin::parse(include_str!("../server-pin.json")).unwrap();
         assert_eq!(component.asset, pinned.asset);

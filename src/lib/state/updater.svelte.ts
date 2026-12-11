@@ -73,13 +73,14 @@ export class Updater {
     this.games = games;
   }
 
-  /** The games with a bundled server, and the version each has now. */
+  /**
+   * The games whose server a launcher update changes: none any more. A
+   * game's server is downloaded at its setup and updates on its own
+   * (components.svelte.ts), so a launcher update never replaces one. The
+   * server a release's latest.json names is for launchers from before that.
+   */
   get bundled(): BundledGame[] {
-    return this.games.flatMap((game) =>
-      game.updates
-        ? [{ id: game.id, name: game.name, serverTag: game.updates.serverTag() ?? "" }]
-        : [],
-    );
+    return [];
   }
 
   get busy(): boolean {

@@ -94,8 +94,16 @@ beside the launcher:
 ```
 <launcher folder>/
   Afterhours2015Launcher.exe
-  games/<id>/server/      the game's server program and its notices
 ```
+
+No game's server ships with the launcher: a game's setup downloads it into
+the launcher's folder (below). Earlier launchers shipped it beside
+themselves, in `games/<id>/server/`, or as `Afterhours.exe` (v0.5.0) or
+`Afterhours2015Server.exe` with its notices in `afterhours-server/`. On its
+first start a launcher takes such a copy over into its folder, once it can
+tell which release it is (its `build-info.json` records this very program,
+or it is the pinned release's program), and removes it; one it cannot tell
+stays and still runs until a download replaces it.
 
 ## Where the launcher keeps things
 
@@ -104,14 +112,13 @@ Three places, each with one owner:
 ```
 <launcher folder>/                   the program (the installer's; replaced by updates)
   Afterhours2015Launcher.exe
-  games/<id>/server/                 a game's bundled server and its notices
 
 <local data>/Afterhours Launcher/    everything the launcher keeps
   settings.json                      the launcher's settings; each game's under games.<id>
   window.json                        the window's size and place
   games/<id>/                        each game's own files (Need for Speed: servers.json,
-                                     servers/ logs) and its components' downloads
-    <component>/active.json, <tag>/
+                                     servers/ logs) and its components: its server
+    <component>/active.json, <tag>/  the release in use and the one before it
   EBWebView/                         the webview's data (Windows)
 
 <a server's data folder>             the server's own (saves, backups); the
@@ -155,15 +162,18 @@ imports another, and the shell's files name no game.
 - Play: a label, whether it can run now, and what running it does;
 - what it has to say (its notifications and prompts), and its rows on the
   launcher's Settings;
-- what the launcher's updater must know (the bundled server's version,
-  whether an update may install now, and the copy of the saves made first);
+- what an update of its server must know (whether it may install now,
+  and the copy of the saves made first);
 - its components on this PC: the version of each in use.
 
 ## Downloads and a component's own updates
 
-A component with a `public_key` in `games/games.json` updates on its own,
-between launcher releases. One without a key only ever arrives with the
-launcher.
+A game's component (its server) is not shipped with the launcher. The game's
+setup downloads its first release ("Get the server", before anything else),
+and it updates on its own after that. A game set up before, with no server
+the launcher could take over, shows "Server needed to play" above Play and
+in Downloads, with Download. A component needs a `public_key` in
+`games/games.json`: without one it is never downloaded.
 
 **What is taken** (`src-tauri/src/components.rs`). The latest release its
 `releases` address describes, downloaded from the addresses its assets
@@ -175,13 +185,13 @@ changes nothing:
 - its archive has the SHA-256 those sums list;
 - the program inside has the SHA-256 the archive's own `build-info.json`
   records, which also names this release and a clean source tree;
-- it is newer than the version in use. Nothing ever goes back to an older
-  release, and a launcher that bundles a newer copy than the download wins
-  by itself.
+- it is newer than the version in use (any release, while none is
+  installed). Nothing ever goes back to an older release on its own.
 
 A release that passed is unpacked in the component's store
 (`<local data>/games/<id>/<component>/<tag>/`) and used once it is made the
-active one. The bundled copy stays where it is.
+active one. The release in use before stays beside it: a switch whose new
+release does not start goes back to it. Older ones are removed.
 
 **When** (`src/lib/state/components.svelte.ts`). The launcher looks for
 component updates in the background as it does for its own (shortly after
@@ -242,14 +252,14 @@ saves; nothing is lost in between.
 
 ## Servers
 
-Each game pins its own server release in `games/<id>/server-pin.json`
-(moved only by `scripts/server-pin.mjs bump`, with `--game <id>` once there
-are several) and carries that server's schemas. Fetching, the contract
-check, the generated types, the installer, the no-install ZIP and the
-update manifest all run per game, over the list in `games.json`. The update
-manifest names each game's server under `games.<id>.server`; the launcher
-refuses an update that does not name a server it bundles, or names an older
-one, and copies the saves of each game whose server changes.
+Each game pins a server release in `games/<id>/server-pin.json` (moved only
+by `scripts/server-pin.mjs bump`, with `--game <id>` once there are
+several): the release its window's types and contract check are made from,
+and that a copy shipped by an earlier launcher is recognised as. The pin is
+not shipped. The update manifest still names each game's pinned server under
+`games.<id>.server`, because launchers before 0.6 offer an update only when
+it names one no older than theirs; newer launchers ship no server and do not
+act on it.
 
 One thing still follows a single server: the release notes and the pin-bump
 automation (`scripts/release`, `pin-bump.yml`) name the server of the first
