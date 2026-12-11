@@ -216,6 +216,14 @@ for its own components above Play
 and a controller reach the icon with Up from a screen's top edge
 (`data-nav-top`, `src/lib/console/focus.ts`).
 
+**Settings → Components** lists each game's components on this PC: the
+version in use and whether a newer one is out, how it came (downloaded and
+checked, taken over from an earlier launcher, or a development build), when,
+the key its releases are signed with, where they come from, the version kept
+to go back to (with Go Back) and its folder; then the game's own rows about
+it (`GameComponent.Details`; Need for Speed's server says what it reports
+and its capabilities).
+
 **What a component's publisher has to do.** Publish releases with the
 archive and `SHA256SUMS.txt` as now, and add `SHA256SUMS.txt.minisig`, a
 minisign signature of the sums (`minisign -S`, or `tauri signer sign` and

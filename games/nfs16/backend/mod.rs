@@ -311,6 +311,8 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             updates::component_download,
             updates::component_activate,
             updates::component_revert,
+            updates::component_info,
+            updates::component_open_folder,
             reads::profile,
             reads::story,
             story::story_preview,

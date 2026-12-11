@@ -97,6 +97,42 @@ export interface GameComponent {
   activate?: (tag: string) => Promise<void>;
   /** Go back to the version in use before the last switch. */
   revert?: () => Promise<void>;
+  /** What is on this PC, for Settings → Components. */
+  info?: () => Promise<ComponentInfo>;
+  /** Show its folder in the launcher's folder. */
+  openFolder?: () => Promise<void>;
+  /** The game's own rows about it on Settings → Components, if any. */
+  Details?: Component;
+}
+
+/** How a component's release in use came to this PC. */
+export type ComponentOrigin = "downloaded" | "taken-over";
+
+/** What a component's store says, and what runs (src-tauri/src/components.rs). */
+export interface ComponentInfo {
+  details: {
+    /** The version in use; `null` while it is not installed. */
+    in_use: string | null;
+    origin: ComponentOrigin | null;
+    installed_utc: string | null;
+    /** The release in use before it, kept to go back to. */
+    previous: string | null;
+    /** The program in use. */
+    program: string | null;
+    folder: string;
+    /** It has a key, so it is downloaded and updated on its own. */
+    updatable: boolean;
+    /** The key its releases are signed with, as minisign names it. */
+    key_id: string | null;
+    /** The address its releases are described at. */
+    releases: string;
+  };
+  /**
+   * What runs now: the store's release (`downloaded`), a copy an earlier
+   * launcher left beside this one (`bundled`), or a development override.
+   */
+  running: { source: "downloaded" | "bundled" | "override"; path: string } | null;
+  error: string | null;
 }
 
 /** What the launcher's updater has to know about a game's bundled server. */

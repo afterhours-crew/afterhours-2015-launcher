@@ -23,6 +23,7 @@ pub mod pin;
 pub mod presence;
 pub mod settings;
 mod startup;
+pub mod time;
 
 use tauri::Manager;
 use tauri_plugin_window_state::StateFlags;

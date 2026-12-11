@@ -392,9 +392,9 @@ fn base64_matches_the_standard_alphabet() {
 #[test]
 fn utc_formats_the_built_time() {
     let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_765_368_000);
-    assert_eq!(utc(t).as_deref(), Some("2025-12-10T12:00:00Z"));
+    assert_eq!(crate::time::utc(t).as_deref(), Some("2025-12-10T12:00:00Z"));
     assert_eq!(
-        utc(std::time::UNIX_EPOCH).as_deref(),
+        crate::time::utc(std::time::UNIX_EPOCH).as_deref(),
         Some("1970-01-01T00:00:00Z")
     );
 }
