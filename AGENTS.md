@@ -29,8 +29,7 @@ the ones actually used. No telemetry. The only network call the app makes on
 its own is the update check (Settings → Updates; Off stops it); everything
 else happens when the user asks. Fonts are vendored; the app renders offline.
 
-The server moves only through `scripts/server-pin.mjs bump` (or the pin-bump
-workflow): never edit `games/nfs16/server-pin.json` to match a file, and never commit
+The server pin moves only through `scripts/server-pin.mjs bump`: never edit `games/nfs16/server-pin.json` to match a file, and never commit
 `src-tauri/binaries/`. Types in `games/nfs16/window/api/generated` come from `games/nfs16/schemas/`
 through `pnpm types`; never edit them. Never generate or commit an updater
 private key; RELEASING.md describes the owner's key and secrets.

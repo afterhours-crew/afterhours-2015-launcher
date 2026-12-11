@@ -269,8 +269,7 @@ not shipped. The update manifest still names each game's pinned server under
 it names one no older than theirs; newer launchers ship no server and do not
 act on it.
 
-One thing still follows a single server: the release notes and the pin-bump
-automation (`scripts/release`, `pin-bump.yml`) name the server of the first
-listed game that bundles one. A second game with its own server needs its
+One thing still follows a single server: the release notes
+(`scripts/release`) name the server of the first listed game that has one. A second game with its own server needs its
 releases named in the notes as well; that wording is best settled when that
 server exists.
