@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "appDirectoriesOverride": "$LOCALDATA/Afterhours Launcher",
     "windows": [
       {
         "title": "Afterhours",
@@ -50,7 +51,8 @@
       "nsis": {
         "installMode": "currentUser",
         "displayLanguageSelector": false,
-        "languages": ["English"]
+        "languages": ["English"],
+        "installerHooks": "./windows/hooks.nsh"
       }
     }
   },

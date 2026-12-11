@@ -4,9 +4,14 @@
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
   import Select from "$lib/console/Select.svelte";
-  import { session } from "$lib/state/session.svelte";
+  import { launcher } from "$lib/state/launcher.svelte";
   import { updater } from "$lib/state/updater.svelte";
-  import { effectiveMode, offeredModes } from "$lib/state/updates";
+  import {
+    bundledLine,
+    effectiveMode,
+    offeredModes,
+    serverLine as serverSentence,
+  } from "$lib/state/updates";
 
   // Updates: when the launcher installs updates, which version this is and
   // Check Now; an available version with its notes and Update or Download.
@@ -16,12 +21,13 @@
   let modes = $derived(
     offeredModes(updater.canInstall).map((value) => ({ value, label: LABELS[value] })),
   );
-  let mode = $derived(effectiveMode(session.settings.updates.mode, updater.canInstall));
+  let mode = $derived(effectiveMode(launcher.settings.updates.mode, updater.canInstall));
   let candidate = $derived(updater.candidate);
 
   let statusLine = $derived.by(() => {
     const at = updater.checkedAt?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const server = session.serverTag ? ` · server ${session.serverTag}` : "";
+    const bundled = bundledLine(updater.bundled);
+    const server = bundled ? ` · ${bundled}` : "";
     switch (updater.phase) {
       case "checking":
         return "Checking…";
@@ -43,13 +49,7 @@
     }
   });
 
-  let serverLine = $derived.by(() => {
-    const server = candidate?.server;
-    if (!server) return null;
-    return server.tag === session.serverTag
-      ? `Bundles the same server, ${server.tag}.`
-      : `Bundles server ${server.tag} (you have ${session.serverTag}). Your saves are copied to the data folder's backups first; the first start after it may rebuild the content cache.`;
-  });
+  let serverLine = $derived(serverSentence(updater.offer, updater.bundled, false));
 
   let modeHelp = $derived(
     updater.canInstall
@@ -69,7 +69,7 @@
 <Row
   label="Check Now"
   description={statusLine}
-  value="Afterhours {session.info?.launcher_version ?? ''}"
+  value="Afterhours {launcher.info?.launcher_version ?? ''}"
   disabled={updater.busy}
   onclick={() => void updater.check(true)}
 />
@@ -111,10 +111,12 @@
     opens the download page; the installer from that page updates by itself.</Notice
   >
 {/if}
-{#if updater.backup?.folder}
-  <Notice kind="done">Saves copied to {updater.backup.folder}.</Notice>
-{/if}
-{#if session.info && !session.info.updater.configured && updater.canInstall}
+{#each updater.backups as backup (backup.name)}
+  {#if backup.report.folder}
+    <Notice kind="done">{backup.name} saves copied to {backup.report.folder}.</Notice>
+  {/if}
+{/each}
+{#if launcher.info && !launcher.info.updater.configured && updater.canInstall}
   <Notice
     >This build has no update signing key, so it can look for updates but not install them. Released
     builds always have one.</Notice

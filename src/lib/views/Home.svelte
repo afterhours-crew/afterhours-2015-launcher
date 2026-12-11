@@ -1,21 +1,14 @@
 <script lang="ts">
-  import { untrack } from "svelte";
-  import GameHub from "$lib/components/GameHub.svelte";
   import GameRail from "$lib/components/GameRail.svelte";
-  import { navScope } from "$lib/console/focus";
-  import { lastSession } from "$lib/state/garage";
-  import { EMPTY_HERO, type Game, type GameState, type RailEnd } from "$lib/state/games";
-  import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
+  import { navScope, toTop } from "$lib/console/focus";
+  import { EMPTY_HOME, type RailEnd, type ShownGame } from "$lib/state/games";
   import { library } from "$lib/state/library.svelte";
-  import { current, records } from "$lib/state/records.svelte";
-  import { router } from "$lib/state/router.svelte";
-  import { SECTION_LABELS, SECTIONS } from "$lib/state/routes";
-  import { session } from "$lib/state/session.svelte";
+  import { SETTINGS_LABELS, SETTINGS_PAGES } from "$lib/state/routes";
 
   // The console home: the row of game tiles, with Add and Settings at its
-  // end, then the selected tile's name: for a game, three of its numbers
-  // (server, REP level, last session). Cross, or Down, on a game opens its
-  // hub (GameHub.svelte): the row shrinks to the top, with Play and the
+  // end, then the selected tile's name: for a game, a few of its numbers
+  // (the game module's `stats`). Cross, or Down, on a game opens its hub
+  // (the module's Hub): the row shrinks to the top, with Play and the
   // game's details below; on Add or Settings it opens that page. Options
   // (O, the Menu button) opens the game's page. In the hub, highlighting
   // another game in the small row shows that game's hub; highlighting Add
@@ -27,17 +20,16 @@
   let {
     games,
     ends,
-    model,
     onOpen,
-    onPlay,
+    onOptions,
   }: {
-    games: (Game & { state: GameState })[];
+    games: ShownGame[];
     /** The tiles after the games (games.ts: railEnds). */
     ends: RailEnd[];
-    model: LaunchBarModel;
     /** Cross on a tile (App.svelte: the hub, Add or Settings). */
     onOpen: (index: number) => void;
-    onPlay: (action: PlayAction) => void;
+    /** Options on a game: its page. */
+    onOptions: (game: ShownGame) => void;
   } = $props();
 
   let index = $derived(Math.min(library.picked, games.length + ends.length - 1));
@@ -47,18 +39,9 @@
   let end = $derived(game ? null : (ends[index - games.length] ?? null));
   // The hub is a game's: on Add or Settings the row stays large.
   let hub = $derived(library.hub && game !== null);
-  const SETTINGS_LINE = `The launcher's own settings: ${SECTIONS.settings
-    .map((s) => SECTION_LABELS[s].toLowerCase())
-    .join(", ")}.`;
-
-  let profile = $derived(current(records.profile));
-  let sessions = $derived(current(records.sessions)?.sessions ?? null);
-  let last = $derived(lastSession(session.status, sessions, new Date()));
-  $effect(() => {
-    if (records.canSessions && games.length > 0) untrack(() => void records.loadSessions());
-  });
-
-  let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
+  const SETTINGS_LINE = `The launcher's own settings: ${SETTINGS_PAGES.map((page) =>
+    SETTINGS_LABELS[page].toLowerCase(),
+  ).join(", ")}.`;
 
   // While the hub is open the page is one highlight scope: the small row
   // and the hub's buttons. Circle closes it, and the highlight goes back to
@@ -88,7 +71,7 @@
       return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key.toLowerCase() === "o" && game) {
-      router.go("garage");
+      onOptions(game);
       return;
     }
     if (hub) return;
@@ -104,11 +87,22 @@
       if (event.key === "ArrowDown") {
         event.preventDefault();
         onOpen(index);
+      } else if (event.key === "ArrowUp") {
+        // Above the row is the window's top row (Downloads).
+        if (toTop(rail?.current())) event.preventDefault();
       } else if (rail?.step(event.key)) {
         event.preventDefault();
       }
     }
   }
+
+  // Down from the top row comes back to the row's selected tile
+  // (console/focus.ts sends this when no scope holds the highlight).
+  $effect(() => {
+    const fromTop = () => rail?.current()?.focus({ preventScroll: true });
+    window.addEventListener("console-from-top", fromTop);
+    return () => window.removeEventListener("console-from-top", fromTop);
+  });
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -118,7 +112,6 @@
     bind:this={rail}
     {games}
     {ends}
-    icons={library.icons}
     selected={index}
     compact={hub}
     onSelect={(i) => {
@@ -131,7 +124,8 @@
   />
 
   {#if hub && game}
-    <GameHub {game} {model} {onPlay} />
+    {@const Hub = game.Hub}
+    {#key game.id}<Hub />{/key}
   {:else}
     <section
       class="info ah-on-art"
@@ -140,25 +134,19 @@
       {#if game}
         <h1>{game.name}</h1>
         <dl class="stats">
-          <div class="stat">
-            <dt>Server</dt>
-            <dd>{serverState}</dd>
-          </div>
-          <div class="stat">
-            <dt>REP level</dt>
-            <dd>{profile?.reputation?.level ?? "–"}</dd>
-          </div>
-          <div class="stat">
-            <dt>{last?.title ?? "Last session"}</dt>
-            <dd>{last?.state ?? "None yet"}</dd>
-          </div>
+          {#each game.stats as stat (stat.label)}
+            <div class="stat">
+              <dt>{stat.label}</dt>
+              <dd>{stat.value}</dd>
+            </div>
+          {/each}
         </dl>
       {:else if end === "settings"}
         <h1>Settings</h1>
         <p class="body">{SETTINGS_LINE}</p>
       {:else}
-        <h1>{games.length === 0 ? EMPTY_HERO.title : "Add a game"}</h1>
-        <p class="body">{EMPTY_HERO.body}</p>
+        <h1>{games.length === 0 ? EMPTY_HOME.title : "Add a game"}</h1>
+        <p class="body">{EMPTY_HOME.body}</p>
       {/if}
     </section>
   {/if}

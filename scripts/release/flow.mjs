@@ -4,6 +4,7 @@
 // them against a constructed repository; scripts/release/cli.mjs passes the
 // real ones. Nothing here pushes, tags or opens anything: the workflows do.
 import { isNewer, parseVersion } from "../../src/lib/state/version.ts";
+import { GAMES_FILE, parseGame, parseGames } from "../lib/games.mjs";
 import { parsePin } from "../lib/pin.mjs";
 import { launcherVersions, versionProblems } from "../lib/release.mjs";
 import {
@@ -132,6 +133,26 @@ export async function mergedPulls(deps, since, head = "HEAD") {
 }
 
 /**
+ * The pin of the server a release's notes follow, read with `read` (the
+ * working tree, or a revision): the first listed game that bundles one. A
+ * revision from before games had folders has one pin, at the root.
+ */
+export function releasePin(read) {
+  let list;
+  try {
+    list = read(GAMES_FILE);
+  } catch {
+    return parsePin(read("server-pin.json"));
+  }
+  for (const { id } of parseGames(list)) {
+    if (parseGame(read(`games/${id}/game.json`)).server) {
+      return parsePin(read(`games/${id}/server-pin.json`));
+    }
+  }
+  throw new Error(`No game in ${GAMES_FILE} bundles a server, so a release has no server to name.`);
+}
+
+/**
  * Plan a launcher release from main: the version by the rule, the notes and
  * the pull request's description, and the version files to commit.
  *
@@ -158,9 +179,9 @@ export async function prepareRelease(deps, options = {}) {
   const problems = versionProblems(versions);
   if (problems.length > 0) throw new Error(problems.join("\n"));
   const current = versions["package.json"];
-  const pin = parsePin(read("server-pin.json"));
+  const pin = releasePin(read);
   const base = baseTag(deps, current, head);
-  const basePin = parsePin(show(deps, base, "server-pin.json"));
+  const basePin = releasePin((path) => show(deps, base, path));
   const serverChanged = basePin.tag !== pin.tag;
 
   const pulls = await mergedPulls(deps, base, head);
@@ -348,6 +369,6 @@ export async function findNotes(deps, { commit }) {
     if (notes) return { notes, source: `#${pull.number}` };
   }
   const version = JSON.parse(deps.readFile("package.json")).version;
-  const pin = parsePin(deps.readFile("server-pin.json"));
+  const pin = releasePin(deps.readFile);
   return { notes: launcherNotes({ version, serverTag: pin.tag }), source: "default" };
 }

@@ -1,55 +1,55 @@
 import { describe, expect, it } from "vitest";
-import type { Activity } from "$lib/api/types";
 import {
   backgroundChecks,
-  backupPlan,
-  candidateServer,
+  bundledLine,
+  candidateServers,
   downloadPage,
   effectiveMode,
   evaluateCandidate,
-  installGate,
+  firstRefusal,
   nextStep,
   offeredModes,
-  serverChangeNotice,
+  serverLine,
+  type BundledGame,
   type Candidate,
   type Offer,
 } from "./updates";
 
 const SHA = "e5ac1e6f28619595b657573a02ac92b04e77279e817bdfc1fc3432f894811efe";
 
+/** This build: one game, with server v0.3.0. */
+const RACER: BundledGame = { id: "racer", name: "Racer", serverTag: "v0.3.0" };
+const KART: BundledGame = { id: "kart", name: "Kart", serverTag: "v1.2.0" };
+
 function candidate(version: string, serverTag: string | null): Candidate {
   return {
     version,
     notes: "Notes",
     date: "2026-11-01T00:00:00Z",
-    server: serverTag ? { tag: serverTag, executable_sha256: SHA } : null,
+    servers: { racer: serverTag ? { tag: serverTag, executable_sha256: SHA } : null },
   };
 }
 
 function evaluate(c: Candidate, skipped: string | null = null): Offer {
   return evaluateCandidate({
     currentVersion: "0.1.0",
-    currentServerTag: "v0.3.0",
+    games: [RACER],
     candidate: c,
     skippedVersion: skipped,
   });
 }
 
-function activity(partial: Partial<Activity>): Activity {
-  return {
-    cli: { kind: "ok", state: "none" },
-    recorded: { kind: "none" },
-    window_session: false,
-    ...partial,
-  };
-}
+describe("the servers a candidate bundles", () => {
+  const of = (rawJson: unknown) => candidateServers(rawJson, ["racer"]).racer;
 
-describe("the server a candidate bundles", () => {
-  it("comes from the manifest's server field and nothing else", () => {
+  it("come from the manifest's games field, by game, and nothing else", () => {
     expect(
-      candidateServer({ version: "0.2.0", server: { tag: "v0.4.0", executable_sha256: SHA } }),
+      of({
+        version: "0.2.0",
+        games: { racer: { server: { tag: "v0.4.0", executable_sha256: SHA } } },
+      }),
     ).toEqual({ tag: "v0.4.0", executable_sha256: SHA });
-    expect(candidateServer({ server: { tag: "v0.4.0" } })).toEqual({
+    expect(of({ games: { racer: { server: { tag: "v0.4.0" } } } })).toEqual({
       tag: "v0.4.0",
       executable_sha256: null,
     });
@@ -57,13 +57,31 @@ describe("the server a candidate bundles", () => {
       null,
       "x",
       {},
-      { server: null },
-      { server: { tag: "0.4.0" } },
-      { server: { tag: "v0.4.0/../../x" } },
-      { server: { tag: 4 } },
+      { games: null },
+      { games: { racer: null } },
+      { games: { racer: { server: null } } },
+      { games: { racer: { server: { tag: "0.4.0" } } } },
+      { games: { racer: { server: { tag: "v0.4.0/../../x" } } } },
+      { games: { racer: { server: { tag: 4 } } } },
+      // Another game's server is not this game's.
+      { games: { kart: { server: { tag: "v0.4.0" } } } },
+      // Nor is the field launchers read before games had modules.
+      { server: { tag: "v0.4.0", executable_sha256: SHA } },
     ]) {
-      expect(candidateServer(bad)).toBeNull();
+      expect(of(bad)).toBeNull();
     }
+  });
+
+  it("answer for each game asked about", () => {
+    const manifest = {
+      games: { racer: { server: { tag: "v0.4.0" } }, kart: { server: { tag: "v1.3.0" } } },
+    };
+    expect(candidateServers(manifest, ["racer", "kart", "boat"])).toEqual({
+      racer: { tag: "v0.4.0", executable_sha256: null },
+      kart: { tag: "v1.3.0", executable_sha256: null },
+      boat: null,
+    });
+    expect(candidateServers(manifest, [])).toEqual({});
   });
 });
 
@@ -72,11 +90,13 @@ describe("offers", () => {
     expect(evaluate(candidate("0.2.0", "v0.3.0"))).toEqual({
       kind: "offer",
       serverChanges: false,
+      changes: [],
       skipped: false,
     });
     expect(evaluate(candidate("0.2.0", "v0.4.0"))).toEqual({
       kind: "offer",
       serverChanges: true,
+      changes: [{ game: "racer", name: "Racer", from: "v0.3.0", to: "v0.4.0" }],
       skipped: false,
     });
   });
@@ -109,81 +129,118 @@ describe("offers", () => {
   });
 });
 
-describe("the install gate", () => {
-  it("allows installing when the server reports no live session", () => {
-    for (const state of ["none", "finished", "failed", "interrupted"]) {
-      expect(installGate(activity({ cli: { kind: "ok", state } }))).toEqual({ allowed: true });
-    }
-  });
+describe("several games", () => {
+  const both = (racer: string | null, kart: string | null) =>
+    evaluateCandidate({
+      currentVersion: "0.1.0",
+      games: [RACER, KART],
+      candidate: {
+        version: "0.2.0",
+        notes: "",
+        date: null,
+        servers: {
+          racer: racer ? { tag: racer, executable_sha256: SHA } : null,
+          kart: kart ? { tag: kart, executable_sha256: null } : null,
+        },
+      },
+      skippedVersion: null,
+    });
 
-  it("waits while the server reports a live session, even one this window did not start", () => {
-    for (const state of ["preparing", "starting", "activation", "ready", "stopping"]) {
-      const gate = installGate(activity({ cli: { kind: "ok", state } }));
-      expect(gate).toMatchObject({ allowed: false, reason: "live-session" });
-      expect(!gate.allowed && gate.message).toContain(state);
-    }
-  });
-
-  it("waits while this window's own session runs", () => {
-    expect(installGate(activity({ window_session: true }))).toMatchObject({
-      allowed: false,
-      reason: "window-session",
+  it("names each game whose server changes, and only those", () => {
+    expect(both("v0.3.0", "v1.3.0")).toEqual({
+      kind: "offer",
+      serverChanges: true,
+      changes: [{ game: "kart", name: "Kart", from: "v1.2.0", to: "v1.3.0" }],
+      skipped: false,
+    });
+    expect(both("v0.4.0", "v1.3.0")).toMatchObject({
+      changes: [{ game: "racer" }, { game: "kart" }],
     });
   });
 
-  it("falls back to the records, failing closed, when the server cannot answer", () => {
-    const cli = { kind: "error" as const, message: "The server did not answer within 10 seconds." };
-    const live = (lock_held: boolean | null) =>
-      activity({
-        cli,
-        recorded: {
-          kind: "session",
-          id: "a".repeat(32),
-          state: "ready",
-          message: "m",
-          utc: "2026-10-19T12:00:00Z",
-          lock_held,
-        },
-      });
-    expect(installGate(live(true))).toMatchObject({ allowed: false, reason: "unverified-session" });
-    expect(installGate(live(null))).toMatchObject({ allowed: false, reason: "unverified-session" });
-    // Nobody holds the lock: the supervisor is gone, as `status` would say.
-    expect(installGate(live(false))).toEqual({ allowed: true });
-    expect(installGate(activity({ cli, recorded: { kind: "none" } }))).toEqual({ allowed: true });
+  it("refuses when any game's server is older or not named", () => {
+    const older = both("v0.4.0", "v1.1.0");
+    expect(older).toMatchObject({ kind: "refused", reason: "server-downgrade" });
+    expect(older.kind === "refused" && older.message).toContain("Kart server v1.1.0");
+    expect(both("v0.4.0", null)).toMatchObject({ kind: "refused", reason: "server-unknown" });
+  });
+
+  it("offers a launcher with no bundled servers to ask about", () => {
     expect(
-      installGate(
-        activity({
-          cli,
-          recorded: {
-            kind: "session",
-            id: "a".repeat(32),
-            state: "finished",
-            message: "m",
-            utc: "u",
-            lock_held: null,
-          },
-        }),
-      ),
-    ).toEqual({ allowed: true });
+      evaluateCandidate({
+        currentVersion: "0.1.0",
+        games: [],
+        candidate: { version: "0.2.0", notes: "", date: null, servers: {} },
+        skippedVersion: null,
+      }),
+    ).toEqual({ kind: "offer", serverChanges: false, changes: [], skipped: false });
   });
 });
 
-describe("backups", () => {
-  it("copies saves before any change of the bundled server and not otherwise", () => {
-    expect(backupPlan("v0.3.0", { tag: "v0.4.0", executable_sha256: SHA })).toEqual({
-      required: true,
-      from: "v0.3.0",
-      to: "v0.4.0",
-    });
-    expect(backupPlan("v0.3.0", { tag: "v0.3.0", executable_sha256: SHA }).required).toBe(false);
-    expect(backupPlan("v0.3.0", { tag: "v0.3.1-rc.1", executable_sha256: null }).required).toBe(
-      true,
+describe("the install gate", () => {
+  const shut = { allowed: false, reason: "live-session", message: "Racer is running." } as const;
+
+  it("is open when every game allows it, and with no games to ask", () => {
+    expect(firstRefusal([])).toEqual({ allowed: true });
+    expect(firstRefusal([{ allowed: true }, { allowed: true }])).toEqual({ allowed: true });
+  });
+
+  it("is the first game's refusal when any game says no", () => {
+    expect(firstRefusal([{ allowed: true }, shut])).toBe(shut);
+  });
+});
+
+describe("what an update does to the servers, in words", () => {
+  const same = evaluate(candidate("0.2.0", "v0.3.0"));
+  const newer = evaluate(candidate("0.2.0", "v0.4.0"));
+
+  it("says the server stays or changes, and that saves are copied before a change", () => {
+    expect(serverLine(same, [RACER], true)).toBe("Same server, v0.3.0.");
+    expect(serverLine(same, [RACER], false)).toBe("Bundles the same server, v0.3.0.");
+    expect(serverLine(newer, [RACER], true)).toBe(
+      "Server v0.3.0 → v0.4.0. Your saves are copied first.",
     );
+    expect(serverLine(newer, [RACER], false)).toBe(
+      "Bundles server v0.4.0 (you have v0.3.0). Your saves are copied to the data folder's backups first.",
+    );
+  });
+
+  it("names the games when there are several", () => {
+    const offer: Offer = {
+      kind: "offer",
+      serverChanges: true,
+      changes: [{ game: "kart", name: "Kart", from: "v1.2.0", to: "v1.3.0" }],
+      skipped: false,
+    };
+    expect(serverLine(offer, [RACER, KART], true)).toBe(
+      "Kart server v1.2.0 → v1.3.0. Your saves are copied first.",
+    );
+    expect(serverLine({ ...offer, serverChanges: false, changes: [] }, [RACER, KART], true)).toBe(
+      "Same servers.",
+    );
+  });
+
+  it("says nothing without an offer or without bundled servers", () => {
+    expect(serverLine(null, [RACER], true)).toBeNull();
+    expect(serverLine({ kind: "none" }, [RACER], true)).toBeNull();
+    expect(serverLine(same, [], true)).toBeNull();
+  });
+
+  it("names the bundled servers for the status line", () => {
+    expect(bundledLine([RACER])).toBe("server v0.3.0");
+    expect(bundledLine([RACER, KART])).toBe("Racer server v0.3.0, Kart server v1.2.0");
+    expect(bundledLine([])).toBe("");
+    expect(bundledLine([{ ...RACER, serverTag: "" }])).toBe("");
   });
 });
 
 describe("what happens next", () => {
-  const offer: Offer = { kind: "offer", serverChanges: true, skipped: false };
+  const offer: Offer = {
+    kind: "offer",
+    serverChanges: true,
+    changes: [{ game: "racer", name: "Racer", from: "v0.3.0", to: "v0.4.0" }],
+    skipped: false,
+  };
   const open = { allowed: true } as const;
   const shut = { allowed: false, reason: "live-session", message: "m" } as const;
   const step = (input: Partial<Parameters<typeof nextStep>[0]>) =>
@@ -256,13 +313,5 @@ describe("a copy that runs without installing", () => {
     expect(effectiveMode("auto", false)).toBe("ask");
     expect(effectiveMode("auto", true)).toBe("auto");
     expect(effectiveMode("off", false)).toBe("off");
-  });
-});
-
-describe("after an update", () => {
-  it("warns once that the content cache may be rebuilt", () => {
-    expect(serverChangeNotice(null, "v0.3.0")).toBeNull();
-    expect(serverChangeNotice("v0.3.0", "v0.3.0")).toBeNull();
-    expect(serverChangeNotice("v0.3.0", "v0.4.0")).toContain("rebuild");
   });
 });

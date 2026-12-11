@@ -9,6 +9,7 @@
   import IconWorld from "@tabler/icons-svelte/icons/world";
   import IconDeviceDesktop from "@tabler/icons-svelte/icons/device-desktop";
   import WindowControls from "$lib/components/WindowControls.svelte";
+  import Bar from "$lib/console/Bar.svelte";
   import Button from "$lib/console/Button.svelte";
   import CheckRow from "$lib/console/CheckRow.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
@@ -259,6 +260,11 @@
               <Button label="Disabled" disabled />
             </div>
             <p class="said" aria-live="polite">{said}</p>
+            <div class="ps-section">Progress</div>
+            <div class="bars">
+              <Bar value={0.35} label="A download a third done" />
+              <Bar value={null} label="A download of unknown size" />
+            </div>
             <div class="ps-section">Overlays</div>
             <Row label="Show a dialog" chevron onclick={() => (dialog = true)} />
             <Row label="Test Internet Connection" chevron onclick={() => (progress = true)} />
@@ -339,6 +345,11 @@
 </div>
 
 <style>
+  .bars {
+    display: grid;
+    gap: 14px;
+    padding: 12px 18px;
+  }
   .pictures {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -3,7 +3,7 @@
 The launcher is a Tauri 2 desktop app: Rust in `src-tauri/`, Svelte 5 with
 Vite and TypeScript in `src/`. It runs sessions through the bundled `Afterhours2015Server.exe`
 published by the [afterhours-2015](https://github.com/afterhours-crew/afterhours-2015)
-repository, bundled at the release pinned in `server-pin.json`, and never
+repository, bundled at the release pinned in `games/nfs16/server-pin.json`, and never
 touches the game or server itself.
 
 ## Setup
@@ -39,23 +39,26 @@ unsigned Windows installer.
 
 ## Where things go
 
-| Path                        | Owns                                                                  |
-| --------------------------- | --------------------------------------------------------------------- |
-| `server-pin.json`           | the one server release the launcher bundles                           |
-| `src-tauri/src/pin.rs`      | reading the pin and hashing; also compiled into `build.rs`            |
-| `src-tauri/src/server.rs`   | which server executable runs (bundled, or `AFTERHOURS_EXE` in dev)    |
-| `src-tauri/src/cli.rs`      | running it within deadlines, event streaming                          |
-| `src-tauri/src/data.rs`     | reading the data folder's session records, copying saves aside        |
-| `src-tauri/src/updates.rs`  | what the updater asks of the Rust side                                |
-| `src-tauri/src/settings.rs` | the settings file                                                     |
-| `src-tauri/src/detect.rs`   | guessing the game directory                                           |
-| `schemas/`                  | JSON Schemas of the server's output; `pnpm types` generates from them |
-| `src/lib/api/`              | Tauri command wrappers, `generated/` types (never edit those)         |
-| `src/lib/state/`            | routes, update rules and view models as pure functions, plus stores   |
-| `src/lib/components/`       | design-system components                                              |
-| `src/lib/views/`            | the screens                                                           |
-| `design/`                   | tokens and the design rules                                           |
-| `scripts/`                  | pin, types, contract, version, release-manifest and release tooling   |
+| Path                                    | Owns                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `games/games.json`                      | the games the launcher is built with; `pnpm games` derives the registries from it           |
+| `games/<id>/window/`                    | a game's screens, hub, setup, state and sample records; `index.ts` exports its `GameModule` |
+| `games/<id>/backend/`                   | a game's Rust plugin: its commands, state and settings slice                                |
+| `games/nfs16/server-pin.json`           | the one server release that game bundles                                                    |
+| `games/nfs16/schemas/`                  | JSON Schemas of that server's output; `pnpm types` generates from them                      |
+| `games/nfs16/backend/server.rs`         | which server executable runs (bundled, or `AFTERHOURS_EXE` in dev)                          |
+| `games/nfs16/backend/cli.rs`            | running it within deadlines, event streaming                                                |
+| `games/nfs16/backend/data.rs`           | reading the data folder's session records, copying saves aside                              |
+| `games/nfs16/backend/updates.rs`        | what the launcher's updater asks of the game                                                |
+| `games/nfs16/backend/detect.rs`         | guessing the game directory                                                                 |
+| `src-tauri/src/pin.rs`                  | reading pins, the games list and hashing; also compiled into `build.rs`                     |
+| `src-tauri/src/settings.rs`             | the settings file: the launcher's own settings and a slice per game                         |
+| `src/lib/console/`                      | the console kit: components, tokens and the keyboard and controller engine                  |
+| `src/lib/games/`                        | what a game gives the launcher (`module.ts`) and the generated registry                     |
+| `src/lib/state/`                        | the launcher's routes, update rules and stores, as pure functions where possible            |
+| `src/lib/components/`, `src/lib/views/` | the shell's own components and screens (home, Add a game, Settings)                         |
+| `design/`                               | tokens and the design rules                                                                 |
+| `scripts/`                              | games, pin, types, contract, version, release-manifest and release tooling                  |
 
 ## Licenses
 

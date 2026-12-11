@@ -1,8 +1,9 @@
 <script lang="ts">
   import "$lib/console/console.css";
+  import { toTop } from "$lib/console/focus";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
   import IconSettings from "@tabler/icons-svelte/icons/settings";
-  import { STATE_WORDS, railStep, type Game, type GameState, type RailEnd } from "$lib/state/games";
+  import { STATE_WORDS, railStep, type RailEnd, type ShownGame } from "$lib/state/games";
 
   // The row of tiles on the console home: one per added game, then Add
   // (while a supported game is still to be added) and Settings.
@@ -21,17 +22,14 @@
   let {
     games,
     ends,
-    icons,
     selected,
     compact = false,
     onSelect,
     onOpen,
   }: {
-    games: (Game & { state: GameState })[];
+    games: ShownGame[];
     /** The tiles after the games (games.ts: railEnds). */
     ends: RailEnd[];
-    /** The games' own icons, by id; letters until one is read. */
-    icons: Record<string, string>;
     /** The selected tile: a game's index, or `games.length +` an end's. */
     selected: number;
     /** Small, along the top of a game's hub. */
@@ -90,6 +88,11 @@
       onOpen(index);
       return;
     }
+    // Above the row is the window's top row (Downloads).
+    if (event.key === "ArrowUp") {
+      if (toTop(tiles[index])) event.preventDefault();
+      return;
+    }
     const next = railStep(index, event.key, count);
     if (next === null) return;
     event.preventDefault();
@@ -121,7 +124,7 @@
         type="button"
         class="tile"
         class:on
-        class:has-icon={!!icons[game.id]}
+        class:has-icon={!!game.icon}
         bind:this={tiles[index]}
         tabindex={on ? 0 : -1}
         data-nav={compact ? "" : undefined}
@@ -134,8 +137,8 @@
         onfocus={() => compact && onSelect(index)}
         onkeydown={(e) => keydown(e, index)}
       >
-        {#if icons[game.id]}
-          <img src={icons[game.id]} alt="" />
+        {#if game.icon}
+          <img src={game.icon} alt="" />
         {:else}
           <span class="short" aria-hidden="true">{game.short}</span>
         {/if}

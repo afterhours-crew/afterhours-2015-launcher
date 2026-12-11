@@ -10,6 +10,12 @@
 // remembers its place: moving into it lands on its current item
 // (`aria-current` or `aria-checked`), else the one last highlighted there,
 // as the console returns to the open category.
+//
+// Items of the row above every screen (`data-nav-top`, the top row's icons)
+// belong to no scope. Up from a screen's top edge reaches them, left and
+// right walk them, and Down or Circle goes back to where the highlight was,
+// as the console's top row is reached from its home. An overlay keeps the
+// highlight to itself: the top row is not reached from one.
 
 import { reducedMotion } from "$lib/state/motion";
 import { ARROWS, nearest, scrollTarget } from "./nav";
@@ -32,6 +38,79 @@ const remembered = new WeakMap<Element, HTMLElement>();
 
 function top(): Scope | undefined {
   return scopes[scopes.length - 1];
+}
+
+/** Where the highlight was before it went up to the top row. */
+let below: HTMLElement | null = null;
+
+function topItems(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-nav-top]")].filter(
+    (el) => !(el as HTMLButtonElement).disabled && visible(el),
+  );
+}
+
+/**
+ * Move the highlight up to the top row, to the item nearest above `from`;
+ * `false` when the row has none. A screen that moves its own highlight (the
+ * home's row of tiles) calls this for Up.
+ */
+export function toTop(from: HTMLElement | null | undefined): boolean {
+  const tops = topItems();
+  if (tops.length === 0) return false;
+  install();
+  const at = from?.getBoundingClientRect();
+  const middle = at ? at.left + at.width / 2 : window.innerWidth / 2;
+  const centre = (el: HTMLElement) => {
+    const box = el.getBoundingClientRect();
+    return box.left + box.width / 2;
+  };
+  const target = tops.reduce((best, el) =>
+    Math.abs(centre(el) - middle) < Math.abs(centre(best) - middle) ? el : best,
+  );
+  below = from ?? null;
+  target.focus({ preventScroll: true });
+  play("move");
+  return true;
+}
+
+/** Back down from the top row to where the highlight was, else the screen's first item. */
+function fromTop(): void {
+  const back = below;
+  below = null;
+  const scope = top();
+  if (back?.isConnected && visible(back) && (!scope || scope.root.contains(back))) {
+    back.focus({ preventScroll: true });
+  } else if (scope) {
+    highlight(first(scope));
+  } else {
+    // A screen with no scope moves its own highlight: it hears this.
+    window.dispatchEvent(new CustomEvent("console-from-top"));
+  }
+  play("move");
+}
+
+/** The keys while the highlight is on the top row. */
+function topKeys(event: KeyboardEvent, active: HTMLElement): void {
+  const dir = ARROWS[event.key];
+  if (dir === "down" || event.key === "Escape" || event.key === "Backspace") {
+    event.preventDefault();
+    fromTop();
+  } else if (dir === "left" || dir === "right") {
+    event.preventDefault();
+    const tops = topItems();
+    const next = tops[tops.indexOf(active) + (dir === "left" ? -1 : 1)];
+    if (next) {
+      next.focus({ preventScroll: true });
+      play("move");
+    } else {
+      play("edge");
+      nudge(active, dir);
+    }
+  } else if (dir === "up") {
+    event.preventDefault();
+    play("edge");
+    nudge(active, dir);
+  }
 }
 
 function visible(el: HTMLElement): boolean {
@@ -232,6 +311,11 @@ function step(
 
 function keydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.hasAttribute("data-nav-top")) {
+    topKeys(event, focused);
+    return;
+  }
   const scope = top();
   if (!scope) return;
   const dir = ARROWS[event.key];
@@ -254,6 +338,8 @@ function keydown(event: KeyboardEvent) {
     if (target) {
       highlight(landing(target, active, all), true);
       play("move");
+    } else if (dir === "up" && !scope.root.closest(".ps-layer") && toTop(active)) {
+      // Above a screen's top edge is the top row; an overlay has none.
     } else {
       // Nothing that way: a dull knock, and the highlight nudges.
       play("edge");
@@ -319,6 +405,8 @@ function focusout() {
     if (!scope) return;
     const active = document.activeElement;
     if (active && active !== document.body && scope.root.contains(active)) return;
+    // The top row is outside every scope: the highlight may rest there.
+    if (active?.hasAttribute("data-nav-top")) return;
     if (last && scope.root.contains(last) && last.isConnected) {
       highlight(last);
       return;

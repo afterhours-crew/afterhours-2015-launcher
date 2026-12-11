@@ -30,12 +30,16 @@ $report = [ordered]@{ version = 1; started_utc = [DateTime]::UtcNow.ToString('o'
 $expected = Get-Content -Raw -LiteralPath (Join-Path $PreviewInput 'input/build-info.json') | ConvertFrom-Json
 
 function Test-Server([string]$Directory) {
-    $server = Join-Path $Directory 'Afterhours2015Server.exe'
+    # The candidate is the server of the game the preview input was prepared
+    # for, in that game's own folder.
+    $game = (Get-Content -Raw -LiteralPath (Join-Path $PreviewInput 'preview-input.json') | ConvertFrom-Json).game
+    $serverDir = Join-Path $Directory "games/$game/server"
+    $server = Join-Path $serverDir 'Afterhours2015Server.exe'
     if ((Get-FileHash -LiteralPath $server -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected.executable_sha256) {
         throw 'The packaged server differs from the selected candidate.'
     }
     foreach ($name in @('LICENSE', 'THIRD-PARTY-NOTICES.txt', 'build-info.json')) {
-        $actual = (Get-FileHash -LiteralPath (Join-Path $Directory "afterhours-server/$name") -Algorithm SHA256).Hash
+        $actual = (Get-FileHash -LiteralPath (Join-Path $serverDir $name) -Algorithm SHA256).Hash
         $wanted = (Get-FileHash -LiteralPath (Join-Path $PreviewInput "input/$name") -Algorithm SHA256).Hash
         if ($actual -cne $wanted) { throw "Packaged server metadata differs: $name" }
     }

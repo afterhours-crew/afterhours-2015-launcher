@@ -1,17 +1,13 @@
-// The server pin, release checksums and the sidecar's place on disk.
-// Pure helpers for scripts/server-pin.mjs and scripts/contract.mjs; the
-// Rust side validates the same file in src-tauri/src/pin.rs.
+// A game's server pin (games/<id>/server-pin.json) and release checksums.
+// Pure helpers for scripts/server-pin.mjs and the games' contract checks;
+// the Rust side validates the same file in src-tauri/src/pin.rs. Where a
+// game's files are is in ./games.mjs.
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 
+/** The pin file's name, in a game's folder. */
 export const PIN_FILE = "server-pin.json";
-/** The only target the server repository publishes a bundle for. */
+/** The only target servers are published for. */
 export const SIDECAR_TARGET = "x86_64-pc-windows-msvc";
-/** Distribution name; the upstream archive and pin still name Afterhours.exe. */
-export const BUNDLED_SERVER_STEM = "Afterhours2015Server";
-export const BUNDLED_SERVER_NAME = `${BUNDLED_SERVER_STEM}.exe`;
-/** Files from the server ZIP that ship with the launcher besides the executable. */
-export const SERVER_NOTICES = ["LICENSE", "THIRD-PARTY-NOTICES.txt", "build-info.json"];
 
 const KEYS = [
   "repository",
@@ -93,16 +89,6 @@ export function parseSums(text) {
 
 export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-/** Where Tauri's externalBin expects the executable. */
-export function sidecarPath(root) {
-  return join(root, "src-tauri", "binaries", `${BUNDLED_SERVER_STEM}-${SIDECAR_TARGET}.exe`);
-}
-
-/** Where the server's license files are kept for the installer. */
-export function noticesDir(root) {
-  return join(root, "src-tauri", "binaries", "afterhours-server");
 }
 
 /** The download URL of a release asset. */

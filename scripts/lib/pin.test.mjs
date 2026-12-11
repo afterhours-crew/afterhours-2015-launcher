@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readGames } from "../games.mjs";
+import { pinPath } from "./games.mjs";
 import {
   checkBuildInfo,
   formatPin,
@@ -8,8 +11,9 @@ import {
   parseSums,
   schemaAssets,
   sha256,
-  sidecarPath,
 } from "./pin.mjs";
+
+const root = resolve(import.meta.dirname, "..", "..");
 
 const PIN = {
   repository: "afterhours-crew/afterhours-2015",
@@ -22,10 +26,14 @@ const PIN = {
 };
 
 describe("the pin", () => {
-  it("parses the committed file and writes it back byte for byte", () => {
-    const text = readFileSync(new URL("../../server-pin.json", import.meta.url), "utf8");
-    const pin = parsePin(text);
-    expect(formatPin(pin)).toBe(text.replace(/\r\n/g, "\n"));
+  it("parses each game's committed pin and writes it back byte for byte", () => {
+    const servers = readGames(root).filter((game) => game.server);
+    expect(servers.length).toBeGreaterThan(0);
+    for (const game of servers) {
+      const text = readFileSync(pinPath(root, game.id), "utf8");
+      const pin = parsePin(text);
+      expect(formatPin(pin), game.id).toBe(text.replace(/\r\n/g, "\n"));
+    }
   });
 
   it("refuses anything but exact, valid fields", () => {
@@ -51,12 +59,6 @@ describe("the pin", () => {
     for (const good of ["v0.3.0", "v1.0.0-rc.1"]) expect(isReleaseTag(good)).toBe(true);
     for (const bad of ["v01.2.3", "v1.2", "1.2.3", "v1.2.3-"])
       expect(isReleaseTag(bad)).toBe(false);
-  });
-
-  it("names the sidecar the way Tauri's externalBin expects", () => {
-    expect(sidecarPath("/r").replace(/\\/g, "/")).toBe(
-      "/r/src-tauri/binaries/Afterhours2015Server-x86_64-pc-windows-msvc.exe",
-    );
   });
 });
 

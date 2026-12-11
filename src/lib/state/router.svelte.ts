@@ -1,31 +1,58 @@
 // The current screen, kept in the address hash so links and the browser
-// preview open any screen directly (`#/profile/cars`).
+// preview open any screen directly (`#/games/<game>/profile/cars`).
 
 import {
   HOME,
   formatRoute,
+  gameRoute,
   parseRoute,
-  sectionFor,
+  settingsPage,
+  type GameRoutes,
+  type LauncherView,
   type Route,
-  type Section,
-  type View,
 } from "./routes";
 
 export class Router {
   route = $state<Route>(HOME);
+  private games: readonly GameRoutes[] = [];
 
-  constructor() {
+  /**
+   * The games whose pages have addresses (main.ts, from the registry), and
+   * the address the window opened at.
+   */
+  use(games: readonly GameRoutes[]): void {
+    this.games = games;
     if (typeof window === "undefined") return;
-    this.route = parseRoute(window.location.hash);
+    this.route = parseRoute(window.location.hash, games);
     window.addEventListener("hashchange", () => {
-      this.route = parseRoute(window.location.hash);
+      this.route = parseRoute(window.location.hash, this.games);
     });
   }
 
-  go(view: View, section: Section | null = null): void {
-    const next: Route = { view, section: sectionFor(view, section) };
+  private show(next: Route): void {
     this.route = next;
     if (typeof window !== "undefined") window.location.hash = formatRoute(next);
+  }
+
+  /** One of the launcher's own screens; `page` is the Settings page. */
+  go(view: Exclude<LauncherView, "setup">, page: string | null = null): void {
+    this.show({
+      view,
+      game: null,
+      section: view === "settings" ? settingsPage(page) : null,
+      sub: null,
+    });
+  }
+
+  /** A game's setup. */
+  setup(game: string): void {
+    this.show({ view: "setup", game, section: null, sub: null });
+  }
+
+  /** A game's page: a section of it, and a sub-page of that; else its first. */
+  game(id: string, section: string | null = null, sub: string | null = null): void {
+    const game = this.games.find((g) => g.id === id);
+    if (game) this.show(gameRoute(game, section, sub));
   }
 }
 

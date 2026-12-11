@@ -3,15 +3,16 @@
 // window does next in each mode. The updater store (updater.svelte.ts) only
 // carries these out; docs/ROADMAP.md states the rules.
 //
-// - Never install while a session runs. The supervisor outlives the window,
-//   so the server is asked (`status --json`) and, when it cannot answer, the
-//   data directory's records decide, failing closed.
-// - Before an update that changes the bundled server, copy the saves.
-// - Never offer a downgrade, of the launcher or of the server it bundles:
+// - Never install while a session runs: each game says whether its server
+//   may be replaced now (GameModule.updates.gate), failing closed.
+// - Before an update that changes a game's bundled server, copy that game's
+//   saves.
+// - Never offer a downgrade, of the launcher or of a server it bundles:
 //   a newer server may migrate saves forward, and older servers refuse them.
 // - Checks are background work: bounded, silent offline, never in Play's way.
 
-import type { Activity, UpdateMode } from "$lib/api/types";
+import type { UpdateMode } from "$lib/api/types";
+import type { Gate } from "$lib/games/module";
 import { compareVersions, isNewer } from "./version";
 
 /** First background check after start-up, then every six hours. */
@@ -24,9 +25,7 @@ export const WAIT_RETRY_MS = 60_000;
 
 export const RELEASES_URL = "https://github.com/afterhours-crew/afterhours-2015-launcher/releases";
 
-const LIVE = new Set(["preparing", "starting", "activation", "ready", "stopping"]);
-
-/** The server a candidate bundles, from the `server` field the release adds to latest.json. */
+/** A server a candidate bundles for a game, from `games.<id>.server` in latest.json. */
 export interface CandidateServer {
   tag: string;
   executable_sha256: string | null;
@@ -36,15 +35,28 @@ export interface Candidate {
   version: string;
   notes: string;
   date: string | null;
-  server: CandidateServer | null;
+  /** The server the candidate bundles for each game asked about, by game id. */
+  servers: Record<string, CandidateServer | null>;
+}
+
+/** A game of this build and the server it bundles for it now. */
+export interface BundledGame {
+  id: string;
+  name: string;
+  serverTag: string;
+}
+
+/** A game whose server an update changes. */
+export interface ServerChange {
+  game: string;
+  name: string;
+  from: string;
+  to: string;
 }
 
 const TAG = /^v(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(-[0-9A-Za-z.-]{1,64})?$/;
 
-/** Read `server` from the update manifest; anything malformed is `null`. */
-export function candidateServer(rawJson: unknown): CandidateServer | null {
-  if (typeof rawJson !== "object" || rawJson === null) return null;
-  const server = (rawJson as { server?: unknown }).server;
+function readServer(server: unknown): CandidateServer | null {
   if (typeof server !== "object" || server === null) return null;
   const { tag, executable_sha256 } = server as Record<string, unknown>;
   if (typeof tag !== "string" || !TAG.test(tag)) return null;
@@ -55,6 +67,28 @@ export function candidateServer(rawJson: unknown): CandidateServer | null {
   return { tag, executable_sha256: sha };
 }
 
+/**
+ * Read each of `games`' servers from the update manifest
+ * (`games.<id>.server`, which the release adds to latest.json); anything
+ * missing or malformed is `null`.
+ */
+export function candidateServers(
+  rawJson: unknown,
+  games: readonly string[],
+): Record<string, CandidateServer | null> {
+  const listed =
+    typeof rawJson === "object" && rawJson !== null ? (rawJson as { games?: unknown }).games : null;
+  const byId = typeof listed === "object" && listed !== null ? listed : {};
+  return Object.fromEntries(
+    games.map((id) => {
+      const entry = (byId as Record<string, unknown>)[id];
+      const server =
+        typeof entry === "object" && entry !== null ? (entry as { server?: unknown }).server : null;
+      return [id, readServer(server)];
+    }),
+  );
+}
+
 export type Offer =
   | { kind: "none" }
   | {
@@ -62,98 +96,94 @@ export type Offer =
       reason: "server-downgrade" | "server-unknown";
       message: string;
     }
-  | { kind: "offer"; serverChanges: boolean; skipped: boolean };
+  | { kind: "offer"; serverChanges: boolean; changes: ServerChange[]; skipped: boolean };
 
 /** Whether a found update is offered at all. */
 export function evaluateCandidate(input: {
   currentVersion: string;
-  currentServerTag: string;
+  games: readonly BundledGame[];
   candidate: Candidate;
   skippedVersion: string | null;
 }): Offer {
   const { candidate } = input;
   if (!isNewer(candidate.version, input.currentVersion)) return { kind: "none" };
-  if (!candidate.server) {
-    return {
-      kind: "refused",
-      reason: "server-unknown",
-      message: `Launcher ${candidate.version} does not say which server it bundles, so it is not offered. Your saves stay as they are.`,
-    };
-  }
-  const order = compareVersions(candidate.server.tag, input.currentServerTag);
-  if (order === null) {
-    return {
-      kind: "refused",
-      reason: "server-unknown",
-      message: `Launcher ${candidate.version} names server ${candidate.server.tag}, which is not a version. It is not offered.`,
-    };
-  }
-  if (order < 0) {
-    return {
-      kind: "refused",
-      reason: "server-downgrade",
-      message: `Launcher ${candidate.version} bundles server ${candidate.server.tag}, older than your ${input.currentServerTag}. Older servers refuse saves a newer one has upgraded, so it is not offered.`,
-    };
+  const changes: ServerChange[] = [];
+  for (const game of input.games) {
+    const server = candidate.servers[game.id] ?? null;
+    if (!server) {
+      return {
+        kind: "refused",
+        reason: "server-unknown",
+        message: `Launcher ${candidate.version} does not say which ${game.name} server it bundles, so it is not offered. Your saves stay as they are.`,
+      };
+    }
+    const order = compareVersions(server.tag, game.serverTag);
+    if (order === null) {
+      return {
+        kind: "refused",
+        reason: "server-unknown",
+        message: `Launcher ${candidate.version} names ${game.name} server ${server.tag}, which is not a version. It is not offered.`,
+      };
+    }
+    if (order < 0) {
+      return {
+        kind: "refused",
+        reason: "server-downgrade",
+        message: `Launcher ${candidate.version} bundles ${game.name} server ${server.tag}, older than your ${game.serverTag}. Older servers refuse saves a newer one has upgraded, so it is not offered.`,
+      };
+    }
+    if (order > 0) {
+      changes.push({ game: game.id, name: game.name, from: game.serverTag, to: server.tag });
+    }
   }
   return {
     kind: "offer",
-    serverChanges: order > 0,
+    serverChanges: changes.length > 0,
+    changes,
     skipped: input.skippedVersion === candidate.version,
   };
 }
 
-export type Gate =
-  | { allowed: true }
-  | {
-      allowed: false;
-      reason: "window-session" | "live-session" | "unverified-session";
-      message: string;
-    };
-
-/** Whether an update may install now. */
-export function installGate(activity: Activity): Gate {
-  if (activity.window_session) {
-    return {
-      allowed: false,
-      reason: "window-session",
-      message:
-        "The update waits: a session you started here is still running. It installs once you stop playing.",
-    };
-  }
-  if (activity.cli.kind === "ok") {
-    if (LIVE.has(activity.cli.state)) {
-      return {
-        allowed: false,
-        reason: "live-session",
-        message: `The update waits: a session is running (${activity.cli.state}), and installing would replace the server under your game. It installs once the session ends.`,
-      };
-    }
-    return { allowed: true };
-  }
-  const recorded = activity.recorded;
-  if (recorded.kind === "session" && LIVE.has(recorded.state) && recorded.lock_held !== false) {
-    return {
-      allowed: false,
-      reason: "unverified-session",
-      message: `The update waits: the server could not be asked (${activity.cli.message}) and the last session is recorded as ${recorded.state}. Stop that session, or make sure no Afterhours window or process is left, then try again.`,
-    };
-  }
-  return { allowed: true };
+/** The first game that says no decides; with none, the update may install. */
+export function firstRefusal(gates: readonly Gate[]): Gate {
+  return gates.find((gate) => !gate.allowed) ?? { allowed: true };
 }
 
-export interface BackupPlan {
-  required: boolean;
-  from: string;
-  to: string;
+export type { Gate };
+
+/** "server v0.5.0", or each game's by name when there are several; "" with none. */
+export function bundledLine(games: readonly BundledGame[]): string {
+  const known = games.filter((game) => game.serverTag);
+  if (known.length === 1) return `server ${known[0]!.serverTag}`;
+  return known.map((game) => `${game.name} server ${game.serverTag}`).join(", ");
 }
 
-/** Copy saves before any update whose bundled server differs from ours. */
-export function backupPlan(currentServerTag: string, server: CandidateServer): BackupPlan {
-  return {
-    required: compareVersions(server.tag, currentServerTag) !== 0,
-    from: currentServerTag,
-    to: server.tag,
-  };
+/**
+ * What an offered update does to the bundled servers, in a sentence: short
+ * for the banner, fuller for Settings. `null` when there is nothing to say.
+ */
+export function serverLine(
+  offer: Offer | null,
+  games: readonly BundledGame[],
+  short: boolean,
+): string | null {
+  if (offer?.kind !== "offer" || games.length === 0) return null;
+  const single = games.length === 1;
+  if (offer.changes.length === 0) {
+    const same = single ? `the same server, ${games[0]!.serverTag}` : "the same servers";
+    return short ? `${same[4]!.toUpperCase()}${same.slice(5)}.` : `Bundles ${same}.`;
+  }
+  const saves = short
+    ? "Your saves are copied first."
+    : "Your saves are copied to the data folder's backups first.";
+  const parts = offer.changes.map((change) => {
+    const server = single ? "server" : `${change.name} server`;
+    return short
+      ? `${server} ${change.from} → ${change.to}`
+      : `${server} ${change.to} (you have ${change.from})`;
+  });
+  const line = short ? parts.join("; ") : `Bundles ${parts.join(" and ")}`;
+  return `${line[0]!.toUpperCase()}${line.slice(1)}. ${saves}`;
 }
 
 export type Step = "nothing" | "banner" | "install" | "wait";
@@ -206,10 +236,4 @@ export function effectiveMode(mode: UpdateMode, canInstall: boolean): UpdateMode
 
 export function backgroundChecks(mode: UpdateMode): boolean {
   return mode !== "off";
-}
-
-/** Shown once after an update changed the bundled server, until the next start. */
-export function serverChangeNotice(lastTag: string | null, currentTag: string): string | null {
-  if (!lastTag || compareVersions(lastTag, currentTag) === 0) return null;
-  return `The server is now ${currentTag} (was ${lastTag}). Your next start may rebuild the game content cache, which can take a few minutes.`;
 }

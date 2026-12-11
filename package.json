@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "games": "node scripts/games.mjs",
     "tokens": "node scripts/tokens.mjs",
     "types": "node scripts/gen-types.mjs",
     "sidecar": "node scripts/server-pin.mjs fetch",

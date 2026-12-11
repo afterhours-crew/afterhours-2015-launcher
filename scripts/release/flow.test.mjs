@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatPin } from "../lib/pin.mjs";
 import { launcherVersions, versionProblems } from "../lib/release.mjs";
-import { findNotes, mergedPulls, prepareRelease, selectTag } from "./flow.mjs";
+import { findNotes, mergedPulls, prepareRelease, releasePin, selectTag } from "./flow.mjs";
 import { extractNotes, releaseBody } from "./plan.mjs";
 
 const REPO = "afterhours-crew/afterhours-2015-launcher";
@@ -493,5 +493,51 @@ describe("the draft's notes", () => {
     const { state, deps } = repository({ failApi: /commits/ });
     expect((await findNotes(deps, { commit })).source).toBe("default");
     expect(state.warnings).toHaveLength(1);
+  });
+});
+
+describe("the server a release names", () => {
+  const reader = (files) => (path) => {
+    if (!(path in files)) throw new Error(`no ${path}`);
+    return files[path];
+  };
+  const server = '{"server": {"file": "RacerServer.exe", "notices": []}}';
+  const listOf = (...ids) => JSON.stringify({ games: ids.map((id) => ({ id, components: [] })) });
+
+  it("is the first listed game's that bundles one", () => {
+    const read = reader({
+      "games/games.json": listOf("menu", "racer", "kart"),
+      "games/menu/game.json": "{}",
+      "games/racer/game.json": server,
+      "games/racer/server-pin.json": pin("v0.4.1"),
+      "games/kart/game.json": server,
+      "games/kart/server-pin.json": pin("v1.2.0"),
+    });
+    expect(releasePin(read).tag).toBe("v0.4.1");
+  });
+
+  it("is the one pin at the root in a revision from before games had folders", () => {
+    expect(releasePin(reader({ "server-pin.json": pin("v0.4.0") })).tag).toBe("v0.4.0");
+  });
+
+  it("is refused when the list is damaged or no game bundles a server", () => {
+    expect(() => releasePin(reader({ "games/games.json": "{" }))).toThrow(/not JSON/);
+    expect(() =>
+      releasePin(reader({ "games/games.json": listOf("menu"), "games/menu/game.json": "{}" })),
+    ).toThrow(/no server to name/);
+    expect(() => releasePin(reader({}))).toThrow(/no server-pin.json/);
+  });
+
+  it("compares a release from the new layout with a base tag from the old one", async () => {
+    const { deps } = repository({
+      working: {
+        ...versionFiles("0.1.2"),
+        "games/games.json": listOf("racer"),
+        "games/racer/game.json": server,
+        "games/racer/server-pin.json": pin("v0.4.1"),
+      },
+    });
+    const prepared = await prepareRelease(deps, {});
+    expect(prepared.title).toContain("bundle server v0.4.1");
   });
 });

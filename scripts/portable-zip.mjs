@@ -2,8 +2,8 @@
 //
 //   node scripts/portable-zip.mjs --exe <launcher.exe> --out <folder>
 //
-// Run `pnpm sidecar` first: the ZIP takes the verified server from
-// src-tauri/binaries and checks it against server-pin.json again. Prints
+// Run `pnpm sidecar` first: the ZIP takes each game's verified server from
+// src-tauri/binaries and checks it against the game's pin again. Prints
 // the ZIP's path last, then nothing else. Windows only: the ZIP is made
 // with the system's tar.exe.
 import {
@@ -18,7 +18,9 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { BUNDLED_SERVER_STEM, PIN_FILE, parsePin, sha256, SIDECAR_TARGET } from "./lib/pin.mjs";
+import { readGames } from "./games.mjs";
+import { pinPath } from "./lib/games.mjs";
+import { parsePin, sha256 } from "./lib/pin.mjs";
 import { portableLayout, zipName } from "./lib/portable.mjs";
 import { previewPortableLayout } from "./lib/preview-package.mjs";
 
@@ -35,7 +37,9 @@ try {
   if (!exe || !out) throw new Error("usage: portable-zip.mjs --exe <launcher.exe> --out <folder>");
   if (process.platform !== "win32") throw new Error("The no-install ZIP is built on Windows.");
   const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-  const pin = parsePin(readFileSync(join(root, PIN_FILE), "utf8"));
+  const games = readGames(root)
+    .filter((game) => game.server)
+    .map((game) => ({ ...game, pin: parsePin(readFileSync(pinPath(root, game.id), "utf8")) }));
   const preview = option("--preview-input");
   let layout;
   let provenance;
@@ -44,8 +48,21 @@ try {
     const info = JSON.parse(
       readFileSync(join(input, "build-info.json"), "utf8").replace(/^\uFEFF/, ""),
     );
-    const bytes = readFileSync(join(input, `${BUNDLED_SERVER_STEM}-${SIDECAR_TARGET}.exe`));
-    layout = previewPortableLayout({ root, exe: resolve(exe), input, info, bytes });
+    // The game the preview input was prepared for (preview-package.mjs).
+    const prepared = JSON.parse(readFileSync(join(resolve(preview), "preview-input.json"), "utf8"));
+    const game = games.find((g) => g.id === prepared.game);
+    if (!game) throw new Error("The preview input names no listed game with a server.");
+    const bytes = readFileSync(join(input, game.server.file));
+    layout = previewPortableLayout({
+      root,
+      exe: resolve(exe),
+      input,
+      info,
+      bytes,
+      id: game.id,
+      server: game.server,
+      repository: game.pin.repository,
+    });
     const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
     if (git("status", "--porcelain", "--untracked-files=normal")) {
       throw new Error("Preview delivery requires a clean committed launcher checkout.");
@@ -59,7 +76,7 @@ try {
       game_validation: "pending",
     };
   } else {
-    layout = portableLayout({ root, exe: resolve(exe), pin });
+    layout = portableLayout({ root, exe: resolve(exe), games });
   }
   const stage = join(resolve(out), "stage");
   if (preview && existsSync(resolve(out))) throw new Error("Choose a new preview output folder.");

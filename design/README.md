@@ -47,7 +47,7 @@ first run (H10). The rules, which apply to every screen:
   never folded away, start unchecked in a report, and Logs warns "Check
   before you share". "Hide my user name" (on by default) puts %USERNAME% in
   place of the Windows user name in everything the launcher copies
-  (`src/lib/state/privacy.ts`).
+  (`games/nfs16/window/state/privacy.ts`).
 - One accent button per screen: Play, Connect or Next, in the game logo's
   blue (`play`). The Afterhours mark keeps its own orange (`brand`).
 - **Window buttons stay apart from the profile.** Minimize, Maximize (Restore
@@ -112,4 +112,4 @@ the 1280 × 800 window; the selection ring is `--ring` (app.css).
 Games and their words are pure functions in `src/lib/state/games.ts`, tested
 in `games.test.ts`; which games are added and their icons live in
 `src/lib/state/library.svelte.ts`; the icon is read by `game_icon`
-(`src-tauri/src/icon.rs`).
+(`games/nfs16/backend/icon.rs`).

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import garage from "$lib/../assets/backdrops/garage-home.jpg";
-  // Behind every view. A game's views sit on its garage photo, with a heavy
+  // Behind every view. A game's views sit on its art (GameModule.art), with a heavy
   // flat dim (`dim`) where panels need to read; the setup darkens toward the
   // edges (`radial`).
   //
@@ -15,7 +14,7 @@
     side = false,
     ambient = false,
     band = false,
-    art = "garage",
+    art = null,
     tint = null,
     hub = false,
   }: {
@@ -26,12 +25,20 @@
     ambient?: boolean;
     /** A game's page: its art only in a band across the top, slate below. */
     band?: boolean;
-    art?: "garage" | null;
+    /** The game's art, a picture's address; none leaves the floor. */
+    art?: string | null;
     /** "r,g,b": a glow in the selected game's colour. */
     tint?: string | null;
     /** A game's hub is open on the home: darken toward the bottom. */
     hub?: boolean;
   } = $props();
+
+  // The picture stays in place while it fades out, after the art is gone.
+  // svelte-ignore state_referenced_locally
+  let photo = $state(art);
+  $effect(() => {
+    if (art) photo = art;
+  });
 </script>
 
 <div class="backdrop" class:band aria-hidden="true">
@@ -43,7 +50,11 @@
       <span class="sweep"></span>
     </div>
   {/if}
-  <div class="photo" class:shown={art === "garage"} style:background-image="url({garage})"></div>
+  <div
+    class="photo"
+    class:shown={art !== null}
+    style:background-image={photo ? `url(${photo})` : undefined}
+  ></div>
   {#if tint}<div class="glow" style="--tint: {tint}"></div>{/if}
   <div class="shade" class:dim class:radial class:side></div>
   <div class="hub-shade" class:shown={hub}></div>

@@ -2,27 +2,30 @@
 // banner, automatic installs, waiting for sessions to end, and the save
 // backup before a server change. Every check is bounded and fails quietly
 // unless the user asked for it; nothing here ever blocks Play, except the
-// few seconds of the install itself, when the app is about to close.
+// few seconds of the install itself, when the app is about to close. What
+// it knows of a game's server it asks the game (GameModule.updates).
 
-import { api, checkForUpdate, inTauri, openUrl, type FoundUpdate } from "$lib/api/tauri";
+import { checkForUpdate, inTauri, openUrl, type FoundUpdate } from "$lib/api/tauri";
 import type { BackupReport, UpdateMode } from "$lib/api/types";
-import { session } from "./session.svelte";
+import type { GameModule } from "$lib/games/module";
+import { launcher } from "./launcher.svelte";
 import {
   CHECK_INTERVAL_MS,
   CHECK_TIMEOUT_MS,
   FIRST_CHECK_DELAY_MS,
   WAIT_RETRY_MS,
   backgroundChecks,
-  backupPlan,
-  candidateServer,
+  candidateServers,
   downloadPage,
   effectiveMode,
   evaluateCandidate,
-  installGate,
+  firstRefusal,
   nextStep,
+  type BundledGame,
   type Candidate,
   type Gate,
   type Offer,
+  type ServerChange,
   type Step,
 } from "./updates";
 
@@ -50,7 +53,8 @@ export class Updater {
   message = $state<string | null>(null);
   checkedAt = $state<Date | null>(null);
   progress = $state<{ downloaded: number; total: number | null } | null>(null);
-  backup = $state<BackupReport | null>(null);
+  /** Each game's saves copied before its server changed, with the game's name. */
+  backups = $state<{ name: string; report: BackupReport }[]>([]);
   /** Later: no banner for this candidate until the next check the user asks for. */
   dismissed = $state(false);
   /** A no-install copy opened the download page of this candidate. */
@@ -62,6 +66,21 @@ export class Updater {
   private checkTimer: ReturnType<typeof setTimeout> | null = null;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
+  private games: readonly GameModule[] = [];
+
+  /** The games this build bundles servers for (main.ts, from the registry). */
+  use(games: readonly GameModule[]): void {
+    this.games = games;
+  }
+
+  /** The games with a bundled server, and the version each has now. */
+  get bundled(): BundledGame[] {
+    return this.games.flatMap((game) =>
+      game.updates
+        ? [{ id: game.id, name: game.name, serverTag: game.updates.serverTag() ?? "" }]
+        : [],
+    );
+  }
 
   get busy(): boolean {
     return ["checking", "downloading", "installing"].includes(this.phase);
@@ -72,7 +91,7 @@ export class Updater {
    * cannot: it offers the new version's download page instead.
    */
   get canInstall(): boolean {
-    return !(session.info?.updater.portable ?? false);
+    return !(launcher.info?.updater.portable ?? false);
   }
 
   /** Play is held only while the installer is about to take over. */
@@ -103,7 +122,7 @@ export class Updater {
   }
 
   private async background(): Promise<void> {
-    if (backgroundChecks(session.settings.updates.mode) && !this.busy && !this.wantInstall) {
+    if (backgroundChecks(launcher.settings.updates.mode) && !this.busy && !this.wantInstall) {
       await this.check(false);
     }
     this.scheduleCheck(CHECK_INTERVAL_MS);
@@ -128,18 +147,21 @@ export class Updater {
         this.reset("current");
         return;
       }
-      const info = session.info;
+      const games = this.bundled;
       this.candidate = {
         version: found.version,
         notes: found.notes,
         date: found.date,
-        server: candidateServer(found.rawJson),
+        servers: candidateServers(
+          found.rawJson,
+          games.map((game) => game.id),
+        ),
       };
       this.offer = evaluateCandidate({
-        currentVersion: info?.launcher_version ?? found.currentVersion,
-        currentServerTag: info?.server.pinned_tag ?? "",
+        currentVersion: launcher.info?.launcher_version ?? found.currentVersion,
+        games,
         candidate: this.candidate,
-        skippedVersion: session.settings.updates.skipped_version,
+        skippedVersion: launcher.settings.updates.skipped_version,
       });
       if (this.offer.kind === "refused") {
         this.phase = "refused";
@@ -169,21 +191,37 @@ export class Updater {
     this.wantInstall = false;
   }
 
+  /** Every added game with a server is asked; the first that says no decides. */
   private async readGate(): Promise<Gate> {
-    try {
-      return installGate(await api.sessionActivity());
-    } catch (e) {
-      return {
-        allowed: false,
-        reason: "unverified-session",
-        message: `The update waits: could not check for a running session (${text(e)}).`,
-      };
+    const gates: Gate[] = [];
+    for (const game of this.games) {
+      if (!game.updates || !game.added) continue;
+      try {
+        gates.push(await game.updates.gate());
+      } catch (e) {
+        gates.push({
+          allowed: false,
+          reason: "unverified-session",
+          message: `The update waits: could not check ${game.name} for a running session (${text(e)}).`,
+        });
+      }
+    }
+    return firstRefusal(gates);
+  }
+
+  /** Copy the saves of each added game whose server the update changes. */
+  private async backUp(changes: readonly ServerChange[]): Promise<void> {
+    for (const change of changes) {
+      const game = this.games.find((g) => g.id === change.game);
+      if (!game?.updates || !game.added) continue;
+      const report = await game.updates.backup(change.from, change.to);
+      this.backups = [...this.backups, { name: game.name, report }];
     }
   }
 
   private async decide(manual: boolean): Promise<void> {
     if (!this.offer) return;
-    const mode = effectiveMode(session.settings.updates.mode, this.canInstall);
+    const mode = effectiveMode(launcher.settings.updates.mode, this.canInstall);
     if (mode === "auto") this.gate = await this.readGate();
     this.step = nextStep({
       mode,
@@ -212,12 +250,12 @@ export class Updater {
    */
   async install(): Promise<void> {
     if (!this.canInstall) return;
-    if (!this.found || this.offer?.kind !== "offer" || !this.candidate?.server) return;
+    if (!this.found || this.offer?.kind !== "offer") return;
     if (this.phase === "downloading" || this.phase === "installing") return;
     this.wantInstall = true;
     this.step = "banner";
     const found = this.found;
-    const server = this.candidate.server;
+    const changes = this.offer.changes;
     try {
       if (!this.downloaded) {
         this.phase = "downloading";
@@ -231,15 +269,12 @@ export class Updater {
         this.waitForSession();
         return;
       }
-      const plan = backupPlan(session.serverTag ?? "", server);
-      if (plan.required) {
-        try {
-          this.backup = await api.backupSaves(plan.from, plan.to);
-        } catch (e) {
-          this.phase = "error";
-          this.message = `Your saves could not be copied, so the update did not install: ${text(e)}`;
-          return;
-        }
+      try {
+        await this.backUp(changes);
+      } catch (e) {
+        this.phase = "error";
+        this.message = `Your saves could not be copied, so the update did not install: ${text(e)}`;
+        return;
       }
       await found.install();
     } catch (e) {
@@ -256,19 +291,19 @@ export class Updater {
    * while a session runs. Replacing the files is then the user's.
    */
   async download(): Promise<void> {
-    if (this.canInstall || this.offer?.kind !== "offer" || !this.candidate?.server) return;
+    if (this.canInstall || this.offer?.kind !== "offer" || !this.candidate) return;
     const page = downloadPage(this.candidate.version);
     if (!page) return;
-    const plan = backupPlan(session.serverTag ?? "", this.candidate.server);
-    if (plan.required) {
+    const changes = this.offer.changes;
+    if (changes.length > 0) {
       const gate = await this.readGate();
       if (!gate.allowed) {
         this.phase = "error";
-        this.message = `Stop your session first: your saves are copied before you download a launcher with server ${plan.to}.`;
+        this.message = `Stop your session first: your saves are copied before you download a launcher with ${changes.map((c) => `${c.name} server ${c.to}`).join(" and ")}.`;
         return;
       }
       try {
-        this.backup = await api.backupSaves(plan.from, plan.to);
+        await this.backUp(changes);
       } catch (e) {
         this.phase = "error";
         this.message = `Your saves could not be copied, so the download page was not opened: ${text(e)}`;
@@ -297,15 +332,15 @@ export class Updater {
 
   async skip(): Promise<void> {
     if (!this.candidate) return;
-    await session.save({
-      updates: { ...session.settings.updates, skipped_version: this.candidate.version },
+    await launcher.save({
+      updates: { ...launcher.settings.updates, skipped_version: this.candidate.version },
     });
     this.later();
     if (this.offer?.kind === "offer") this.offer = { ...this.offer, skipped: true };
   }
 
   async setMode(mode: UpdateMode): Promise<void> {
-    await session.save({ updates: { ...session.settings.updates, mode } });
+    await launcher.save({ updates: { ...launcher.settings.updates, mode } });
     if (mode === "auto" && this.phase === "available") await this.decide(false);
   }
 }

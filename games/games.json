@@ -1,0 +1,15 @@
+{
+  "games": [
+    {
+      "id": "nfs16",
+      "components": [
+        {
+          "id": "server",
+          "name": "Server",
+          "releases": "https://api.github.com/repos/afterhours-crew/afterhours-2015/releases/latest",
+          "public_key": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdCMEJDQUIwQzk4QkE2RTMKUldUanBvdkpzTW9MZTQ2SXFLT1FvVjRKSkVURUFuZ21WUVZxQW44bWREejhzcFpSUlZMeTlpcXQK"
+        }
+      ]
+    }
+  ]
+}

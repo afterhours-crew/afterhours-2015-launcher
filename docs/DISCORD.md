@@ -11,7 +11,7 @@ image. The application avatar and invite cover are separate portal fields.
 
 ## State and privacy
 
-`src-tauri/src/discord.rs` reads only the canonical local `status --json` command,
+`games/nfs16/backend/discord.rs` reads only the canonical local `status --json` command,
 with the selected local data folder, every five seconds after the preceding read
 finishes. The existing command has a ten-second deadline and 1 MiB output bound.
 No save is read or written by this integration. It never queries the selected

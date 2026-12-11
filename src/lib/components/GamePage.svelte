@@ -1,38 +1,34 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { featureReady } from "$lib/state/capabilities";
-  import { type Game, type GameState } from "$lib/state/games";
-  import type { LaunchBarModel, PlayAction } from "$lib/state/launchbar";
-  import { navItems, type View } from "$lib/state/routes";
-  import { session } from "$lib/state/session.svelte";
+  import type { ShownGame } from "$lib/state/games";
   import SideMenu from "$lib/console/SideMenu.svelte";
   import { navScope } from "$lib/console/focus";
 
   // A game's own page. The game's art fills the window behind a dark glass;
   // on the left the game's tile, its name and a menu of everything that
-  // belongs to it; beside them the chosen section, from the top of the page
-  // to the bottom, scrolling. (Its numbers are on the home's tile.) Escape
-  // goes back to the games and P plays, as the key hints say (App.svelte).
+  // belongs to it (the game module's sections); beside them the chosen
+  // section, from the top of the page to the bottom, scrolling. (Its numbers
+  // are on the home's tile.) Escape goes back to the games and P plays, as
+  // the key hints say (App.svelte).
   let {
     game,
-    icon,
-    view,
-    model,
-    onPlay,
-    onNavigate,
+    section,
+    onSection,
+    onBack,
     children,
   }: {
-    game: Game & { state: GameState };
-    icon: string | null;
-    view: View;
-    model: LaunchBarModel;
-    onPlay: (action: PlayAction) => void;
-    onNavigate: (view: View) => void;
+    game: ShownGame;
+    /** The open section's id. */
+    section: string | null;
+    onSection: (id: string) => void;
+    onBack: () => void;
     children: Snippet;
   } = $props();
 
-  let items = $derived(navItems((feature) => featureReady(session.info?.server, feature)));
-  let section = $derived(items.find((item) => item.id === view) ?? items[0]!);
+  let items = $derived(
+    game.sections.map((s) => ({ id: s.id, label: s.label, upcoming: s.upcoming?.() ?? false })),
+  );
+  let open = $derived(items.find((item) => item.id === section) ?? items[0]!);
 
   function typing(target: EventTarget | null): boolean {
     const el = target as HTMLElement | null;
@@ -43,18 +39,17 @@
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (typing(event.target)) return;
     // Circle (Escape) goes back through the focus engine's scope.
-    if (event.key.toLowerCase() === "p" && model.play.action && !model.play.disabled) {
-      onPlay(model.play.action);
-    }
+    if (event.key.toLowerCase() === "p" && !game.play.disabled) game.play.run();
   }
 </script>
 
 <svelte:window onkeydown={keydown} />
 
-<div class="page" style="--tint: {game.tint}" use:navScope={{ onBack: () => onNavigate("home") }}>
+<div class="page" style="--tint: {game.tint}" use:navScope={{ onBack }}>
   <div class="side">
-    <div class="cover" class:has-icon={icon !== null} aria-hidden="true">
-      {#if icon}<img src={icon} alt="" />{:else}<span class="short">{game.short}</span>{/if}
+    <div class="cover" class:has-icon={game.icon !== null} aria-hidden="true">
+      {#if game.icon}<img src={game.icon} alt="" />{:else}<span class="short">{game.short}</span
+        >{/if}
     </div>
     <div class="name">
       <h1>{game.name}</h1>
@@ -62,11 +57,11 @@
     </div>
     <div class="menu">
       <SideMenu
-        items={items.map((i) => ({ id: i.id, label: i.label, upcoming: i.upcoming }))}
-        value={view}
+        {items}
+        value={open.id}
         label="{game.name} sections"
         look="ring"
-        onselect={(id) => onNavigate(id)}
+        onselect={(id) => onSection(id)}
       />
     </div>
   </div>
@@ -74,7 +69,7 @@
        beside it says which one it is. -->
   <section
     class="content ps-compact"
-    aria-label="{section.label} · {game.name}"
+    aria-label="{open.label} · {game.name}"
     data-nav-group
     data-nav-first
   >

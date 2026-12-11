@@ -1,7 +1,8 @@
 This preview of the Afterhours launcher runs without installing.
 
-Run Afterhours2015Launcher.exe. Keep Afterhours2015Server.exe and portable.txt
-beside it. The launcher prefers this server over any legacy Afterhours.exe.
+Run Afterhours2015Launcher.exe. Keep portable.txt and the "games" folder
+beside it: the server is games\nfs16\server\Afterhours2015Server.exe. The
+launcher prefers this server over one an earlier version left beside it.
 
 This preview has automatic updates disabled and no release update endpoint.
 Close it before replacing its files with a newer preview package.

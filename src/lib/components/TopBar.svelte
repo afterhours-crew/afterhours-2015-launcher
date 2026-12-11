@@ -1,6 +1,6 @@
 <script lang="ts">
   import IconDownload from "@tabler/icons-svelte/icons/download";
-  import type { Section, View } from "$lib/state/routes";
+  import type { SettingsPage } from "$lib/state/routes";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
@@ -8,16 +8,22 @@
   // language: the Afterhours mark and name on the left (where a console puts
   // its user; the driver belongs to the game), the time on the right, then
   // the window's own buttons. Settings and About are on the home's row
-  // (its Settings tile), so the middle holds only the update icon, and only
-  // while an update waits.
+  // (its Settings tile), so the middle holds one icon, and only while there
+  // is something to it: Downloads, as the console's, with its dot, when an
+  // update can be had or is under way. The keys and a controller reach it
+  // with Up from a screen's top edge (`data-nav-top`, console/focus.ts) and
+  // leave it with Down.
   let {
     onNavigate,
-    updateReady = false,
+    onDownloads,
+    waiting = false,
     bare = false,
   }: {
-    onNavigate: (view: View, section?: Section | null) => void;
-    /** A launcher update is downloaded and waits on Settings → Updates. */
-    updateReady?: boolean;
+    onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
+    /** Open Downloads (components/Downloads.svelte). */
+    onDownloads: () => void;
+    /** Something in Downloads waits: an update that can be had or is under way. */
+    waiting?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */
     bare?: boolean;
   } = $props();
@@ -41,15 +47,17 @@
   {/if}
 
   <div class="icons">
-    {#if updateReady}
+    {#if waiting}
       <button
         type="button"
         class="icon"
-        aria-label="Update ready"
-        onclick={() => onNavigate("settings", "updates")}
+        data-nav-top
+        aria-haspopup="dialog"
+        aria-label="Downloads, an update is ready"
+        onclick={onDownloads}
       >
         <IconDownload size={19} stroke={2.4} aria-hidden="true" />
-        <span class="tip" aria-hidden="true">Update Ready</span>
+        <span class="tip" aria-hidden="true">Downloads</span>
         <span class="ping" aria-hidden="true"></span>
       </button>
     {/if}
@@ -108,6 +116,14 @@
   .icon:hover {
     background: var(--hover);
   }
+  /* Highlighted with the keys or a controller: the console's ring, on
+     :focus as the kit's items are (a controller moves the highlight
+     without the browser calling it keyboard focus). */
+  .icon:focus {
+    outline: none;
+    background: var(--ps-focus-fill, rgba(255, 255, 255, 0.07));
+    box-shadow: 0 0 0 1.5px var(--ps-focus-line, rgba(255, 255, 255, 0.5));
+  }
   /* The console names a top-row icon in a small label under it while it
      is pointed at, in place of a tooltip. */
   .tip {
@@ -128,7 +144,7 @@
       transform 160ms ease-out;
   }
   .icon:hover .tip,
-  .icon:focus-visible .tip {
+  .icon:focus .tip {
     opacity: 1;
     transform: translate(-50%, 0);
     transition-delay: 250ms;

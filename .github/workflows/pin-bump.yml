@@ -1,9 +1,9 @@
 name: Server pin bump
 
 # Hourly, or by hand: if afterhours-crew/afterhours-2015 has published a
-# release newer than server-pin.json, open the release pull request that moves
+# release newer than the game's pin (games/<id>/server-pin.json), open the release pull request that moves
 # the pin, takes the schemas attached to that release, regenerates
-# src/lib/api/generated and sets the next launcher version (the patch, or the
+# the game's generated types and sets the next launcher version (the patch, or the
 # minor when launcher changes are waiting; RELEASING.md). Its description
 # holds the draft notes. A person approves its CI run, which runs the new
 # Afterhours.exe's JSON commands against the schemas, then reviews and merges;
@@ -72,7 +72,7 @@ jobs:
         run: |
           node scripts/server-pin.mjs bump "$TAG" --summary "$RUNNER_TEMP/pin.md"
           pnpm types
-          pnpm exec prettier --write server-pin.json schemas src/lib/api/generated
+          pnpm exec prettier --write games
           node scripts/release/cli.mjs prepare --for-pin --pin-summary "$RUNNER_TEMP/pin.md" --body "$RUNNER_TEMP/pr-body.md"
           node scripts/versions.mjs
           cat "$RUNNER_TEMP/pr-body.md" >> "$GITHUB_STEP_SUMMARY"
@@ -90,7 +90,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add server-pin.json schemas src/lib/api/generated \
+          git add games \
             package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
           git commit -m "$TITLE"
           git push origin "$BRANCH"

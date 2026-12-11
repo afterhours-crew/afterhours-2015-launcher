@@ -1,0 +1,252 @@
+# Game modules
+
+The launcher is a shell plus one module per game. A game owns everything
+about itself: its screens, its hub, its settings, its backend code and its
+server. The shell knows no game by name.
+
+## The one entry point
+
+`games/games.json` lists the games this launcher is built with, and for
+each game its components: the parts of it that are published and updated on
+their own, such as its server.
+
+```json
+{
+  "games": [
+    {
+      "id": "nfs16",
+      "components": [
+        {
+          "id": "server",
+          "name": "Server",
+          "releases": "https://api.github.com/repos/afterhours-crew/afterhours-2015/releases/latest",
+          "public_key": "dW50cnVzdGVk…"
+        }
+      ]
+    }
+  ]
+}
+```
+
+A component says where its releases are described (`releases`: the whole
+address of its latest release, as GitHub's `releases/latest` answers it)
+and the minisign public key its own updates must be signed with
+(`public_key`). `null` means it has no updates of its own yet and only ever
+arrives with the launcher; the field is always written out. The address is
+https, or plain http to this PC only (`127.0.0.1`, `localhost`, `[::1]`),
+for a local host. Its files and its page are found from what that address
+answers, so the launcher names no host of its own: another host that
+answers the same way needs only its address here. A game that bundles a
+server lists it as the component `server`; its pin says which release is
+bundled, and the address where its own updates come from.
+
+The file is read where it is: the backend's build reads it, and the
+window's registry imports it. Nothing copies what it says.
+
+Everything else that has to know the list is derived from it by
+`pnpm games` and committed, as the design tokens and the generated types
+are. `pnpm games --check` (part of the checks before pushing, and of CI)
+fails when a derived file is stale; so does a test.
+
+| Derived file                        | What it holds                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------ |
+| `src/lib/games/registry.ts`         | The window's imports of each game's module                                     |
+| `src-tauri/src/games.rs`            | The backend's game modules and their registration                              |
+| `src-tauri/tests/games.rs`          | The tests each game runs against the built launcher                            |
+| `src-tauri/capabilities/games.json` | The window may call each game's backend and open its components' release pages |
+| `src-tauri/tauri.windows.conf.json` | Each game's server files in the installer                                      |
+
+To take a game out: remove its id from `games/games.json` and run
+`pnpm games`. Its folder can stay or go; nothing else refers to it.
+
+To add one: make its folder (below), add its id to the list, run
+`pnpm games`.
+
+## A game's folder
+
+```
+games/<id>/
+  game.json           what the build has to know: the server's file name
+                      beside the launcher and the notices that ship with it
+  server-pin.json     the server release this game bundles
+  schemas/            that server's JSON schemas
+  contract/           the check that the pinned server prints what the
+                      schemas say (`pnpm contract` runs each game's)
+  window/             the game's screens and logic (Svelte, TypeScript)
+    index.ts          exports `game`, a GameModule
+  backend/            the game's backend (Rust)
+    mod.rs            exports `ID`, `plugin()` and `entry()`
+    tests/mod.rs      its tests of the built launcher, if it has some
+```
+
+A game without a server of its own leaves `server` out of `game.json` and
+has no pin, schemas or contract check.
+
+Installed, and in the no-install ZIP, a game's files sit in the same shape
+beside the launcher:
+
+```
+<launcher folder>/
+  Afterhours2015Launcher.exe
+  games/<id>/server/      the game's server program and its notices
+```
+
+## Where the launcher keeps things
+
+Three places, each with one owner:
+
+```
+<launcher folder>/                   the program (the installer's; replaced by updates)
+  Afterhours2015Launcher.exe
+  games/<id>/server/                 a game's bundled server and its notices
+
+<local data>/Afterhours Launcher/    everything the launcher keeps
+  settings.json                      the launcher's settings; each game's under games.<id>
+  window.json                        the window's size and place
+  games/<id>/                        each game's own files (Need for Speed: servers.json,
+                                     servers/ logs) and its components' downloads
+    <component>/active.json, <tag>/
+  EBWebView/                         the webview's data (Windows)
+
+<a server's data folder>             the server's own (saves, backups); the
+                                     launcher reads it and backs saves up there
+```
+
+`<local data>` is `%LOCALAPPDATA%` on Windows, `~/Library/Application
+Support` on macOS and `~/.local/share` on Linux. The folder is named once,
+in tauri.conf.json (`app > appDirectoriesOverride`), so everything that
+asks Tauri for a config or data folder gets this one (`src-tauri/src/home.rs`).
+Taking a game out leaves its `games/<id>/` behind; nothing deletes it.
+
+Launchers before the one folder kept config in the roaming profile and data
+in the local one, each named after the identifier. Before the window
+starts, the launcher moves what they left into its folder, merging folder
+by folder; a file the new folder already has is kept and the old copy left
+where it was. The prologue preview has its own folder (`Afterhours Prologue
+Preview`), and its server data is under `games/nfs16/server-data` there.
+
+## What the shell provides, and what a game may use
+
+The shell is `src/` and `src-tauri/src/`: the console kit
+(`src/lib/console`), the home row, the game page frame, the router, the
+launcher's own settings and its updater. A game imports the kit and the
+shell's services through `$lib/…`, and its own files by relative path.
+
+The rule runs one way: **a game may import the shell; the shell never
+imports a game**, except through the generated registries. One game never
+imports another, and the shell's files name no game.
+`src/lib/games/boundary.test.ts` checks all three.
+
+## The window: GameModule
+
+`src/lib/games/module.ts` defines what a game gives the shell:
+
+- who it is: id, name, letters for its tile, place, blurb, colour, art, cover;
+- whether it is added and whether its game folder is still there;
+- its sections (the game page's side menu), each with its screen and, where
+  it has some, its pages;
+- its hub, its numbers on the home, its setup screen;
+- Play: a label, whether it can run now, and what running it does;
+- what it has to say (its notifications and prompts), and its rows on the
+  launcher's Settings;
+- what the launcher's updater must know (the bundled server's version,
+  whether an update may install now, and the copy of the saves made first);
+- its components on this PC: the version of each in use.
+
+## Downloads and a component's own updates
+
+A component with a `public_key` in `games/games.json` updates on its own,
+between launcher releases. One without a key only ever arrives with the
+launcher.
+
+**What is taken** (`src-tauri/src/components.rs`). The latest release its
+`releases` address describes, downloaded from the addresses its assets
+name, and only when all of this holds; anything else is an error that
+changes nothing:
+
+- its `SHA256SUMS.txt` carries a minisign signature
+  (`SHA256SUMS.txt.minisig`) made with the component's key;
+- its archive has the SHA-256 those sums list;
+- the program inside has the SHA-256 the archive's own `build-info.json`
+  records, which also names this release and a clean source tree;
+- it is newer than the version in use. Nothing ever goes back to an older
+  release, and a launcher that bundles a newer copy than the download wins
+  by itself.
+
+A release that passed is unpacked in the component's store
+(`<local data>/games/<id>/<component>/<tag>/`) and used once it is made the
+active one. The bundled copy stays where it is.
+
+**When** (`src/lib/state/components.svelte.ts`). The launcher looks for
+component updates in the background as it does for its own (shortly after
+it opens, then every six hours; never with updates Off). With Ask Me an
+update is offered; with Automatic it is installed when nothing is played.
+
+**How** (`src/lib/state/componentflow.ts`). Download and check; make sure no
+game runs (the game stops a server that only hosts, and starts it again
+afterwards); copy the saves; switch; take it into use. If the new release
+does not start, the one from before is used again. An update that has to
+wait keeps its download.
+
+**Where it shows.** The icon in the middle of the top row appears, with its
+dot, only while an update can be had or is under way, and opens Downloads
+(`src/lib/components/Downloads.svelte`; its rows are in
+`src/lib/state/downloads.ts`): the launcher and each game's components, a
+press to update, a bar under a row while it downloads, and the release's
+notes. A release's page opens only when its check named it, and the
+launcher opens it itself (`open_release_page`). A game's hub shows the same
+for its own components above Play
+(`src/lib/components/UpdateStrip.svelte`), with Update and Details. The keys
+and a controller reach the icon with Up from a screen's top edge
+(`data-nav-top`, `src/lib/console/focus.ts`).
+
+**What a component's publisher has to do.** Publish releases with the
+archive and `SHA256SUMS.txt` as now, and add `SHA256SUMS.txt.minisig`, a
+minisign signature of the sums (`minisign -S`, or `tauri signer sign` and
+the base64 it writes decoded). The public half goes in `games/games.json`
+as the component's `public_key`, as one base64 line or as Tauri writes it.
+The secret key never enters this repository. The server signs each release
+this way (its `tools/Sign-ReleaseSums.ps1`).
+
+**Watching it happen on this PC.** `scripts/dev/update-host.mjs` serves a
+folder over http on 127.0.0.1, throttled like a remote host. Put a
+component's releases there, point its `releases` at the host, and build:
+nothing else changes.
+
+**In the browser preview**, `?sample&update` makes up a newer release and
+"downloads" it over a few seconds, to look at all of this without one.
+
+## The backend: one plugin per game
+
+Each game's backend is a Tauri plugin named after its id, so the window
+calls `plugin:<id>|<command>`. The plugin keeps its own state, handles the
+window's close request for its own server, and owns its slice of the
+settings. The build gives the plugin permission for exactly the commands in
+its `tauri::generate_handler![…]` list, and hands it the release it pins as
+`GAME_<ID>_SERVER_REPOSITORY`, `_TAG`, `_SHA256` and `_FILE`.
+
+Command names share one name space across the launcher's crate, so a
+command of the launcher's core and one of a game cannot have the same Rust
+function name; the core's own say whose they are (`launcher_settings`).
+
+`settings.json` keeps the launcher's own settings at the top and each
+game's under `games.<id>`. A settings file from before game modules is read
+as Need for Speed's and rewritten in the new shape the next time that game
+saves; nothing is lost in between.
+
+## Servers
+
+Each game pins its own server release in `games/<id>/server-pin.json`
+(moved only by `scripts/server-pin.mjs bump`, with `--game <id>` once there
+are several) and carries that server's schemas. Fetching, the contract
+check, the generated types, the installer, the no-install ZIP and the
+update manifest all run per game, over the list in `games.json`. The update
+manifest names each game's server under `games.<id>.server`; the launcher
+refuses an update that does not name a server it bundles, or names an older
+one, and copies the saves of each game whose server changes.
+
+One thing still follows a single server: the release notes and the pin-bump
+automation (`scripts/release`, `pin-bump.yml`) name the server of the first
+listed game that bundles one. A second game with its own server needs its
+releases named in the notes as well; that wording is best settled when that
+server exists.
