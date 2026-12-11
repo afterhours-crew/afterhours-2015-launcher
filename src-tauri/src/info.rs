@@ -140,7 +140,7 @@ mod tests {
                 .map(|u| u.as_str())
                 .collect::<Vec<_>>(),
             [
-                "https://github.com/afterhours-crew/afterhours-2015-launcher/releases/latest/download/latest.json"
+                "https://github.com/afterhours-crew/afterhours-launcher/releases/latest/download/latest.json"
             ]
         );
         assert!(!parsed.dangerous_insecure_transport_protocol);

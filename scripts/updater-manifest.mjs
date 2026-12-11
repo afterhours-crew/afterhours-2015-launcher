@@ -14,7 +14,8 @@ import { pinPath } from "./lib/games.mjs";
 import { parsePin } from "./lib/pin.mjs";
 import { annotateManifest } from "./lib/release.mjs";
 
-const REPOSITORY = "afterhours-crew/afterhours-2015-launcher";
+// The release workflow names the repository it runs in; by hand, this one.
+const REPOSITORY = process.env.GITHUB_REPOSITORY || "afterhours-crew/afterhours-launcher";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const file = process.argv[2];
 if (!file) {
