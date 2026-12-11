@@ -75,21 +75,17 @@ fn main() {
             "cargo:rustc-env=GAME_{name}_SERVER_NOTICES={}",
             server.notices.join(",")
         );
-        let source = listed
+        // Its server is a component the list names: where its releases come
+        // from and their key are read from the list by the launcher
+        // (src/components/registry.rs). The pin says which release the
+        // window's types are made from.
+        if !listed
             .components
             .iter()
-            .find(|component| component.id == "server")
-            .unwrap_or_else(|| panic!("{} lists no server component for {id}.", pin::GAMES_FILE));
-        // Where its server comes from: downloaded at setup and updated on its
-        // own. The pin says which release the window's types are made from.
-        println!(
-            "cargo:rustc-env=GAME_{name}_SERVER_RELEASES={}",
-            source.releases
-        );
-        println!(
-            "cargo:rustc-env=GAME_{name}_SERVER_PUBLIC_KEY={}",
-            source.public_key.as_deref().unwrap_or("")
-        );
+            .any(|component| component.id == "server")
+        {
+            panic!("{} lists no server component for {id}.", pin::GAMES_FILE);
+        }
     }
 
     tauri_build::try_build(attributes).expect("failed to run tauri-build");

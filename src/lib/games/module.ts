@@ -76,65 +76,6 @@ export interface ComponentCheck {
   latest: ComponentRelease | null;
 }
 
-/**
- * A component as the game has it on this PC. A component the game's backend
- * can update on its own (src-tauri/src/components.rs) also says how; the
- * launcher's Downloads carries the update out (state/components.svelte.ts).
- */
-export interface GameComponent {
-  /** As in games/games.json. */
-  id: string;
-  /** The version in use, such as `v0.5.0`; `null` when not known. Reactive. */
-  version: () => string | null;
-  /** Look for a release newer than the one in use. */
-  check?: () => Promise<ComponentCheck>;
-  /** Download release `tag` and check it; it is not used yet. */
-  download?: (
-    tag: string,
-    onProgress: (downloaded: number, total: number | null) => void,
-  ) => Promise<void>;
-  /** Use the downloaded release `tag` from now on. */
-  activate?: (tag: string) => Promise<void>;
-  /** Go back to the version in use before the last switch. */
-  revert?: () => Promise<void>;
-  /** What is on this PC, for Settings → Components. */
-  info?: () => Promise<ComponentInfo>;
-  /** Show its folder in the launcher's folder. */
-  openFolder?: () => Promise<void>;
-  /** The game's own rows about it on Settings → Components, if any. */
-  Details?: Component;
-}
-
-/** How a component's release in use came to this PC. */
-export type ComponentOrigin = "downloaded" | "taken-over";
-
-/** What a component's store says, and what runs (src-tauri/src/components.rs). */
-export interface ComponentInfo {
-  details: {
-    /** The version in use; `null` while it is not installed. */
-    in_use: string | null;
-    origin: ComponentOrigin | null;
-    installed_utc: string | null;
-    /** The release in use before it, kept to go back to. */
-    previous: string | null;
-    /** The program in use. */
-    program: string | null;
-    folder: string;
-    /** It has a key, so it is downloaded and updated on its own. */
-    updatable: boolean;
-    /** The key its releases are signed with, as minisign names it. */
-    key_id: string | null;
-    /** The address its releases are described at. */
-    releases: string;
-  };
-  /**
-   * What runs now: the store's release (`downloaded`), a copy an earlier
-   * launcher left beside this one (`bundled`), or a development override.
-   */
-  running: { source: "downloaded" | "bundled" | "override"; path: string } | null;
-  error: string | null;
-}
-
 /** What the launcher's updater has to know about a game's bundled server. */
 export interface GameUpdates {
   /** The server version this build bundles for the game, such as `v0.5.0`. */
@@ -206,7 +147,14 @@ export interface GameModule {
    * The game's components on this PC, for the launcher's Downloads: the
    * ones games/games.json lists for it.
    */
-  components?: readonly GameComponent[];
+  /**
+   * The game's own rows about each of its components on Settings →
+   * Components, by component id. Everything else about a component (what
+   * it is, installing, updating, going back) is the launcher's, for every
+   * component games/games.json names for the game (docs/GAME-MODULES.md,
+   * "The component API").
+   */
+  componentDetails?: Readonly<Record<string, Component>>;
 
   /** Called once when the window opens: load what the game needs. */
   start: () => void | Promise<void>;

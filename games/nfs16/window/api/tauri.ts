@@ -24,7 +24,6 @@ import type {
   Status,
 } from "./types";
 import { gameInvoke, inTauri, onEvent, type Unlisten } from "$lib/api/tauri";
-import type { ComponentCheck, ComponentInfo } from "$lib/games/module";
 import { readStatusReport } from "../state/status";
 
 /** This game's backend plugin (games/nfs16/backend). */
@@ -100,15 +99,6 @@ export const api = {
   /** The game's server and folders on this PC. */
   info: () => invoke<GameInfo>("info"),
   /** Look for a release of the server newer than the one in use. */
-  componentCheck: () => invoke<ComponentCheck>("component_check"),
-  /** Download and check release `tag` of the server; it is not used yet. */
-  componentDownload: (tag: string) => invoke<void>("component_download", { tag }),
-  /** Use the downloaded release `tag` of the server from now on. */
-  componentActivate: (tag: string) => invoke<void>("component_activate", { tag }),
-  /** Go back to the server the launcher was built with. */
-  componentRevert: () => invoke<void>("component_revert"),
-  componentInfo: () => invoke<ComponentInfo>("component_info"),
-  componentOpenFolder: () => invoke<void>("component_open_folder"),
   /**
    * `profile --json` for the active save (the followed session API's
    * `/v1/profile`), or the account named.
@@ -192,19 +182,4 @@ export function statusFromResult(result: CliResult): Status | null {
 
 export function preflightFromResult(result: CliResult): Preflight | null {
   return result.kind === "ok" ? (result.value as Preflight) : null;
-}
-
-/** How far a download of one of this game's components is, while it runs. */
-export function onComponentProgress(
-  component: string,
-  handler: (downloaded: number, total: number | null) => void,
-): Promise<Unlisten> {
-  return onEvent<{ game: string; component: string; downloaded: number; total: number | null }>(
-    "component-progress",
-    (event) => {
-      if (event.game === "nfs16" && event.component === component) {
-        handler(event.downloaded, event.total);
-      }
-    },
-  );
 }

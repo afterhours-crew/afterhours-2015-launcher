@@ -28,7 +28,6 @@ use serde::Serialize;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::OnceLock,
 };
 
 /// Development override for the server executable.
@@ -45,19 +44,12 @@ pub const BUNDLED_FILE: &str = env!("GAME_NFS16_SERVER_FILE");
 const RELEASE_ASSET: &str = env!("GAME_NFS16_SERVER_ASSET");
 const RELEASE_EXECUTABLE: &str = env!("GAME_NFS16_SERVER_EXECUTABLE");
 const NOTICES: &str = env!("GAME_NFS16_SERVER_NOTICES");
-/// The key its own updates must be signed with, from `games/games.json`;
-/// empty while it only ever arrives with the launcher.
-const RELEASES: &str = env!("GAME_NFS16_SERVER_RELEASES");
-const PUBLIC_KEY: &str = env!("GAME_NFS16_SERVER_PUBLIC_KEY");
-
-/// The server as a component that can update on its own
-/// (`crate::components`).
-pub fn component() -> components::Component {
-    components::Component {
-        game: super::ID,
+/// How the server's release is packed, for the launcher's component API
+/// (`crate::components::registry`): the list names it, the launcher keeps
+/// it.
+pub fn package() -> components::registry::Package {
+    components::registry::Package {
         id: "server",
-        releases: RELEASES,
-        public_key: (!PUBLIC_KEY.is_empty()).then_some(PUBLIC_KEY),
         asset: RELEASE_ASSET,
         executable: RELEASE_EXECUTABLE,
         file: BUNDLED_FILE,
@@ -65,21 +57,9 @@ pub fn component() -> components::Component {
     }
 }
 
-/// Where downloaded releases of the server are kept, set when the plugin
-/// starts (the app's local data folder is only known then).
-static STORE: OnceLock<PathBuf> = OnceLock::new();
-
-pub fn set_store(local_data: &Path) {
-    let _ = STORE.set(components::store_dir(local_data, &component()));
-}
-
-pub fn store() -> Option<&'static Path> {
-    STORE.get().map(PathBuf::as_path)
-}
-
 /// The release in use, intact.
 fn downloaded() -> Option<components::Active> {
-    components::active(&component(), store()?)
+    components::registry::active(super::ID, "server")
 }
 
 /// The server version in use; `None` while it is not installed.
@@ -87,87 +67,70 @@ pub fn in_use_tag() -> Option<String> {
     downloaded().map(|active| active.tag)
 }
 
-/// A copy an earlier launcher shipped beside itself: the program, the
-/// folders its notices may be in, and what goes once it is taken over.
-struct Legacy {
-    program: PathBuf,
-    notices: Vec<PathBuf>,
-    remove: Vec<PathBuf>,
-}
-
-/// The copies earlier launchers left in `dir`, most recent layout first.
-fn legacy_copies(dir: &Path) -> Vec<Legacy> {
+/// The copies of the server earlier launchers left in `dir`, most recent
+/// layout first: `games\nfs16\server`, then beside the launcher as
+/// `Afterhours2015Server.exe` or v0.5.0's `Afterhours.exe`, with their notices
+/// in `afterhours-server`. Each may also be the pinned release's program.
+pub fn legacy_copies(dir: &Path) -> Vec<components::registry::Legacy> {
     let own = bundled_path(dir);
     let own_dir = own.parent().map(Path::to_path_buf).unwrap_or_default();
     let notices = dir.join("afterhours-server");
-    let beside = |name: String| Legacy {
-        program: dir.join(name),
-        notices: vec![notices.clone()],
-        remove: vec![notices.clone()],
+    let known = Some((PINNED_TAG.to_owned(), PINNED_SHA256.to_owned()));
+    let tidy = vec![dir.join("games").join(super::ID), dir.join("games")];
+    let beside = |name: String| components::registry::Legacy {
+        program: dir.join(&name),
+        notice_dirs: vec![notices.clone()],
+        remove: vec![dir.join(&name), notices.clone()],
+        tidy: Vec::new(),
+        known: known.clone(),
     };
-    let mut copies = vec![
-        Legacy {
+    vec![
+        components::registry::Legacy {
             program: own,
-            notices: vec![own_dir.clone()],
+            notice_dirs: vec![own_dir.clone()],
             remove: vec![own_dir],
+            tidy,
+            known: known.clone(),
         },
         beside(bundled_file_name()),
         beside(format!("Afterhours{}", std::env::consts::EXE_SUFFIX)),
-    ];
-    for copy in &mut copies[1..] {
-        copy.remove.insert(0, copy.program.clone());
-    }
-    copies
+    ]
 }
 
-/// Take over a copy of the server an earlier launcher shipped in `dir`:
-/// placed in the launcher's folder as a downloaded release, made the one in
-/// use (unless a newer one is), and removed from `dir`. One whose release
-/// cannot be told (no build record of this very program, and not the
-/// pinned release's program) stays where it is and still runs. `me` is this
-/// executable, which is never taken. What went wrong, for the log.
-fn adopt_from(dir: &Path, store: &Path, me: Option<&Path>) -> Vec<String> {
-    let mut problems = Vec::new();
-    for copy in legacy_copies(dir) {
-        if !copy.program.is_file()
-            || me.is_some_and(|me| copy.program.canonicalize().ok().as_deref() == Some(me))
-        {
-            continue;
-        }
-        let known = Some((PINNED_TAG, PINNED_SHA256));
-        match components::adopt(&component(), store, &copy.program, &copy.notices, known) {
-            Ok(_) => {
-                for path in &copy.remove {
-                    let gone = if path.is_dir() {
-                        std::fs::remove_dir_all(path)
-                    } else {
-                        std::fs::remove_file(path)
-                    };
-                    if let Err(e) = gone
-                        && e.kind() != std::io::ErrorKind::NotFound
-                    {
-                        problems.push(format!("{}: {e}", path.display()));
-                    }
-                }
+/// What only this game knows about its server.
+pub struct Hooks;
+
+impl components::registry::Hooks for Hooks {
+    /// Never under a session the window runs.
+    fn may_replace(&self, app: &tauri::AppHandle) -> Result<(), String> {
+        use tauri::Manager;
+        match app.try_state::<super::AppState>() {
+            Some(state) if state.window_session_runs() => {
+                Err("A session is running. The server is replaced once it has stopped.".into())
             }
-            Err(e) => problems.push(format!("{}: {e}", copy.program.display())),
+            _ => Ok(()),
         }
     }
-    // The game's folder beside the launcher, when nothing else is in it.
-    let _ = std::fs::remove_dir(dir.join("games").join(super::ID));
-    let _ = std::fs::remove_dir(dir.join("games"));
-    problems
-}
 
-/// Take over what an earlier launcher shipped beside this one.
-pub fn adopt_legacy(launcher_dir: Option<&Path>) -> Vec<String> {
-    let (Some(dir), Some(store)) = (launcher_dir, store()) else {
-        return Vec::new();
-    };
-    let me = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.canonicalize().ok());
-    adopt_from(dir, store, me.as_deref())
+    fn legacy(&self) -> Vec<components::registry::Legacy> {
+        super::detect::launcher_dir()
+            .map(|dir| legacy_copies(&dir))
+            .unwrap_or_default()
+    }
+
+    fn running(&self) -> Result<Option<components::registry::Running>, String> {
+        use components::registry::{Running, Source as Ran};
+        let found = current()?;
+        let source = match found.source {
+            Source::Downloaded => Ran::Downloaded,
+            Source::Bundled => Ran::Earlier,
+            Source::Override => Ran::Override,
+        };
+        Ok(Some(Running {
+            source,
+            path: found.path,
+        }))
+    }
 }
 
 /// Whether this build honours `AFTERHOURS_EXE`.
@@ -385,6 +348,17 @@ pub fn info() -> ServerInfo {
 mod tests {
     use super::*;
 
+    /// The server as the launcher's registry describes it.
+    fn server_component() -> components::Component {
+        components::registry::component(super::super::ID, &package()).unwrap()
+    }
+
+    /// What the launcher does at start with the copies earlier launchers
+    /// left in `dir` (GUI-CMP-010, GUI-CMP-011).
+    fn take_over(dir: &Path, store: &Path, me: Option<&Path>) -> Vec<String> {
+        components::registry::take_over(&server_component(), store, &legacy_copies(dir), me)
+    }
+
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "afterhours-gui-server-{name}-{}",
@@ -508,6 +482,7 @@ mod tests {
         dir
     }
 
+    // Spec: GUI-CMP-010
     #[test]
     fn a_server_an_earlier_launcher_shipped_is_taken_over_and_removed() {
         for layout in ["v0.5.0", "beside", "games"] {
@@ -519,11 +494,11 @@ mod tests {
             );
             let store = dir.join("data").join("games").join("nfs16").join("server");
             assert_eq!(
-                adopt_from(&dir, &store, None),
+                take_over(&dir, &store, None),
                 Vec::<String>::new(),
                 "{layout}"
             );
-            let active = components::active(&component(), &store).unwrap();
+            let active = components::active(&server_component(), &store).unwrap();
             assert_eq!(active.tag, "v0.5.0", "{layout}");
             assert_eq!(std::fs::read(&active.path).unwrap(), b"server v0.5.0");
             assert_eq!(std::fs::read(store.join("v0.5.0/LICENSE")).unwrap(), b"MPL");
@@ -548,6 +523,7 @@ mod tests {
         }
     }
 
+    // Spec: GUI-CMP-011 (partly: that it shows as not installed with Download is the window's)
     #[test]
     fn a_copy_whose_release_cannot_be_told_stays_and_still_runs() {
         let dir = earlier("adopt-unknown", "v0.5.0", b"server", "v0.5.0");
@@ -558,15 +534,15 @@ mod tests {
         )
         .unwrap();
         let store = dir.join("store");
-        assert_eq!(adopt_from(&dir, &store, None).len(), 1);
-        assert_eq!(components::in_use(&component(), &store), None);
+        assert_eq!(take_over(&dir, &store, None).len(), 1);
+        assert_eq!(components::in_use(&server_component(), &store), None);
         let legacy = dir.join(format!("Afterhours{}", std::env::consts::EXE_SUFFIX));
         assert!(legacy.is_file());
         let used = resolve(None, false, Some(&dir), None).unwrap();
         assert_eq!((used.source, used.path), (Source::Bundled, legacy.clone()));
         // This executable itself is never taken, whatever its name.
         let me = legacy.canonicalize().unwrap();
-        assert_eq!(adopt_from(&dir, &store, Some(&me)), Vec::<String>::new());
+        assert_eq!(take_over(&dir, &store, Some(&me)), Vec::<String>::new());
         assert!(legacy.is_file());
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -626,7 +602,7 @@ mod tests {
 
     #[test]
     fn the_server_is_a_component_the_games_list_and_its_pin_describe() {
-        let component = component();
+        let component = server_component();
         assert_eq!((component.game, component.id), ("nfs16", "server"));
         assert_eq!(component.file, BUNDLED_FILE);
         let pinned = pin::Pin::parse(include_str!("../server-pin.json")).unwrap();

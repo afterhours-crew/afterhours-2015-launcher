@@ -221,7 +221,7 @@ version in use and whether a newer one is out, how it came (downloaded and
 checked, taken over from an earlier launcher, or a development build), when,
 the key its releases are signed with, where they come from, the version kept
 to go back to (with Go Back) and its folder; then the game's own rows about
-it (`GameComponent.Details`; Need for Speed's server says what it reports
+it (`GameModule.componentDetails`; Need for Speed's server says what it reports
 and its capabilities).
 
 **What a component's publisher has to do.** Publish releases with the
@@ -239,6 +239,47 @@ nothing else changes.
 
 **In the browser preview**, `?sample&update` makes up a newer release and
 "downloads" it over a few seconds, to look at all of this without one.
+
+## The component API
+
+A game's components are installed and kept by the launcher, for every game
+the same way, from what the game declares. The behaviour is specified in
+`specs/components/game-components.feature` (GUI-CMP); this is the contract
+that behaviour rests on. `src/lib/games/boundary.test.ts` fails when a game
+steps outside it.
+
+**What the game declares**
+
+| Where                                 | What                                                                                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `games/games.json`                    | each component: `id`, `name`, `releases` (the address of its latest release), `public_key`                                                               |
+| backend, at plugin setup              | `crate::components::registry::register(app, ID, Package, Hooks)` once per listed component                                                               |
+| `Package`                             | how its release is packed: `asset` (the ZIP), `executable` (the program in it), `file` (its name once installed), `notices` (files kept beside it)       |
+| `Hooks::may_replace`                  | whether it may be replaced now (no session uses it); why not, when not                                                                                   |
+| `Hooks::legacy`                       | copies installed some other way, to take over at start (`Legacy`: program, notice folders, what to remove, empty folders to tidy, the release it may be) |
+| `Hooks::running`                      | what runs as it now, when the game knows (an earlier copy, a development build)                                                                          |
+| window, `GameModule.updates`          | `prepare`/`gate` (stop what only hosts; say whether it may be replaced), `backup` (copy saves), `settle` (take it into use; a problem with it)           |
+| window, `GameModule.componentDetails` | the game's own rows about a component on Settings → Components                                                                                           |
+| window, setup                         | `<ComponentsStep game={ID} bind:done />` as a step of the game's setup                                                                                   |
+
+**What the launcher does with it, for every component**
+
+- Backend (`src-tauri/src/components.rs`, `components/registry.rs`): the
+  store at `<launcher folder>/games/<game>/<component>/`, taking over
+  earlier copies, and the commands `components_installed`, `component_info`,
+  `component_check`, `component_download` (progress as `component-progress`
+  events), `component_activate` and `component_revert` (both refused while
+  `may_replace` says no), `component_open_folder`. A game defines no
+  component commands of its own and never calls the store's functions.
+- Window (`src/lib/api/components.ts`, `src/lib/state/components.svelte.ts`):
+  what is installed, background checks (missing components even with
+  updates Off), one download per component whichever place starts it, the
+  update flow (`componentflow.ts`), going back, and every place that shows
+  it: Downloads, the hub strip above Play, Settings → Components and the
+  setup step.
+
+A game reaches its own component's program through
+`registry::active(ID, id)`; nothing else of the store is a game's.
 
 ## The backend: one plugin per game
 

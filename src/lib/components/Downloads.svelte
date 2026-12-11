@@ -36,7 +36,7 @@
         // One press looks for everything: the launcher and every component.
         await Promise.all([updater.check(true), components.checkAll(true)]);
       } else if (action.kind === "component") {
-        await components.update(action.game, action.component);
+        await components.download(action.game, action.component);
       } else if (action.kind === "notes") await openReleasePage(action.url);
       else await openUrl(action.url);
     } catch (e) {

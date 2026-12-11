@@ -174,6 +174,7 @@ describe("a game's components", () => {
     );
   });
 
+  // Spec: GUI-CMP-002 (partly: Downloads; the hub and Settings use the same state)
   it("offer the first release of a component that is not installed", () => {
     const release = { tag: "v0.5.1", title: "", notes: "", url: null, published_utc: null };
     const [row] = rows({

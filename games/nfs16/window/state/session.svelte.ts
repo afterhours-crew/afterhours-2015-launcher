@@ -85,11 +85,6 @@ export class Session {
     return this.info?.server.pinned_tag ?? null;
   }
 
-  /** Tag of the server in use; `null` while none is installed. */
-  get serverInUse(): string | null {
-    return this.info ? this.info.server.in_use_tag : null;
-  }
-
   /**
    * Stop the session so the server can be replaced, and wait until it has
    * ended; whether it has. With no session there is nothing to stop.

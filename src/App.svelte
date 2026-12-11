@@ -180,12 +180,15 @@
         name: game.name,
         sources: SOURCES[game.id] ?? [],
         versions: Object.fromEntries(
-          (game.components ?? []).map((component) => [component.id, component.version()]),
+          (SOURCES[game.id] ?? []).map((source) => [
+            source.id,
+            components.version(game.id, source.id),
+          ]),
         ),
         updates: Object.fromEntries(
-          (game.components ?? []).map((component) => [
-            component.id,
-            components.state(game.id, component.id),
+          (SOURCES[game.id] ?? []).map((source) => [
+            source.id,
+            components.state(game.id, source.id),
           ]),
         ),
       })),
