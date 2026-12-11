@@ -2,11 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The same launcher executable, without Tauri/window/server initialization.
+//! The same launcher executable, without Tauri/window/server initialization:
+//! one game's connection to Discord, as that game's Discord application.
 //! discord-presence owns discovery, framing, activity and reconnects on all OSes.
 //! Its synchronous calls stay here: the parent can terminate a stuck helper.
 
-use super::{APPLICATION_ID, Activity};
+use super::Activity;
 use discord_presence::Client;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,26 +20,29 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) const FLAG: &str = "--afterhours-discord-presence";
-pub(super) const MAX_COMMAND: u64 = 128;
+pub(super) const FLAG: &str = "--afterhours-presence";
+/// Room for an activity's four lines of 128 characters and its keys.
+pub(super) const MAX_COMMAND: u64 = 4096;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Command {
     Show(Activity),
     Stop,
 }
 
-/// Return true only for the private helper entry point. No settings, tokens,
-/// profile data or server paths are passed to this process.
-pub(crate) fn entry() -> bool {
+/// Return true only for the private helper entry point, started with the
+/// game's Discord application id. No settings, tokens, profile data or
+/// server paths are passed to this process.
+pub fn entry() -> bool {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return false;
     }
-    if args.next().is_some() {
+    let application = args.next().and_then(|id| id.to_str()?.parse::<u64>().ok());
+    let Some(application) = application.filter(|_| args.next().is_none()) else {
         return true;
-    }
+    };
     // A separate bounded stdin reader notices the parent's death even if the
     // crate is stuck waiting for Discord. Closing all pipe handles clears RPC.
     let (sender, commands) = mpsc::sync_channel(1);
@@ -55,7 +59,7 @@ pub(crate) fn entry() -> bool {
         // This is exclusively the private helper process, never the main window.
         std::process::exit(0);
     });
-    let _ = serve(commands, io::stdout().lock());
+    let _ = serve(application, commands, io::stdout().lock());
     true
 }
 
@@ -65,7 +69,13 @@ fn read_command(input: &mut impl BufRead) -> io::Result<Command> {
     if bytes.len() as u64 > MAX_COMMAND || bytes.last() != Some(&b'\n') {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    serde_json::from_slice(&bytes).map_err(|_| io::ErrorKind::InvalidData.into())
+    let command: Command =
+        serde_json::from_slice(&bytes).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    // The parent checked it; so does the helper, before Discord sees it.
+    if let Command::Show(activity) = &command {
+        activity.check().map_err(|_| io::ErrorKind::InvalidData)?;
+    }
+    Ok(command)
 }
 
 #[derive(Default)]
@@ -73,15 +83,21 @@ struct Published {
     last: Option<(Activity, u64, Instant)>,
 }
 impl Published {
-    fn due(&self, activity: Activity, generation: u64, now: Instant) -> bool {
-        self.last.is_none_or(|(last, previous, time)| {
-            previous != generation
-                || (last != activity && now.duration_since(time) >= Duration::from_secs(15))
+    /// Discord takes five updates in twenty seconds: a change waits until
+    /// fifteen seconds after the last, and the latest one is sent then.
+    fn due(&self, activity: &Activity, generation: u64, now: Instant) -> bool {
+        self.last.as_ref().is_none_or(|(last, previous, time)| {
+            *previous != generation
+                || (last != activity && now.duration_since(*time) >= Duration::from_secs(15))
         })
     }
 }
 
-fn serve(commands: mpsc::Receiver<Command>, mut output: impl Write) -> io::Result<()> {
+fn serve(
+    application: u64,
+    commands: mpsc::Receiver<Command>,
+    mut output: impl Write,
+) -> io::Result<()> {
     let first = commands.recv().map_err(|_| io::ErrorKind::BrokenPipe)?;
     if matches!(first, Command::Stop) {
         output.write_all(b"stopped\n")?;
@@ -89,7 +105,7 @@ fn serve(commands: mpsc::Receiver<Command>, mut output: impl Write) -> io::Resul
     }
     let connected = Arc::new(AtomicBool::new(false));
     let generation = Arc::new(AtomicU64::new(0));
-    let mut client = Client::with_error_config(APPLICATION_ID, Duration::from_secs(1), None);
+    let mut client = Client::with_error_config(application, Duration::from_secs(1), None);
     let ready = connected.clone();
     let current = generation.clone();
     let _connected = client.on_connected(move |_| {
@@ -118,7 +134,7 @@ fn serve(commands: mpsc::Receiver<Command>, mut output: impl Write) -> io::Resul
                 let ready = connected.load(Ordering::SeqCst);
                 let current = generation.load(Ordering::SeqCst);
                 let now = Instant::now();
-                if ready && published.due(activity, current, now) {
+                if ready && published.due(&activity, current, now) {
                     client
                         .set_activity(|_| activity.payload())
                         .map_err(|_| io::ErrorKind::ConnectionAborted)?;
@@ -136,19 +152,21 @@ fn serve(commands: mpsc::Receiver<Command>, mut output: impl Write) -> io::Resul
 mod tests {
     use super::*;
     #[test]
-    fn bounded_helper_input_accepts_only_our_enum() {
+    fn bounded_helper_input_accepts_only_a_presence_discord_takes() {
+        let show = |details: &str| format!("{{\"show\":{{\"details\":\"{details}\"}}}}\n");
         assert!(matches!(
-            read_command(
-                &mut br#"{"show":"playing"}
-"#
-                .as_slice()
-            )
-            .unwrap(),
-            Command::Show(Activity::Playing)
+            read_command(&mut show("Racing").as_bytes()).unwrap(),
+            Command::Show(activity) if activity == Activity::new("Racing")
+        ));
+        assert!(matches!(
+            read_command(&mut b"\"stop\"\n".as_slice()).unwrap(),
+            Command::Stop
         ));
         for bytes in [
             b"\"stop\"".to_vec(),
-            b"{\"show\":\"private player\"}\n".to_vec(),
+            show("x").into_bytes(),
+            b"{\"show\":{\"details\":\"Racing\",\"secret\":1}}\n".to_vec(),
+            show(&"y".repeat(5000)).into_bytes(),
             vec![b'x'; 200],
         ] {
             assert!(read_command(&mut bytes.as_slice()).is_err());
@@ -156,13 +174,14 @@ mod tests {
     }
     #[test]
     fn changes_coalesce_but_reconnect_republishes() {
+        let (idle, racing) = (Activity::new("Hosting"), Activity::new("Racing"));
         let now = Instant::now();
         let mut published = Published::default();
-        assert!(published.due(Activity::Launcher, 1, now));
-        published.last = Some((Activity::Launcher, 1, now));
-        assert!(!published.due(Activity::Launcher, 1, now + Duration::from_secs(60)));
-        assert!(!published.due(Activity::Playing, 1, now + Duration::from_secs(5)));
-        assert!(published.due(Activity::Playing, 1, now + Duration::from_secs(15)));
-        assert!(published.due(Activity::Launcher, 2, now + Duration::from_secs(1)));
+        assert!(published.due(&idle, 1, now));
+        published.last = Some((idle.clone(), 1, now));
+        assert!(!published.due(&idle, 1, now + Duration::from_secs(60)));
+        assert!(!published.due(&racing, 1, now + Duration::from_secs(5)));
+        assert!(published.due(&racing, 1, now + Duration::from_secs(15)));
+        assert!(published.due(&idle, 2, now + Duration::from_secs(1)));
     }
 }

@@ -32,10 +32,10 @@ pub mod connection;
 pub mod connlog;
 pub mod data;
 pub mod detect;
-mod discord;
 pub mod icon;
 pub mod images;
 pub mod mods;
+mod presence;
 pub mod reads;
 pub mod server;
 pub mod servers;
@@ -86,7 +86,7 @@ fn homed(config: &std::path::Path, name: &str) -> std::path::PathBuf {
 /// State shared by every command of this game: its settings and the running
 /// session, if any.
 pub struct AppState {
-    discord: discord::Presence,
+    presence: presence::Presence,
     /// As saved. Read through [`AppState::settings`], which applies the
     /// game folder decision.
     pub settings: Mutex<settings::Settings>,
@@ -159,11 +159,11 @@ impl AppState {
     }
 }
 
-/// Whether this process was started as this game's helper (its Discord
-/// presence runs in the launcher's own executable) and has run as one. The
-/// launcher asks before it opens a window.
+/// Whether this process was started as one of this game's helpers and has
+/// run as one. The launcher asks before it opens a window; this game has
+/// none (its Discord presence is the launcher's, src/presence).
 pub fn entry() -> bool {
-    discord::entry()
+    false
 }
 
 /// Closing the launcher stops its own server: it asks the session to stop
@@ -243,9 +243,10 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             }
             let settings = settings::load(app)?;
             let servers = servers::load(app, &settings)?;
-            let discord = discord::Presence::start(&settings);
+            settings::move_discord_consent(app, &settings);
+            let presence = presence::Presence::start(crate::presence::handle(app, ID), &settings);
             app.manage(AppState {
-                discord,
+                presence,
                 settings: Mutex::new(settings),
                 session: Mutex::new(None),
                 connection: Mutex::new(None),
@@ -258,17 +259,14 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             images::allow(app, &state.settings());
             Ok(())
         })
-        .on_event(|app, event| match event {
-            RunEvent::WindowEvent {
+        .on_event(|app, event| {
+            if let RunEvent::WindowEvent {
                 event: WindowEvent::CloseRequested { api, .. },
                 ..
-            } => close_requested(app, api),
-            RunEvent::Exit => {
-                if let Some(state) = app.try_state::<AppState>() {
-                    state.discord.shutdown();
-                }
+            } = event
+            {
+                close_requested(app, api);
             }
-            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,

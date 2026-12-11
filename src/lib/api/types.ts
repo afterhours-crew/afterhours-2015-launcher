@@ -16,6 +16,8 @@ export interface LauncherSettings {
   launches: number;
   /** When the support line was last shown, UTC. */
   support_shown_utc: string | null;
+  /** Whether the games may show what the player is doing on Discord. */
+  discord: boolean;
 }
 
 export function emptyLauncherSettings(): LauncherSettings {
@@ -23,6 +25,7 @@ export function emptyLauncherSettings(): LauncherSettings {
     updates: { mode: "ask", skipped_version: null },
     launches: 0,
     support_shown_utc: null,
+    discord: false,
   };
 }
 

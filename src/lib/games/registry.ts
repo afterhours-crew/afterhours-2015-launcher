@@ -10,6 +10,7 @@ export const GAMES: readonly GameModule[] = [nfs16];
 /** A game in games/games.json. */
 interface Listed {
   id: string;
+  discord: string | null;
   components: readonly {
     id: string;
     name: string;
@@ -32,4 +33,9 @@ export const SOURCES: Readonly<Record<string, readonly ComponentSource[]>> = Obj
       publicKey: public_key,
     })),
   ]),
+);
+
+/** The games with a Discord presence: a Discord application in the list. */
+export const PRESENCE: ReadonlySet<string> = new Set(
+  (index.games as readonly Listed[]).filter((game) => game.discord !== null).map((game) => game.id),
 );

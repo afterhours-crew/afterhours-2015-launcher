@@ -502,7 +502,8 @@ describe("the server a release names", () => {
     return files[path];
   };
   const server = '{"server": {"file": "RacerServer.exe", "notices": []}}';
-  const listOf = (...ids) => JSON.stringify({ games: ids.map((id) => ({ id, components: [] })) });
+  const listOf = (...ids) =>
+    JSON.stringify({ games: ids.map((id) => ({ id, discord: null, components: [] })) });
 
   it("is the first listed game's that bundles one", () => {
     const read = reader({

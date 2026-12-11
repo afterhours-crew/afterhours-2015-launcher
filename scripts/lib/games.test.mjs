@@ -28,14 +28,29 @@ describe("the list of games", () => {
     releases: "https://example.org/racer/releases/latest",
     public_key: null,
   };
-  const list = (...games) => JSON.stringify({ games });
+  // Every game says its Discord application; none, unless a case says one.
+  const list = (...games) =>
+    JSON.stringify({
+      games: games.map((game) =>
+        typeof game === "object" && game !== null && !("discord" in game)
+          ? { discord: null, ...game }
+          : game,
+      ),
+    });
 
   it("names each game once, by a plain id, with its components", () => {
     expect(
       parseGames(list({ id: "racer", components: [server] }, { id: "kart2", components: [] })),
     ).toEqual([
-      { id: "racer", components: [server] },
-      { id: "kart2", components: [] },
+      { id: "racer", discord: null, components: [server] },
+      { id: "kart2", discord: null, components: [] },
+    ]);
+    expect(
+      parseGames(list({ id: "racer", discord: "1565749588378259597", components: [] }))[0].discord,
+    ).toBe("1565749588378259597");
+    // A list from before the field (an older release's) has no presence.
+    expect(parseGames(JSON.stringify({ games: [{ id: "racer", components: [] }] }))).toEqual([
+      { id: "racer", discord: null, components: [] },
     ]);
     expect(parseGames('{"games": []}')).toEqual([]);
     for (const bad of [
@@ -46,6 +61,9 @@ describe("the list of games", () => {
       list({ id: "", components: [] }),
       list({ id: "racer" }),
       list({ id: "racer", components: [], extra: 1 }),
+      list({ id: "racer", discord: "racer", components: [] }),
+      list({ id: "racer", discord: "12345", components: [] }),
+      list({ id: "racer", discord: 1565749588378259, components: [] }),
       list("racer"),
       '{"games": [], "extra": 1}',
       '["racer"]',
@@ -267,7 +285,10 @@ describe("this checkout", () => {
     const copy = mkdtempSync(join(tmpdir(), "afterhours-games-"));
     try {
       cpSync(join(root, GAMES_FILE), join(copy, GAMES_FILE));
-      writeFileSync(join(copy, GAMES_FILE), '{ "games": [{ "id": "ghost", "components": [] }] }\n');
+      writeFileSync(
+        join(copy, GAMES_FILE),
+        '{ "games": [{ "id": "ghost", "discord": null, "components": [] }] }\n',
+      );
       expect(() => readGames(copy)).toThrow(/games\/ghost\/.* is missing/);
     } finally {
       rmSync(copy, { recursive: true, force: true });

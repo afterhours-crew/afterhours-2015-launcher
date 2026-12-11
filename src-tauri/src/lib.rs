@@ -20,6 +20,7 @@ pub mod games;
 pub mod home;
 pub mod info;
 pub mod pin;
+pub mod presence;
 pub mod settings;
 mod startup;
 
@@ -36,8 +37,9 @@ pub const WINDOW_STATE_FILE: &str = "window.json";
 
 /// Build and run the application.
 pub fn run() {
-    // A game may run a helper in this executable instead of the window.
-    if games::entry() {
+    // A game's Discord presence, or a game's own helper, runs in this
+    // executable instead of the window.
+    if presence::entry() || games::entry() {
         return;
     }
     let context = tauri::generate_context!();
@@ -85,6 +87,7 @@ pub fn run() {
             }
             setup_startup.stage("loading launcher settings");
             settings::store(app.handle())?;
+            presence::presences(app.handle());
             setup_startup.ready();
             Ok(())
         })
@@ -101,5 +104,10 @@ pub fn run() {
         app.path().app_config_dir().map_err(|e| e.to_string()),
     );
     startup.stage("creating application window");
-    app.run(|_, _| {});
+    app.run(|app, event| {
+        // Every game's presence is cleared as the launcher exits.
+        if let tauri::RunEvent::Exit = event {
+            presence::presences(app).shutdown();
+        }
+    });
 }

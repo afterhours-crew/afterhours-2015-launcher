@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use super::super::super::discord::Activity;
+use super::super::Activity;
 use super::*;
 use std::sync::{
     Arc,
@@ -82,7 +82,7 @@ fn actual_child_pipe_ack_and_graceful_shutdown() {
         assert!(
             timeout(
                 REPLY_TIMEOUT,
-                helper.exchange(Command::Show(Activity::Playing))
+                helper.exchange(Command::Show(Activity::new("Racing")))
             )
             .await
             .unwrap()
@@ -99,7 +99,7 @@ fn silent_child_is_timed_out_then_killed_and_reaped() {
         assert!(
             timeout(
                 REPLY_TIMEOUT,
-                helper.exchange(Command::Show(Activity::Launcher))
+                helper.exchange(Command::Show(Activity::new("Hosting")))
             )
             .await
             .is_err()
@@ -117,7 +117,7 @@ fn malformed_child_response_is_rejected() {
         assert!(
             timeout(
                 REPLY_TIMEOUT,
-                helper.exchange(Command::Show(Activity::Hosting))
+                helper.exchange(Command::Show(Activity::new("Hosting")))
             )
             .await
             .unwrap()
@@ -139,13 +139,13 @@ fn off_never_starts_a_helper_and_missing_helper_retries_are_bounded() {
         }));
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert_eq!(attempts.load(Ordering::SeqCst), 0);
-        sender.send_replace(Desired::Show(Activity::Launcher));
+        sender.send_replace(Desired::Show(Activity::new("Hosting")));
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
         sender.send_replace(Desired::Off);
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
-        sender.send_replace(Desired::Show(Activity::Playing));
+        sender.send_replace(Desired::Show(Activity::new("Racing")));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(attempts.load(Ordering::SeqCst), 2);
         sender.send_replace(Desired::Shutdown);
@@ -159,7 +159,7 @@ fn off_never_starts_a_helper_and_missing_helper_retries_are_bounded() {
 #[test]
 fn shutdown_cancels_a_pending_reply_without_waiting_for_its_deadline() {
     runtime().block_on(async {
-        let (sender, receiver) = watch::channel(Desired::Show(Activity::Launcher));
+        let (sender, receiver) = watch::channel(Desired::Show(Activity::new("Hosting")));
         let (started, seen) = tokio::sync::oneshot::channel();
         let mut started = Some(started);
         let worker = tokio::spawn(supervise(receiver, move || {

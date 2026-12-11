@@ -15,6 +15,7 @@ their own, such as its server.
   "games": [
     {
       "id": "nfs16",
+      "discord": "1565749588378259597",
       "components": [
         {
           "id": "server",
@@ -39,6 +40,11 @@ answers, so the launcher names no host of its own: another host that
 answers the same way needs only its address here. A game that bundles a
 server lists it as the component `server`; its pin says which release is
 bundled, and the address where its own updates come from.
+
+A game names the Discord application its presence shows as (`discord`,
+its id as a string; `null` for no presence). What it shows is the game's
+own; the launcher keeps games' presences apart, and one switch lets them all
+share ([DISCORD.md](DISCORD.md)).
 
 The file is read where it is: the backend's build reads it, and the
 window's registry imports it. Nothing copies what it says.
