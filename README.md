@@ -406,7 +406,7 @@ left out everywhere. Nothing is gated on it.
 | `src-tauri/`         | the launcher's Rust core: `settings.rs` (the settings file: the launcher's own and a slice per game), `info.rs` (what this build is), `pin.rs` (pins and the games list), `games.rs` (generated: each game's plugin), `startup.rs`; `capabilities/` (window permissions)                                  |
 | `scripts/`           | `games.mjs` (derives the registries from `games/games.json`), `server-pin.mjs` (fetch, verify, bump, per game), `gen-types.mjs`, `contract.mjs` (runs each game's check), `versions.mjs`, `updater-manifest.mjs`, `tokens.mjs`, `release/`                                                                |
 | `design/`            | `tokens.json` from the design system, the design rules, the app icon source                                                                                                                                                                                                                               |
-| `.github/workflows/` | `ci.yml`, `pin-bump.yml` (hourly server check), `prepare-release.yml`, `release-tag.yml`, `release.yml` (`v*` tags; signed installer and `latest.json`)                                                                                                                                                   |
+| `.github/workflows/` | `ci.yml`, `prepare-release.yml`, `release-tag.yml`, `release.yml` (`v*` tags; signed installer and `latest.json`)                                                                                                                                                                                         |
 
 ## Checks
 
