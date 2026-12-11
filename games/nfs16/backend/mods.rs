@@ -7,8 +7,11 @@
 //!
 //! Frosty Mod Manager builds each pack of mods into `<game>\ModData\<pack>`:
 //! `Data` links to the game's own `Data`, `Update\Patch\Data` holds the
-//! rebuilt containers and `mods.json` lists the mods it was built from. The
-//! game plays a pack when it is started with `-dataPath` pointing there.
+//! rebuilt containers and `mods.json` there lists the mods it was built from.
+//! It writes `mods.json` last and deletes it first whenever it rebuilds the
+//! pack, and rebuilds a pack whose `layout.toc` "head" differs from the
+//! game's own (the game was updated since). The game plays a pack when it is
+//! started with `-dataPath` pointing there.
 //!
 //! Two more places add detail when they exist. Frosty Mod Manager's settings
 //! (`%LOCALAPPDATA%\Frosty\manager_config.json`) say which mods each pack has
@@ -68,6 +71,9 @@ pub enum PackState {
     /// Its `Data` does not lead to this game's `Data`: built for another
     /// copy of the game, or that copy moved.
     OtherInstall,
+    /// Built for an earlier version of the game, which was updated since
+    /// (or which version it was built for cannot be told).
+    Outdated,
     /// Frosty's settings name the pack, but it was never built here.
     NotBuilt,
 }
@@ -305,6 +311,125 @@ fn pack_list(pack: &Path) -> (ListState, Vec<PackMod>) {
     (ListState::Recorded, mods)
 }
 
+/// The "head" of the patch layout under `root` (`Update\Patch\Data\layout.toc`):
+/// the game version a patch is for. `None` when it is missing or unreadable.
+fn patch_head(root: &Path) -> Option<i64> {
+    let path = root.join(PATCH).join("layout.toc");
+    if std::fs::metadata(&path).ok()?.len() > MAX_LAYOUT_BYTES {
+        return None;
+    }
+    layout_head(&std::fs::read(path).ok()?)
+}
+
+/// The largest patch layout read; a real one is a few hundred kilobytes.
+const MAX_LAYOUT_BYTES: u64 = 16 << 20;
+
+/// The root object's "head" in a DbObject container, as Frosty reads it:
+/// an `00 D1 CE` header with the body in clear (`03`) or XORed with the
+/// header's key (`00`, `01`), or no header at all.
+fn layout_head(data: &[u8]) -> Option<i64> {
+    const HEADER: usize = 0x22C;
+    const KEY_AT: usize = 0x128;
+    const KEY_BYTES: usize = 260;
+    const KEY_MODULUS: usize = 257;
+    let body: std::borrow::Cow<[u8]> = match data.get(..4)? {
+        [0x00, 0xD1, 0xCE, 0x03] => data.get(HEADER..)?.into(),
+        [0x00, 0xD1, 0xCE, variant @ (0x00 | 0x01)] => {
+            let mask = if *variant == 0x01 { 0x7B } else { 0x00 };
+            let key: Vec<u8> = data
+                .get(KEY_AT..KEY_AT + KEY_BYTES)?
+                .iter()
+                .map(|k| k ^ mask)
+                .collect();
+            data.get(HEADER..)?
+                .iter()
+                .enumerate()
+                .map(|(i, byte)| byte ^ key[i % KEY_MODULUS])
+                .collect::<Vec<u8>>()
+                .into()
+        }
+        _ => data.into(),
+    };
+    let mut at = 0usize;
+    let byte = |at: &mut usize| -> Option<u8> {
+        let b = *body.get(*at)?;
+        *at += 1;
+        Some(b)
+    };
+    let leb = |at: &mut usize| -> Option<usize> {
+        let mut value = 0usize;
+        for shift in (0..64).step_by(7) {
+            let b = byte(at)?;
+            value |= usize::from(b & 0x7F).checked_shl(shift)?;
+            if b & 0x80 == 0 {
+                return Some(value);
+            }
+        }
+        None
+    };
+    // The root: an unnamed object.
+    let tag = byte(&mut at)?;
+    if tag & 0x1F != 2 || tag & 0x80 == 0 {
+        return None;
+    }
+    let end = at.checked_add(leb(&mut at)?)?.min(body.len());
+    while at < end {
+        let tag = byte(&mut at)?;
+        let kind = tag & 0x1F;
+        if kind == 0 {
+            return None;
+        }
+        let name = if tag & 0x80 == 0 {
+            let len = body.get(at..)?.iter().position(|b| *b == 0)?;
+            let name = body.get(at..at + len)?;
+            at += len + 1;
+            name
+        } else {
+            &[][..]
+        };
+        let fixed = |n: usize, at: &mut usize| -> Option<&[u8]> {
+            let bytes = body.get(*at..*at + n)?;
+            *at += n;
+            Some(bytes)
+        };
+        match kind {
+            8 => {
+                let value = i32::from_le_bytes(fixed(4, &mut at)?.try_into().ok()?);
+                if name == b"head" {
+                    return Some(i64::from(value));
+                }
+            }
+            9 => {
+                let value = i64::from_le_bytes(fixed(8, &mut at)?.try_into().ok()?);
+                if name == b"head" {
+                    return Some(value);
+                }
+            }
+            1 | 2 | 7 | 19 => {
+                let size = leb(&mut at)?;
+                fixed(size, &mut at)?;
+            }
+            6 => {
+                fixed(1, &mut at)?;
+            }
+            11 => {
+                fixed(4, &mut at)?;
+            }
+            12 => {
+                fixed(8, &mut at)?;
+            }
+            15 => {
+                fixed(16, &mut at)?;
+            }
+            16 => {
+                fixed(20, &mut at)?;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 fn pack_state(game: &Path, pack: &Path) -> PackState {
     let ours = std::fs::canonicalize(game.join("Data"));
     let theirs = std::fs::canonicalize(pack.join("Data"));
@@ -312,10 +437,15 @@ fn pack_state(game: &Path, pack: &Path) -> PackState {
         (Ok(a), Ok(b)) if a == b => {}
         _ => return PackState::OtherInstall,
     }
-    if pack.join(PATCH).join("layout.toc").is_file() {
-        PackState::Ready
-    } else {
-        PackState::Incomplete
+    // Frosty Mod Manager's own record that it finished: written last, and
+    // deleted first whenever it rebuilds the pack.
+    let patch = pack.join(PATCH);
+    if !patch.join("mods.json").is_file() || !patch.join("layout.toc").is_file() {
+        return PackState::Incomplete;
+    }
+    match (patch_head(game), patch_head(pack)) {
+        (Some(installed), Some(built)) if installed == built => PackState::Ready,
+        _ => PackState::Outdated,
     }
 }
 

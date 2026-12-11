@@ -30,6 +30,7 @@ const STATE_LABELS: Record<ModPackState, string> = {
   ready: "Ready",
   incomplete: "Build not finished",
   "other-install": "Built for another copy of the game",
+  outdated: "Built for an earlier game version",
   "not-built": "Not built yet",
 };
 
@@ -44,6 +45,8 @@ export function packProblem(pack: ModPack): string | null {
       return "Frosty Mod Manager did not finish building this pack. Launch it once from Frosty Mod Manager to build it again.";
     case "other-install":
       return "This pack's Data folder leads to another copy of the game, or to one that is gone. Launch it from Frosty Mod Manager with this game folder to build it here.";
+    case "outdated":
+      return "This pack was built for an earlier version of the game, which has been updated since. Launch it once from Frosty Mod Manager to build it again.";
     case "not-built":
       return "Frosty Mod Manager has this pack, but it was never built in this game folder. Launch it once from Frosty Mod Manager to build it.";
     case "ready":

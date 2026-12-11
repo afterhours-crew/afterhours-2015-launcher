@@ -138,6 +138,7 @@ describe("pack states", () => {
     expect(packStateLabel(other!.state)).toBe("Built for another copy of the game");
     expect(packProblem(other!)).toMatch(/another copy of the game/);
     expect(packProblem({ ...ready!, state: "incomplete" })).toMatch(/did not finish/);
+    expect(packProblem({ ...ready!, state: "outdated" })).toMatch(/earlier version of the game/);
     expect(packProblem({ ...ready!, state: "not-built" })).toMatch(/never built/);
   });
 });
