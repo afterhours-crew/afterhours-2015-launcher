@@ -53,9 +53,9 @@ pub struct Game {
     /// the settings file.
     pub id: String,
     /// The Discord application the game's presence shows as (its id, which
-    /// Discord shows by the application's name); `None` for no presence.
-    /// Always said, as `null` when there is none.
-    #[serde(deserialize_with = "said")]
+    /// Discord shows by the application's name); `None` for no presence, as
+    /// in a list from before the field.
+    #[serde(default)]
     pub discord: Option<String>,
     pub components: Vec<Component>,
 }
@@ -484,6 +484,9 @@ mod tests {
             shown.games[0].discord.as_deref(),
             Some("1565749588378259597")
         );
+        // A list from before the field has no presence.
+        let older = Games::parse(&list(r#"{"id": "racer", "components": []}"#)).unwrap();
+        assert_eq!(older.games[0].discord, None);
 
         let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDMzE3MjJFMEFCNTI3OTMK";
         let signed = component.replace("null", &format!("\"{key}\""));
@@ -501,7 +504,6 @@ mod tests {
             list(&game("../racer", "")),
             list(&game("", "")),
             list(r#"{"id": "racer"}"#),
-            list(r#"{"id": "racer", "components": []}"#),
             list(r#"{"id": "racer", "discord": "racer", "components": []}"#),
             list(r#"{"id": "racer", "discord": "12345", "components": []}"#),
             list(r#"{"id": "racer", "discord": 1565749588378259597, "components": []}"#),

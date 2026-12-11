@@ -48,6 +48,10 @@ describe("the list of games", () => {
     expect(
       parseGames(list({ id: "racer", discord: "1565749588378259597", components: [] }))[0].discord,
     ).toBe("1565749588378259597");
+    // A list from before the field (an older release's) has no presence.
+    expect(parseGames(JSON.stringify({ games: [{ id: "racer", components: [] }] }))).toEqual([
+      { id: "racer", discord: null, components: [] },
+    ]);
     expect(parseGames('{"games": []}')).toEqual([]);
     for (const bad of [
       list({ id: "racer", components: [] }, { id: "racer", components: [] }),
@@ -57,7 +61,6 @@ describe("the list of games", () => {
       list({ id: "", components: [] }),
       list({ id: "racer" }),
       list({ id: "racer", components: [], extra: 1 }),
-      JSON.stringify({ games: [{ id: "racer", components: [] }] }),
       list({ id: "racer", discord: "racer", components: [] }),
       list({ id: "racer", discord: "12345", components: [] }),
       list({ id: "racer", discord: 1565749588378259, components: [] }),

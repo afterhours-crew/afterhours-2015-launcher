@@ -103,8 +103,13 @@ export function parseGames(text) {
       throw new Error(`${GAMES_FILE}: ${id} has an unknown key, ${Object.keys(rest)[0]}.`);
     }
     // The Discord application the game's presence shows as, as a string:
-    // its id does not fit a JavaScript number. Always said; null for none.
-    if (discord !== null && !(typeof discord === "string" && /^\d{17,20}$/.test(discord))) {
+    // its id does not fit a JavaScript number. null for none; a list from
+    // before the field (an older release's) has none.
+    if (
+      discord !== undefined &&
+      discord !== null &&
+      !(typeof discord === "string" && /^\d{17,20}$/.test(discord))
+    ) {
       throw new Error(
         `${GAMES_FILE}: ${id}'s discord must be null or a Discord application id (its digits, as a string).`,
       );
@@ -117,7 +122,7 @@ export function parseGames(text) {
     if (new Set(ids).size !== ids.length) {
       throw new Error(`${GAMES_FILE}: ${id} lists a component twice.`);
     }
-    return { id, discord, components: parsed };
+    return { id, discord: discord ?? null, components: parsed };
   });
 }
 
