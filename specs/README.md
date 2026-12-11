@@ -19,6 +19,7 @@ in the format and with the rules of the server's specs
 ```
 specs/README.md                          this guide
 specs/components/game-components.feature a game's components (GUI-CMP)
+specs/hub/server-control.feature         starting and stopping this PC's server from the hub (GUI-HUB)
 ```
 
 The architecture the components follow, the API between the launcher and a

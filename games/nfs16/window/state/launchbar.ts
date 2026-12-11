@@ -231,7 +231,7 @@ export function launchBarModel(input: LaunchBarInput): LaunchBarModel {
 
   const state = input.status?.state;
   let reason: string | null = null;
-  if (!input.serverReady) reason = "Server missing · see Settings › About";
+  if (!input.serverReady) reason = "Server missing · download it above Play";
   else if (input.updating) reason = "Installing an update";
   else if (!input.gameChosen) reason = "Choose the game folder";
 

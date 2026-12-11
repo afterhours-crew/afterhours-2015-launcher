@@ -7,11 +7,15 @@
   import IconPlay from "@tabler/icons-svelte/icons/player-play-filled";
   import IconPuzzle from "@tabler/icons-svelte/icons/puzzle";
   import IconServer2 from "@tabler/icons-svelte/icons/server-2";
+  import IconServerOff from "@tabler/icons-svelte/icons/server-off";
   import IconStop from "@tabler/icons-svelte/icons/player-stop-filled";
   import type { ModsReport } from "./api/types";
   import Avatar from "./components/Avatar.svelte";
   import ModIcon from "./components/ModIcon.svelte";
+  import { inTauri } from "$lib/api/tauri";
   import { featureReady } from "./state/capabilities";
+  import { hubServerButton } from "./state/host";
+  import { servers } from "./state/servers.svelte";
   import { carName } from "./state/cars";
   import UpdateStrip from "$lib/components/UpdateStrip.svelte";
   import { FACTS, NAME } from "./about";
@@ -65,6 +69,26 @@
   });
   let active = $derived(mods ? activeMods(mods, session.settings.mod_pack) : null);
   let modCount = $derived(active?.pack ? active.pack.mods.filter((m) => m.built).length : 0);
+
+  // This PC's server beside Play: Start Server or Stop Server, as the
+  // Server tab's This PC card (specs/hub/server-control.feature).
+  let server = $derived(
+    hubServerButton({
+      thisPc: servers.inUse === null,
+      serverReady: session.serverReady || !inTauri,
+      gameChosen: session.settings.game_dir !== null || !inTauri,
+      status: session.status,
+      running: session.running,
+    }),
+  );
+  function serve() {
+    if (server?.action === "stop") void session.stop();
+    else if (server?.action === "serve") void session.start("serve");
+  }
+  // Play's reason first; then why the server button waits, if it does.
+  let stateText = $derived(
+    model.play.reason ?? (server?.disabled && server.reason ? server.reason : model.stateLine),
+  );
 
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
   let live = $derived(model.play.action === "stop");
@@ -143,10 +167,26 @@
         />{/if}
       {model.play.label}
     </button>
+    {#if server}
+      <button
+        type="button"
+        class="server"
+        data-nav
+        disabled={server.disabled}
+        title={server.reason ?? undefined}
+        onclick={serve}
+      >
+        {#if server.action === "stop"}<IconServerOff
+            size={20}
+            aria-hidden="true"
+          />{:else}<IconServer2 size={20} aria-hidden="true" />{/if}
+        {server.label}
+      </button>
+    {/if}
     <button type="button" class="more" data-nav aria-label="Game options" onclick={open("garage")}>
       <IconDots size={24} aria-hidden="true" />
     </button>
-    <p class="state">{model.play.reason ?? model.stateLine}</p>
+    <p class="state">{stateText}</p>
   </div>
 
   <h2 class="heading" id="hub-glance">At a glance</h2>
@@ -263,6 +303,27 @@
       transform 160ms var(--ps-ease),
       box-shadow 160ms var(--ps-ease);
   }
+  /* This PC's server, Play's smaller sibling. */
+  .server {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 54px;
+    padding: 0 22px;
+    border-radius: 12px;
+    background: linear-gradient(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12));
+    color: var(--ps-text);
+    font-size: 16px;
+    font-weight: 500;
+    transition:
+      transform 160ms var(--ps-ease),
+      box-shadow 160ms var(--ps-ease);
+  }
+  .server:disabled {
+    color: var(--ps-dim);
+    background: rgba(255, 255, 255, 0.06);
+  }
   .more {
     width: 54px;
     height: 54px;
@@ -276,6 +337,7 @@
       box-shadow 160ms var(--ps-ease);
   }
   .play:focus,
+  .server:focus,
   .more:focus {
     background: #fff;
     color: #111;

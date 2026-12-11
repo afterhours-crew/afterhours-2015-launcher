@@ -106,7 +106,7 @@ describe("launch bar", () => {
   it("says why Play is disabled instead of just disabling it", () => {
     expect(launchBarModel({ ...base, serverReady: false }).play).toMatchObject({
       disabled: true,
-      reason: "Server missing · see Settings › About",
+      reason: "Server missing · download it above Play",
     });
     expect(launchBarModel({ ...base, updating: true }).play).toMatchObject({
       disabled: true,

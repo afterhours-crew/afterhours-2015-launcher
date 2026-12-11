@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Status } from "../api/types";
-import { hostModel } from "./host";
+import { hostModel, hubServerButton } from "./host";
 
 /** A `serve` session in `state`, with or without a game started by `play`. */
 const serve = (state: Status["state"], game = false): Status => ({
@@ -81,5 +81,56 @@ describe("host", () => {
     for (const state of ["finished", "failed", "interrupted"] as const) {
       expect(hostModel({ ...base, status: serve(state) }).button.action).toBe("serve");
     }
+  });
+});
+
+describe("the hub's server button", () => {
+  const hub = { ...base, thisPc: true };
+
+  // Spec: GUI-HUB-001
+  it("stops a server running without the game", () => {
+    expect(hubServerButton({ ...hub, status: serve("ready") })).toEqual({
+      label: "Stop Server",
+      action: "stop",
+      disabled: false,
+      reason: null,
+    });
+  });
+
+  // Spec: GUI-HUB-002
+  it("starts a stopped server on its own", () => {
+    expect(hubServerButton(hub)).toEqual({
+      label: "Start Server",
+      action: "serve",
+      disabled: false,
+      reason: null,
+    });
+  });
+
+  // Spec: GUI-HUB-003
+  it("stops the server while the game runs, which closes the game first", () => {
+    const button = hubServerButton({ ...hub, status: serve("ready", true) });
+    expect(button?.label).toBe("Stop Server");
+    expect(button?.action).toBe("stop");
+  });
+
+  // Spec: GUI-HUB-004
+  it("waits, and says why, while it cannot start or stop the server", () => {
+    for (const state of ["preparing", "starting"] as const) {
+      const button = hubServerButton({ ...hub, status: serve(state) });
+      expect(button?.disabled).toBe(true);
+      expect(button?.reason).toBeTruthy();
+    }
+    const missing = hubServerButton({ ...hub, serverReady: false });
+    expect(missing?.disabled).toBe(true);
+    expect(missing?.reason).toMatch(/Settings › Components/);
+    const noFolder = hubServerButton({ ...hub, gameChosen: false });
+    expect(noFolder?.disabled).toBe(true);
+    expect(noFolder?.reason).toMatch(/game folder/);
+  });
+
+  // Spec: GUI-HUB-005
+  it("is not there while another PC's server is in use", () => {
+    expect(hubServerButton({ ...hub, thisPc: false, status: serve("ready") })).toBeNull();
   });
 });
