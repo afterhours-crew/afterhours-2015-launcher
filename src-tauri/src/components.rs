@@ -840,5 +840,7 @@ pub fn adopt(
     Ok(tag)
 }
 
+pub mod registry;
+
 #[cfg(test)]
 mod tests;

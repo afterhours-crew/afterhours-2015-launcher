@@ -58,6 +58,7 @@ const failing = (message: string) => async () => {
 };
 
 describe("a component's own update", () => {
+  // Spec: GUI-CMP-008 (partly: the saves are copied before the switch)
   it("downloads, makes sure nothing plays, copies the saves, switches and settles, in that order", async () => {
     const { steps, calls, shown } = update();
     const end = await runUpdate(steps);
@@ -74,6 +75,7 @@ describe("a component's own update", () => {
     expect(shown.at(-1)).toBe(end);
   });
 
+  // Spec: GUI-CMP-008 (partly: nothing copied for the first release)
   it("installs the first release with no saves to copy, and says when it is missing", async () => {
     const { steps, calls, shown } = update({ from: null });
     const end = await runUpdate(steps);
@@ -86,6 +88,7 @@ describe("a component's own update", () => {
     expect(failed.missing).toBe(true);
   });
 
+  // Spec: GUI-CMP-007
   it("waits with its download kept while a game runs, and does not download again", async () => {
     const closed: Gate = { allowed: false, reason: "in-game", message: "A game is running." };
     const first = update({ prepare: async () => closed });
@@ -131,6 +134,7 @@ describe("a component's own update", () => {
     expect(calls).toEqual(["download", "prepare", "backup v0.5.0 v0.5.1", "settle"]);
   });
 
+  // Spec: GUI-CMP-009 (partly: the one before is in use again)
   it("goes back to the version that worked when the new one does not start", async () => {
     let settled = 0;
     const { steps, calls } = update({

@@ -378,6 +378,7 @@ fn the_sums_file_is_read_in_both_of_its_usual_forms() {
     assert_eq!(listed_sum(&sums, "short.zip"), None);
 }
 
+// Spec: GUI-CMP-006
 #[tokio::test]
 async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_again() {
     let signer = Signer::new(3);
@@ -453,6 +454,8 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     std::fs::remove_dir_all(store).unwrap();
 }
 
+// Spec: GUI-CMP-005 (partly: a download of an older release is refused; not offering it is drafts_prereleases_older_releases_and_a_silent_host_offer_nothing)
+// Spec: GUI-CMP-009 (partly: the release before is kept and comes back; that it comes back when the new one does not start is the window's flow)
 #[tokio::test]
 async fn a_newer_download_replaces_the_earlier_one() {
     let signer = Signer::new(4);
@@ -643,6 +646,7 @@ async fn a_component_without_a_key_is_never_looked_up_or_downloaded() {
     assert!(!store.exists());
 }
 
+// Spec: GUI-CMP-004
 #[tokio::test]
 async fn a_release_that_fails_any_check_changes_nothing() {
     let signer = Signer::new(6);
@@ -778,6 +782,8 @@ async fn a_release_that_fails_any_check_changes_nothing() {
     }
 }
 
+// Spec: GUI-CMP-005 (partly: nothing older is offered)
+// Spec: GUI-CMP-006 (partly: with nothing installed, any signed release is offered)
 #[tokio::test]
 async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
     let signer = Signer::new(8);
@@ -846,4 +852,117 @@ async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
     assert!(check(&component, &store).await.unwrap_err().contains("404"));
     let _ = std::fs::remove_file(program);
     let _ = std::fs::remove_dir_all(store);
+}
+
+// Spec: GUI-CMP-001 (partly: the backend takes a game's components from the list only)
+#[test]
+fn a_component_is_the_lists_with_the_games_package() {
+    use super::registry::{Package, component};
+    let games = crate::pin::Games::parse(include_str!("../../../games/games.json")).unwrap();
+    let (game, listed) = games
+        .games
+        .iter()
+        .find_map(|game| {
+            game.components
+                .first()
+                .map(|c| (game.id.clone(), c.clone()))
+        })
+        .expect("the list names a game with a component");
+    let game: &'static str = Box::leak(game.into_boxed_str());
+    let id: &'static str = Box::leak(listed.id.clone().into_boxed_str());
+    let package = Package {
+        id,
+        asset: "A.zip",
+        executable: "A.exe",
+        file: "Game.exe",
+        notices: vec!["LICENSE"],
+    };
+    let made = component(game, &package).unwrap();
+    assert_eq!(made.releases, listed.releases);
+    assert_eq!(made.public_key, listed.public_key.as_deref());
+    assert_eq!((made.asset, made.file), ("A.zip", "Game.exe"));
+    // A component the list does not name for the game is no component.
+    let other = Package {
+        id: "not-listed",
+        ..package.clone()
+    };
+    assert!(component(game, &other).is_err());
+    assert!(component("unlisted", &package).is_err());
+}
+
+// Spec: GUI-CMP-013
+#[test]
+fn each_games_component_has_its_own_folder_and_state() {
+    let root = scratch("two-games");
+    std::fs::create_dir_all(&root).unwrap();
+    let make = |game: &'static str| Component {
+        game,
+        id: "server",
+        releases: "https://example.org/x",
+        public_key: None,
+        asset: "A.zip",
+        executable: "A.exe",
+        file: "Server.exe",
+        notices: vec![],
+    };
+    let (racer, kart) = (make("racer"), make("kart"));
+    let (racer_store, kart_store) = (store_dir(&root, &racer), store_dir(&root, &kart));
+    assert_eq!(racer_store, root.join("games/racer/server"));
+    assert_eq!(kart_store, root.join("games/kart/server"));
+    for (component, store, tag) in [
+        (&racer, &racer_store, "v1.0.0"),
+        (&kart, &kart_store, "v2.0.0"),
+    ] {
+        let program = root.join(format!("{}.bin", component.game));
+        std::fs::write(&program, tag).unwrap();
+        adopt(
+            component,
+            store,
+            &program,
+            &[],
+            Some((tag, &sha256(tag.as_bytes()))),
+        )
+        .unwrap();
+    }
+    // Going back in one leaves the other as it was.
+    revert(&racer, &racer_store).unwrap();
+    assert_eq!(in_use(&racer, &racer_store), None);
+    assert_eq!(in_use(&kart, &kart_store).as_deref(), Some("v2.0.0"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+// Spec: GUI-CMP-010 (partly: an earlier copy's folders that are left empty go too)
+#[test]
+fn taking_over_removes_the_copy_and_tidies_its_empty_folders() {
+    use super::registry::{Legacy, take_over};
+    let root = scratch("take-over");
+    let component = Component {
+        game: "racer",
+        id: "server",
+        releases: "https://example.org/x",
+        public_key: None,
+        asset: "A.zip",
+        executable: "A.exe",
+        file: "Server.exe",
+        notices: vec![],
+    };
+    let old = root.join("launcher/games/racer/server");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("Server.exe"), b"v1").unwrap();
+    let copy = Legacy {
+        program: old.join("Server.exe"),
+        notice_dirs: vec![old.clone()],
+        remove: vec![old.clone()],
+        tidy: vec![
+            root.join("launcher/games/racer"),
+            root.join("launcher/games"),
+        ],
+        known: Some(("v1.0.0".into(), sha256(b"v1"))),
+    };
+    let store = root.join("store");
+    assert!(take_over(&component, &store, &[copy], None).is_empty());
+    assert_eq!(in_use(&component, &store).as_deref(), Some("v1.0.0"));
+    assert!(!root.join("launcher/games").exists());
+    assert!(root.join("launcher").is_dir());
+    std::fs::remove_dir_all(root).unwrap();
 }

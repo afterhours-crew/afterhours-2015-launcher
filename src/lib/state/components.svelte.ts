@@ -1,12 +1,21 @@
-// The updates of each game's components (its server) on their own: looked
-// for in the background as the launcher's own updates are, and carried out
-// when the player starts one from Downloads or a game's hub (or by
-// themselves, with updates on Automatic). What a component is and how it is
-// fetched is the game's (GameModule.components); the steps are in
-// componentflow.ts.
+// Every game's components (its server), as the launcher keeps them: what is
+// installed (components_installed), updates looked for in the background as
+// the launcher's own are, and downloads carried out when the player starts
+// one from Downloads, a game's hub, Settings → Components or a game's setup
+// (or by themselves, with updates on Automatic). One download per component,
+// whichever place started it; every place shows the same state.
+//
+// The components are the ones games/games.json names (SOURCES); the
+// commands are the launcher's own (src/lib/api/components.ts). A game adds
+// only its hooks (GameModule.updates: when its component may be replaced,
+// copying its saves, taking the new one into use); the steps are in
+// componentflow.ts. specs/components/game-components.feature says what must
+// hold.
 
+import { componentApi, type ComponentInfo } from "$lib/api/components";
 import { inTauri } from "$lib/api/tauri";
-import type { GameComponent, GameModule } from "$lib/games/module";
+import type { ComponentCheck, ComponentSource, GameModule } from "$lib/games/module";
+import { SOURCES } from "$lib/games/registry";
 import { IDLE, runUpdate, type ComponentState } from "./componentflow";
 import { launcher } from "./launcher.svelte";
 import { previewFlag, sampleMode } from "./preview";
@@ -21,33 +30,70 @@ function text(e: unknown): string {
   return String(e instanceof Error ? e.message : e);
 }
 
+/** What the store needs from the launcher's component commands. */
+type Backend = typeof componentApi;
+
 /**
- * `?sample&update` in the browser preview: a component that finds a made-up
- * newer release and takes a few seconds to "download" it, so Downloads and a
- * game's hub can be looked at with an update on offer and under way.
+ * The browser preview's backend: each listed component at v0.5.0 (none with
+ * `&missing`), and with `&update` a made-up v0.5.1 that "downloads" over a
+ * few seconds, so every place can be looked at with an update on offer,
+ * under way and done.
  */
-function simulated(component: GameComponent): GameComponent {
-  // `&missing`: nothing installed yet, as before a game's setup.
-  let version: string | null = previewFlag("missing") ? null : (component.version() ?? "v0.5.0");
+function simulated(): Backend {
   const next = "v0.5.1";
+  const versions = new Map<string, string | null>();
+  const version = (game: string, id: string) => {
+    const key = componentKey(game, id);
+    if (!versions.has(key)) versions.set(key, previewFlag("missing") ? null : "v0.5.0");
+    return versions.get(key) ?? null;
+  };
+  const info = (game: string, source: ComponentSource): ComponentInfo => {
+    const in_use = version(game, source.id);
+    return {
+      game,
+      id: source.id,
+      name: source.name,
+      details: {
+        in_use,
+        origin: in_use ? "downloaded" : null,
+        installed_utc: in_use ? "2026-12-11T09:30:00Z" : null,
+        previous: in_use === next ? "v0.5.0" : null,
+        program: in_use
+          ? `C:\\Users\\Driver\\AppData\\Local\\Afterhours Launcher\\games\\${game}\\${source.id}\\${in_use}\\Afterhours2015Server.exe`
+          : null,
+        folder: `C:\\Users\\Driver\\AppData\\Local\\Afterhours Launcher\\games\\${game}\\${source.id}`,
+        updatable: source.publicKey !== null,
+        key_id: source.publicKey ? "7B0BCAB0C98BA6E3" : null,
+        releases: source.releases,
+      },
+      running: in_use ? { source: "downloaded", path: "" } : null,
+      error: in_use ? null : "The server is not installed yet.",
+    };
+  };
+  const offering = previewFlag("update") || previewFlag("missing");
   return {
-    id: component.id,
-    version: () => version,
-    check: async () => ({
-      in_use: version,
-      updatable: true,
-      latest:
-        version === next
-          ? null
-          : {
-              tag: next,
-              title: `Sample release ${next}`,
-              notes: "## Fixed\n\n- **Rivals stay on the road.** A made-up note for the preview.",
-              url: "https://github.com/afterhours-crew/afterhours-2015-launcher/releases",
-              published_utc: "2026-12-10T12:00:00Z",
-            },
-    }),
-    download: (_tag, onProgress) =>
+    installed: async () =>
+      Object.entries(SOURCES).flatMap(([game, sources]) =>
+        sources.map((source) => info(game, source)),
+      ),
+    check: async (game, id): Promise<ComponentCheck> => {
+      const in_use = version(game, id);
+      return {
+        in_use,
+        updatable: true,
+        latest:
+          offering && in_use !== next
+            ? {
+                tag: next,
+                title: `Sample release ${next}`,
+                notes: "## Fixed\n\n- **Rivals stay on the road.** A made-up note for the preview.",
+                url: "https://github.com/afterhours-crew/afterhours-launcher/releases",
+                published_utc: "2026-12-10T12:00:00Z",
+              }
+            : null,
+      };
+    },
+    download: (_game, _id, _tag, onProgress) =>
       new Promise((resolve) => {
         const total = 11.3 * 1_048_576;
         let done = 0;
@@ -60,25 +106,32 @@ function simulated(component: GameComponent): GameComponent {
           }
         }, 150);
       }),
-    activate: async () => {
+    activate: async (game, id, tag) => {
       await new Promise((resolve) => setTimeout(resolve, 900));
-      version = next;
+      versions.set(componentKey(game, id), tag);
     },
-    revert: async () => {},
+    revert: async (game, id) => {
+      versions.set(componentKey(game, id), "v0.5.0");
+    },
+    openFolder: async () => {},
   };
 }
 
 export class Components {
+  /** Each component's update, by key. */
   states = $state<Record<string, ComponentState>>({});
+  /** What is on this PC, by key; filled once the window has loaded. */
+  installed = $state<Record<string, ComponentInfo>>({});
   private games: readonly GameModule[] = [];
-  private pretend = new Map<string, GameComponent>();
+  private backend: Backend = componentApi;
   private busy = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
 
-  /** The games whose components are looked after (main.ts, from the registry). */
+  /** The games whose hooks the updates use (main.ts, from the registry). */
   use(games: readonly GameModule[]): void {
     this.games = games;
+    if (!inTauri && sampleMode) this.backend = simulated();
   }
 
   /** Where the update of `component` of `game` is. */
@@ -86,26 +139,48 @@ export class Components {
     return this.states[componentKey(game, component)] ?? IDLE;
   }
 
-  private find(game: string, component: string): [GameModule, GameComponent] | null {
-    const owner = this.games.find((g) => g.id === game);
-    const found = owner?.components?.find((c) => c.id === component);
-    if (!owner || !found) return null;
-    if (!inTauri && sampleMode && previewFlag("update")) {
-      const key = componentKey(game, component);
-      if (!this.pretend.has(key)) this.pretend.set(key, simulated(found));
-      return [owner, this.pretend.get(key)!];
+  /** What is on this PC of `component` of `game`, once known. */
+  info(game: string, component: string): ComponentInfo | null {
+    return this.installed[componentKey(game, component)] ?? null;
+  }
+
+  /** The version in use; `null` while not installed or not known yet. Reactive. */
+  version(game: string, component: string): string | null {
+    return this.info(game, component)?.details.in_use ?? null;
+  }
+
+  /** Known not to be installed. Reactive. */
+  missing(game: string, component: string): boolean {
+    const info = this.info(game, component);
+    return info !== null && info.details.in_use === null;
+  }
+
+  /** Every component the list names for `game` is installed. Reactive. */
+  allInstalled(game: string): boolean {
+    return (SOURCES[game] ?? []).every((source) => this.version(game, source.id) !== null);
+  }
+
+  /** Read again what is on this PC. */
+  async refresh(): Promise<void> {
+    if (!inTauri && !sampleMode) return;
+    try {
+      const all = await this.backend.installed();
+      this.installed = Object.fromEntries(
+        all.map((info) => [componentKey(info.game, info.id), info]),
+      );
+    } catch {
+      // Before a game's backend has registered: read again later.
     }
-    return [owner, found];
   }
 
   /** Begin background checks; called once the window has loaded. */
   start(): void {
     if (this.started) return;
     this.started = true;
-    const preview = !inTauri && sampleMode && previewFlag("update");
-    if (!inTauri && !preview) return;
+    void this.refresh();
+    if (!inTauri && !sampleMode) return;
     // After the launcher's own first check, so the two do not start together.
-    this.schedule(preview ? 600 : FIRST_CHECK_DELAY_MS + 4_000);
+    this.schedule(!inTauri ? 600 : FIRST_CHECK_DELAY_MS + 4_000);
   }
 
   private schedule(ms: number): void {
@@ -114,43 +189,44 @@ export class Components {
   }
 
   private async background(): Promise<void> {
+    await this.refresh();
     if (backgroundChecks(launcher.settings.updates.mode)) await this.checkAll(false);
     else await this.checkMissing();
     this.schedule(CHECK_INTERVAL_MS);
   }
 
-  /** A component that is not installed is looked for even with updates Off:
-   *  its game cannot be played without it. */
-  private async checkMissing(): Promise<void> {
+  private *listed(): Generator<[GameModule, ComponentSource]> {
     for (const game of this.games) {
-      for (const component of game.components ?? []) {
-        if (game.added && component.version() === null) {
-          await this.check(game.id, component.id, false);
-        }
-      }
+      for (const source of SOURCES[game.id] ?? []) yield [game, source];
     }
   }
 
-  /** Look for updates of every component that can have some. */
+  /** Look for updates of every component. */
   async checkAll(manual: boolean): Promise<void> {
-    for (const game of this.games) {
-      for (const component of game.components ?? []) {
-        await this.check(game.id, component.id, manual);
+    for (const [game, source] of this.listed()) await this.check(game.id, source.id, manual);
+  }
+
+  /** A component a game in the library is missing is looked for even with
+   *  updates Off: the game cannot be played without it (GUI-CMP-002). */
+  private async checkMissing(): Promise<void> {
+    for (const [game, source] of this.listed()) {
+      if (game.added && !this.version(game.id, source.id)) {
+        await this.check(game.id, source.id, false);
       }
     }
   }
 
-  /** Look for an update of one component. Errors are shown only when `manual`. */
+  /** Look for an update of one component. Errors are shown only when
+   *  `manual`, or when it is missing. */
   async check(game: string, component: string, manual: boolean): Promise<void> {
     const key = componentKey(game, component);
-    const found = this.find(game, component);
-    if (!found?.[1].check || this.busy.has(key)) return;
+    if (this.busy.has(key)) return;
     // An update that waits with its download keeps waiting.
     if (this.state(game, component).phase === "waiting") return;
     this.busy.add(key);
     if (manual) this.states[key] = { ...IDLE, phase: "checking" };
     try {
-      const result = await found[1].check();
+      const result = await this.backend.check(game, component);
       const missing = result.in_use === null;
       this.states[key] = result.latest
         ? { ...IDLE, phase: "available", latest: result.latest, missing }
@@ -163,9 +239,7 @@ export class Components {
             }
           : IDLE;
     } catch (e) {
-      // Offline, or the host is unreachable: quiet unless asked, or unless
-      // nothing is installed, which the player has to know.
-      const missing = found[1].version() === null;
+      const missing = this.version(game, component) === null;
       this.states[key] =
         manual || missing
           ? { ...IDLE, phase: "error", missing, message: `Could not look for it: ${text(e)}` }
@@ -184,40 +258,70 @@ export class Components {
   }
 
   /**
-   * Download and install the release on offer: the steps of componentflow.ts,
-   * with what the game provides. An update that had to wait is tried again
-   * with its download kept.
+   * Download and install: the release on offer, or else the latest, looked
+   * for first. The one action behind Download and Update everywhere; a
+   * second press while it runs starts nothing (GUI-CMP-003).
+   */
+  async download(game: string, component: string): Promise<void> {
+    const key = componentKey(game, component);
+    if (this.busy.has(key)) return;
+    if (!this.state(game, component).latest) await this.check(game, component, true);
+    await this.update(game, component);
+  }
+
+  /**
+   * Install the release on offer: the steps of componentflow.ts, with the
+   * game's hooks. An update that had to wait is tried again with its
+   * download kept.
    */
   async update(game: string, component: string): Promise<void> {
     const key = componentKey(game, component);
-    const found = this.find(game, component);
     const state = this.state(game, component);
     const release = state.latest;
-    if (!found || !release || this.busy.has(key)) return;
-    const [owner, part] = found;
-    const { download, activate, revert } = part;
-    if (!download || !activate || !revert) return;
+    const owner = this.games.find((g) => g.id === game);
+    if (!owner || !release || this.busy.has(key)) return;
     this.busy.add(key);
     const hooks = owner.updates;
+    const backend = this.backend;
     try {
       await runUpdate({
         release,
-        from: part.version(),
+        from: this.version(game, component),
         downloaded: state.downloaded,
-        download: (onProgress) => download(release.tag, onProgress),
+        download: (onProgress) => backend.download(game, component, release.tag, onProgress),
         prepare: () =>
           hooks?.prepare?.(component) ?? hooks?.gate() ?? Promise.resolve({ allowed: true }),
         // Saves there are to copy only once the game has been set up.
         backup: (from, to) =>
           hooks && owner.added ? hooks.backup(from, to) : Promise.resolve(null),
-        activate: () => activate(release.tag),
+        activate: () => backend.activate(game, component, release.tag),
         settle: () => hooks?.settle?.(component) ?? Promise.resolve(null),
-        revert: () => revert(),
+        revert: () => backend.revert(game, component),
         report: (next) => (this.states[key] = next),
       });
     } finally {
       this.busy.delete(key);
+      await this.refresh();
     }
+  }
+
+  /** Back to the release in use before the last switch; the game takes it
+   *  into use (GUI-CMP-009). */
+  async goBack(game: string, component: string): Promise<void> {
+    const key = componentKey(game, component);
+    if (this.busy.has(key)) return;
+    this.busy.add(key);
+    try {
+      await this.backend.revert(game, component);
+      await this.games.find((g) => g.id === game)?.updates?.settle?.(component);
+    } finally {
+      this.busy.delete(key);
+      await this.refresh();
+    }
+  }
+
+  openFolder(game: string, component: string): Promise<void> {
+    return this.backend.openFolder(game, component);
   }
 }
 
