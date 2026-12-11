@@ -33,16 +33,15 @@ export interface DiagnosticFields {
   location?: string;
 }
 
-// Serialize writes so a refusal and a subsequent copy retain their order.
+// Serialize writes so a refusal and a subsequent report retain their order.
 let pending = Promise.resolve();
 export function record(event: string, fields: DiagnosticFields = {}) {
   if (!inTauri) return Promise.resolve();
   pending = pending.then(() => invoke<void>("diagnostic_event", { event, fields })).catch(() => {});
   return pending;
 }
-export async function diagnosticReport(operation?: string, game?: string) {
-  await pending;
-  return invoke<string | null>("diagnostic_report", { operation, game });
+export function flushDiagnostics() {
+  return pending;
 }
 
 export function installDiagnostics(screen: () => string) {

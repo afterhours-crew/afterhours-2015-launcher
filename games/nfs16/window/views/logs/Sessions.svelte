@@ -5,7 +5,6 @@
 </script>
 
 <script lang="ts">
-  import { passive } from "$lib/console/passive";
   import type { Glyph as Icon } from "$lib/components/glyph";
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
@@ -17,7 +16,6 @@
   import IconUserPlus from "@tabler/icons-svelte/icons/user-plus";
   import type { SessionList, SessionSummary } from "../../api/types";
   import Button from "$lib/console/Button.svelte";
-  import CheckRow from "$lib/console/CheckRow.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
@@ -25,13 +23,7 @@
   import { formatCount, formatSaved } from "$lib/state/format";
   import { fileFacts, groupFiles, sessionLine, stateWords } from "../../state/logs";
   import { logView } from "../../state/logview.svelte";
-  import {
-    REDACTED,
-    copyablePath,
-    personalSource,
-    reportItems,
-    reportSummary,
-  } from "../../state/privacy";
+  import { REDACTED, copyablePath, personalSource } from "../../state/privacy";
   import { records } from "../../state/records.svelte";
   import { session as app } from "../../state/session.svelte";
   import PersonalRow from "./PersonalRow.svelte";
@@ -39,9 +31,7 @@
   // Logs (H7). First the sessions, newest first: when, how it ended, and
   // its warnings. Opening one shows "Start here" (what matters, a row
   // each), its files, the sources that hold personal information (always
-  // in view with their tags) and Report a Problem, which warns before
-  // sharing, starts with personal sources unticked and hides the user name
-  // in what it copies.
+  // in view with their tags).
   let { list }: { list: SessionList } = $props();
 
   let shown = $derived(logView.session);
@@ -71,15 +61,6 @@
     return [sessionLine(s), s.message, ...s.warnings].filter(Boolean).join(" · ");
   }
 
-  // The report's checklist: what exists for this session, personal sources
-  // unticked until the player ticks them.
-  let items = $derived(shown ? reportItems(shown, list) : []);
-  let picks = $state<Record<string, boolean>>({});
-  const pickKey = (id: string) => `${shown?.id}:${id}`;
-  let included = $derived(
-    new Set(items.filter((i) => picks[pickKey(i.id)] ?? !i.personal).map((i) => i.id)),
-  );
-
   const ICONS: Record<string, Icon> = {
     "Session summary": IconFileDescription,
     "Server log": IconTerminal2,
@@ -105,20 +86,6 @@
     logView.step(by);
     note = null;
     sourceNote = null;
-  }
-
-  async function copySummary() {
-    if (!shown) return;
-    note = null;
-    try {
-      await navigator.clipboard.writeText(reportSummary(shown, items, included, app.privacy));
-      note = {
-        kind: "done",
-        text: app.hideUserName ? "Summary copied, user name hidden." : "Summary copied.",
-      };
-    } catch {
-      note = { kind: "warn", text: "Could not reach the clipboard." };
-    }
   }
 
   async function copyPath(path: string) {
@@ -277,47 +244,12 @@
   />
   {#if sourceNote}<Notice kind={sourceNote.kind}>{sourceNote.text}</Notice>{/if}
 
-  <div class="ps-section">Report a problem</div>
-  <Notice
-    >Copy this session's summary, with the files to attach, into your report. Nothing is uploaded.</Notice
-  >
-  <div class="check" role="note" aria-labelledby="check-title" use:passive>
-    <h3 id="check-title">
-      <IconAlertTriangle size={20} stroke={2} aria-hidden="true" />Check before you share
-    </h3>
-    <ul>
-      <li>File paths show your Windows user name</li>
-      <li>EA Desktop logs hold your EA account details</li>
-      <li>Crash dumps can hold anything from memory</li>
-    </ul>
-  </div>
-  {#if items.length > 0}
-    <div class="ps-section">Include</div>
-    {#each items as item (item.id)}
-      {#if item.personal}
-        <PersonalRow
-          label={item.label}
-          holds={item.personal.holds}
-          checked={included.has(item.id)}
-          onchange={(checked) => (picks[pickKey(item.id)] = checked)}
-        />
-      {:else}
-        <CheckRow
-          label={item.label}
-          bind:checked={
-            () => included.has(item.id), (checked) => (picks[pickKey(item.id)] = checked)
-          }
-        />
-      {/if}
-    {/each}
-  {/if}
   <SwitchRow
     label="Hide My User Name"
     description="Copied paths show {REDACTED}. Applies to everything Logs copies."
     bind:checked={app.hideUserName}
   />
   <div class="buttons">
-    <Button label="Copy Summary" disabled={!shown} onclick={copySummary} />
     <Button label="Open Folder" disabled={!shown} onclick={openFolder} />
   </div>
   {#if note}<Notice kind={note.kind}>{note.text}</Notice>{/if}
@@ -360,35 +292,6 @@
     color: #ffd772;
     font-size: 13px;
     font-weight: 600;
-  }
-  /* "Check before you share": amber, titled, and a note to assistive tech. */
-  .check {
-    margin: 10px 18px;
-    padding: 14px 16px;
-    border-radius: var(--ps-radius);
-    background: rgba(255, 194, 51, 0.1);
-    border: 1px solid rgba(255, 194, 51, 0.35);
-    color: #ffd772;
-  }
-  .check h3 {
-    margin: 0 0 8px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 16px;
-    font-weight: 700;
-  }
-  .check :global(svg) {
-    flex: 0 0 auto;
-  }
-  .check ul {
-    margin: 0;
-    padding-left: 50px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 15px;
-    line-height: 1.45;
   }
   .buttons {
     display: flex;

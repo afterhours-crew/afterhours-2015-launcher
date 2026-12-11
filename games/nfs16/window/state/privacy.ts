@@ -1,11 +1,7 @@
 // Personal information in what a player might share (H7). Pure: which
-// sources hold personal information, the report's include list, and
+// sources hold personal information and
 // "Hide my user name", which replaces the Windows user name in paths with
 // %USERNAME% in everything the launcher copies.
-
-import type { SessionList, SessionSummary } from "../api/types";
-import { summaryText } from "./logs";
-import { type Clock } from "$lib/state/format";
 
 export const REDACTED = "%USERNAME%";
 
@@ -65,99 +61,6 @@ export function redactUserName(text: string, userName: string | null): string {
     out = out.replace(word, REDACTED);
   }
   return out;
-}
-
-/** One line of the report's Include list. */
-export interface ReportItem {
-  id: "server" | "reports" | PersonalSource["id"];
-  label: string;
-  /** Personal-information sources start unchecked and carry the badge. */
-  personal: PersonalSource | null;
-  /** The files or folders it adds to the report. */
-  paths: string[];
-}
-
-function join(dir: string, name: string): string {
-  return `${dir}${dir.includes("\\") ? "\\" : "/"}${name}`;
-}
-
-const SERVER_FILES = ["server.stderr.log", "status.json"];
-const REPORT_FILES = [
-  "server.stdout.jsonl",
-  "prepare.stdout.json",
-  "prepare.stderr.log",
-  "create-account.stdout.json",
-  "create-account.stderr.log",
-];
-
-/** What a report of `session` can include: only what exists. */
-export function reportItems(session: SessionSummary, list: SessionList): ReportItem[] {
-  const has = (name: string) => session.files.some((f) => f.name === name);
-  const items: ReportItem[] = [];
-  const server = SERVER_FILES.filter(has).map((n) => join(session.directory, n));
-  if (server.length) {
-    items.push({ id: "server", label: "Server log and summary", personal: null, paths: server });
-  }
-  const reports = REPORT_FILES.filter(has).map((n) => join(session.directory, n));
-  if (reports.length) {
-    items.push({
-      id: "reports",
-      label: "Startup and content reports",
-      personal: null,
-      paths: reports,
-    });
-  }
-  if (list.ea_desktop_logs?.exists) {
-    items.push({
-      id: "ea-desktop-logs",
-      label: "EA Desktop logs",
-      personal: personalSource("ea-desktop-logs"),
-      paths: [list.ea_desktop_logs.path],
-    });
-  }
-  if (session.crash_dumps?.length) {
-    items.push({
-      id: "crash-dumps",
-      label: "Game crash dumps",
-      personal: personalSource("crash-dumps"),
-      paths: session.crash_dumps.map((d) => d.path),
-    });
-  }
-  if (session.runs_directory_exists) {
-    items.push({
-      id: "protocol-recording",
-      label: "Protocol recording",
-      personal: personalSource("protocol-recording"),
-      paths: [session.runs_directory],
-    });
-  }
-  return items;
-}
-
-/** The checklist's starting state: everything but personal information. */
-export function defaultIncluded(items: ReportItem[]): Set<ReportItem["id"]> {
-  return new Set(items.filter((i) => !i.personal).map((i) => i.id));
-}
-
-/**
- * The summary Copy puts on the clipboard: the session, then the files to
- * attach for the checked items, with the user name hidden when asked.
- */
-export function reportSummary(
-  session: SessionSummary,
-  items: ReportItem[],
-  include: ReadonlySet<string>,
-  hide: { on: boolean; userName: string | null },
-  clock: Clock = {},
-): string {
-  const lines = [summaryText(session, clock)];
-  const chosen = items.filter((i) => include.has(i.id));
-  if (chosen.length) {
-    lines.push("Files to attach:");
-    for (const item of chosen) for (const path of item.paths) lines.push(`  ${path}`);
-  }
-  const text = lines.join("\n");
-  return hide.on ? redactUserName(text, hide.userName) : text;
 }
 
 /** A path for Copy path, with the user name hidden when asked. */

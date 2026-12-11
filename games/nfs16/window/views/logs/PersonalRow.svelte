@@ -1,22 +1,15 @@
 <script lang="ts">
   import IconUser from "@tabler/icons-svelte/icons/user";
-  import { play } from "$lib/console/sound";
-  import Tick from "$lib/console/Tick.svelte";
   import "$lib/console/console.css";
 
   // A row for a source that holds personal information. Unlike a kit row,
   // what it holds is always in view under the label, beside an amber
-  // "Personal info" tag, never only while highlighted. Three shapes: a
-  // check box (the report's Include list, `checked` + `onchange`), an
-  // action (`onclick`, such as Copy Path), or a plain line the highlight
-  // passes over.
+  // "Personal info" tag, never only while highlighted. It can also open a folder or copy a path.
   let {
     label,
     holds,
     note = null,
     value = null,
-    checked,
-    onchange,
     onclick,
   }: {
     label: string;
@@ -25,29 +18,11 @@
     /** A further line, such as which files these are. */
     note?: string | null;
     value?: string | null;
-    /** Set for a check box row. */
-    checked?: boolean;
-    onchange?: (checked: boolean) => void;
     onclick?: () => void;
   } = $props();
-
-  let box = $derived(checked !== undefined);
-
-  function press() {
-    if (box) {
-      const next = !checked;
-      play(next ? "on" : "off");
-      onchange?.(next);
-    } else onclick?.();
-  }
 </script>
 
 {#snippet body()}
-  {#if box}
-    <span class="box" class:on={checked} aria-hidden="true">
-      {#if checked}<Tick size={18} />{/if}
-    </span>
-  {/if}
   <span class="ps-label">
     <span>{label}</span>
     <span class="holds">{holds}</span>
@@ -60,18 +35,8 @@
   {#if value}<span class="ps-value">{value}</span>{/if}
 {/snippet}
 
-{#if box}
-  <button
-    type="button"
-    class="ps-row ps-hl"
-    data-nav
-    data-nav-quiet
-    role="checkbox"
-    aria-checked={checked}
-    onclick={press}>{@render body()}</button
-  >
-{:else if onclick}
-  <button type="button" class="ps-row ps-hl" data-nav onclick={press}>{@render body()}</button>
+{#if onclick}
+  <button type="button" class="ps-row ps-hl" data-nav {onclick}>{@render body()}</button>
 {:else}
   <div class="ps-row still">{@render body()}</div>
 {/if}
@@ -107,23 +72,5 @@
   }
   .pii :global(svg) {
     flex: 0 0 auto;
-  }
-  .box {
-    flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-    box-sizing: border-box;
-    border-radius: 4px;
-    border: 1.5px solid rgba(255, 255, 255, 0.6);
-    display: grid;
-    place-items: center;
-    color: #fff;
-    transition:
-      background 160ms var(--ps-ease),
-      border-color 160ms var(--ps-ease);
-  }
-  .box.on {
-    background: var(--ps-blue);
-    border-color: var(--ps-blue);
   }
 </style>

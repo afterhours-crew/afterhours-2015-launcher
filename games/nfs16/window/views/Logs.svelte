@@ -11,7 +11,7 @@
   import { ID, go, openPage } from "../nav";
   import { session } from "../state/session.svelte";
   import { UPCOMING } from "$lib/state/upcoming";
-  import DiagnosticReports from "$lib/views/DiagnosticReports.svelte";
+  import SupportReport from "$lib/views/SupportReport.svelte";
   import Connections from "./logs/Connections.svelte";
   import Sessions from "./logs/Sessions.svelte";
   import Viewer from "./logs/Viewer.svelte";
@@ -43,9 +43,7 @@
   <div class="page">
     {#key section}
       <div class="ps-enter">
-        {#if section === "sessions"}
-          <DiagnosticReports game={ID} />
-        {/if}
+        <SupportReport game={ID} />
         {#if section === "connections"}
           <Connections />
         {:else if !ready}

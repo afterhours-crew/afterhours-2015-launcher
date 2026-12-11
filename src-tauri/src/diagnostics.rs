@@ -538,8 +538,7 @@ pub fn diagnostic_warning() -> Option<String> {
     WARNING.lock().ok()?.clone()
 }
 
-#[tauri::command]
-pub fn diagnostic_report(
+pub(crate) fn diagnostic_report(
     operation: Option<String>,
     game: Option<String>,
 ) -> Result<Option<String>, String> {

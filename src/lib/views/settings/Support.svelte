@@ -1,5 +1,5 @@
 <script lang="ts">
-  import DiagnosticReports from "$lib/views/DiagnosticReports.svelte";
+  import SupportReport from "$lib/views/SupportReport.svelte";
   import IconBrandDiscord from "@tabler/icons-svelte/icons/brand-discord";
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
   import { openUrl } from "$lib/api/tauri";
@@ -22,6 +22,8 @@
     }
   }
 </script>
+
+<SupportReport />
 
 <div class="ps-section">Community</div>
 <Row
@@ -48,5 +50,3 @@
   <Notice>No support links in this build.</Notice>
 {/each}
 {#if note}<Notice kind="warn">{note}</Notice>{/if}
-
-<DiagnosticReports />

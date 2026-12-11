@@ -25,6 +25,7 @@ pub mod pin;
 pub mod presence;
 pub mod settings;
 mod startup;
+mod support;
 pub mod time;
 
 use tauri::Manager;
@@ -71,6 +72,7 @@ pub fn run() {
     }
     let setup_startup = startup.clone();
     let builder = tauri::Builder::default()
+        .manage(support::Providers::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -106,7 +108,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             diagnostics::diagnostic_event,
             diagnostics::diagnostic_warning,
-            diagnostics::diagnostic_report,
+            support::save_support_report,
+            support::open_support_reports,
             settings::launcher_settings,
             settings::save_launcher_settings,
             info::app_info,

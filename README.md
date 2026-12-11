@@ -56,11 +56,11 @@ instructions; never preseed an account or include extracted game content.
 
 ## Launcher diagnostics
 
-Open **Logs → Sessions → Copy last failed launch** for one Play attempt, including the requested pack, the session pack when known, the server response, and any game process the server observed. **Copy launcher diagnostics** includes recent launches, update stages and errors across runs.
+Choose **Create support report** in **Settings → Community & Support** or in a game’s **Logs**. One press saves a local ZIP with launcher diagnostics, build information and up to three recent sessions. **Show in folder** opens the ZIP’s location.
 
 The launcher keeps these records locally in its `diagnostics` folder. Each run keeps two 256 KiB log segments; older closed runs are trimmed on startup. An unlocked active marker on the next start means the previous run ended without a clean exit. On Windows, a WebView crash record identifies a dump reported by WebView2; its contents stay out of the report. Command lines, pairing tokens, save contents and raw server responses are excluded.
 
-The same copy controls are available under **Settings → Community & Support**. The [diagnostics specification](docs/DIAGNOSTICS.md) defines the event format, operation lifecycle and adapter requirements.
+The [diagnostics specification](docs/DIAGNOSTICS.md) defines the event format, operation lifecycle and report contents.
 
 ## Playing a Frosty pack in Need for Speed (2015)
 

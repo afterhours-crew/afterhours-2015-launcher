@@ -275,10 +275,19 @@ pub async fn profile_list(state: State<'_, super::AppState>) -> Result<cli::CliR
 /// `sessions --json`.
 #[tauri::command]
 pub async fn sessions(state: State<'_, super::AppState>) -> Result<cli::CliResult, String> {
-    if let Some(endpoint) = state.server_endpoint() {
-        return api_read(endpoint, "/v1/sessions".into(), MAX_RECORD).await;
+    session_list(&state.settings()).await
+}
+
+pub(super) async fn session_list(settings: &Settings) -> Result<cli::CliResult, String> {
+    if let Some(remote) = &settings.server {
+        return api_read(
+            super::connection::Endpoint::remote(remote)?,
+            "/v1/sessions".into(),
+            MAX_RECORD,
+        )
+        .await;
     }
-    run_read(sessions_args(&settings_of(&state))).await
+    run_read(sessions_args(settings)).await
 }
 
 /// One file of one session folder, for the log viewer.
@@ -288,7 +297,19 @@ pub async fn session_file(
     id: String,
     name: String,
 ) -> Result<SessionFileText, String> {
-    if let Some(endpoint) = state.server_endpoint() {
+    file_text(&state.settings(), id, name).await
+}
+
+pub(super) async fn file_text(
+    settings: &Settings,
+    id: String,
+    name: String,
+) -> Result<SessionFileText, String> {
+    if !SESSION_FILES.contains(&name.as_str()) {
+        return Err("Unknown session file.".into());
+    }
+    if let Some(remote) = &settings.server {
+        let endpoint = super::connection::Endpoint::remote(remote)?;
         if !is_session_id(&id) {
             return Err("Not a session ID.".into());
         }
@@ -298,8 +319,7 @@ pub async fn session_file(
             cli::CliResult::Error { message, .. } => Err(message),
         };
     }
-    let data =
-        data::data_dir(&settings_of(&state)).ok_or("No data folder is known on this system.")?;
+    let data = data::data_dir(settings).ok_or("No data folder is known on this system.")?;
     tauri::async_runtime::spawn_blocking(move || read_session_file(&data, &id, &name))
         .await
         .map_err(|e| e.to_string())?

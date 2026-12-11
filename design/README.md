@@ -44,8 +44,7 @@ first run (H10). The rules, which apply to every screen:
   Desktop logs, game crash dumps, protocol recordings, the save's identity)
   carries the amber `PiiBadge` with an icon and the words "Personal info",
   plus a line saying what it holds; never colour alone. Such sources are
-  never folded away, start unchecked in a report, and Logs warns "Check
-  before you share". "Hide my user name" (on by default) puts %USERNAME% in
+  never folded away. One-press support reports omit these sources. "Hide my user name" (on by default) puts %USERNAME% in
   place of the Windows user name in everything the launcher copies
   (`games/nfs16/window/state/privacy.ts`).
 - One accent button per screen: Play, Connect or Next, in the game logo's
