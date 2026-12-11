@@ -20,7 +20,7 @@ export type SupportKey = keyof typeof SUPPORT_LINKS;
 export const DISCORD = {
   label: "Join the Discord",
   about: "Talk with other players, report a problem, or bring your game to the launcher",
-  url: "https://discord.gg/cNsahbpun8",
+  url: "https://discord.gg/sgTK56j3gm",
 } as const;
 
 /** A page name has been filled in: the link can be shown. */

@@ -1,6 +1,6 @@
 # Afterhours Launcher
 
-[![Discord](https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/cNsahbpun8)
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/sgTK56j3gm)
 [![Patreon](https://img.shields.io/badge/Patreon-support%20the%20project-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/cw/AfterhoursCrew)
 
 A launcher for recomped and preserved games and the custom servers that bring
@@ -16,7 +16,7 @@ place. The first game is Need for Speed (2015), with the
 community server; more are coming.
 
 **Want your game in the launcher?** Get in touch on
-[Discord](https://discord.gg/cNsahbpun8).
+[Discord](https://discord.gg/sgTK56j3gm).
 
 It is a Tauri 2 desktop app with a Svelte frontend, and updates itself from
 this repository's GitHub releases. Nothing about a game, its server or its

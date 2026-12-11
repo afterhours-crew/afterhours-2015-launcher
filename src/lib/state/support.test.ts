@@ -53,7 +53,7 @@ describe("the Garage's occasional line", () => {
   });
 
   it("links the Discord, which the launcher may open", () => {
-    expect(DISCORD.url).toBe("https://discord.gg/cNsahbpun8");
-    expect(supportHost(DISCORD.url)).toBe("discord.gg/cNsahbpun8");
+    expect(DISCORD.url).toBe("https://discord.gg/sgTK56j3gm");
+    expect(supportHost(DISCORD.url)).toBe("discord.gg/sgTK56j3gm");
   });
 });
