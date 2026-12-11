@@ -10,12 +10,13 @@ export type LauncherView = (typeof LAUNCHER_VIEWS)[number];
 export type View = LauncherView | "game";
 
 /** The pages of the launcher's Settings; the first is where it opens. */
-export const SETTINGS_PAGES = ["general", "updates", "about"] as const;
+export const SETTINGS_PAGES = ["general", "updates", "components", "about"] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 
 export const SETTINGS_LABELS: Record<SettingsPage, string> = {
   general: "General",
   updates: "Updates",
+  components: "Components",
   about: "About",
 };
 

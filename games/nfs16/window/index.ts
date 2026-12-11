@@ -3,11 +3,13 @@
 // (src/lib/games/registry.ts, docs/GAME-MODULES.md); nothing outside this
 // folder is needed to add or remove the game.
 
-import type { GameModule, Gate } from "$lib/games/module";
+import type { ComponentInfo, GameModule, Gate } from "$lib/games/module";
+import { sampleMode } from "$lib/state/preview";
 import AboutRows from "./AboutRows.svelte";
 import Hub from "./Hub.svelte";
 import Notices from "./Notices.svelte";
 import Prompts from "./Prompts.svelte";
+import ServerDetails from "./ServerDetails.svelte";
 import Setup from "./Setup.svelte";
 import { ART, BLURB, COVER, FACTS, NAME, PLACE, SHORT, TINT } from "./about";
 import { api, onComponentProgress } from "./api/tauri";
@@ -66,6 +68,24 @@ async function settle(): Promise<string | null> {
   await session.refreshServer();
   return problem;
 }
+
+/** The browser preview's server: taken over from v0.5.0, then updated. */
+const SAMPLE_SERVER: ComponentInfo = {
+  details: {
+    in_use: "v0.5.1",
+    origin: "downloaded",
+    installed_utc: "2026-12-11T09:30:00Z",
+    previous: "v0.5.0",
+    program:
+      "C:\\Users\\Driver\\AppData\\Local\\Afterhours Launcher\\games\\nfs16\\server\\v0.5.1\\Afterhours2015Server.exe",
+    folder: "C:\\Users\\Driver\\AppData\\Local\\Afterhours Launcher\\games\\nfs16\\server",
+    updatable: true,
+    key_id: "7B0BCAB0C98BA6E3",
+    releases: "https://api.github.com/repos/afterhours-crew/afterhours-2015/releases/latest",
+  },
+  running: { source: "downloaded", path: "" },
+  error: null,
+};
 
 async function downloadServer(
   tag: string,
@@ -132,6 +152,9 @@ export const game: GameModule = {
       download: downloadServer,
       activate: (tag) => api.componentActivate(tag),
       revert: () => api.componentRevert(),
+      info: () => (sampleMode ? Promise.resolve(SAMPLE_SERVER) : api.componentInfo()),
+      openFolder: () => api.componentOpenFolder(),
+      Details: ServerDetails,
     },
   ],
 

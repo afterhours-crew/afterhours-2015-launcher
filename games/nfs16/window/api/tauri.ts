@@ -24,7 +24,7 @@ import type {
   Status,
 } from "./types";
 import { gameInvoke, inTauri, onEvent, type Unlisten } from "$lib/api/tauri";
-import type { ComponentCheck } from "$lib/games/module";
+import type { ComponentCheck, ComponentInfo } from "$lib/games/module";
 import { readStatusReport } from "../state/status";
 
 /** This game's backend plugin (games/nfs16/backend). */
@@ -107,6 +107,8 @@ export const api = {
   componentActivate: (tag: string) => invoke<void>("component_activate", { tag }),
   /** Go back to the server the launcher was built with. */
   componentRevert: () => invoke<void>("component_revert"),
+  componentInfo: () => invoke<ComponentInfo>("component_info"),
+  componentOpenFolder: () => invoke<void>("component_open_folder"),
   /**
    * `profile --json` for the active save (the followed session API's
    * `/v1/profile`), or the account named.

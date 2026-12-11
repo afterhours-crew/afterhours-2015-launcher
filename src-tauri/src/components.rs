@@ -133,6 +133,88 @@ fn tag_dir(store: &Path, tag: &str) -> PathBuf {
 struct Installed {
     tag: String,
     executable_sha256: String,
+    /// How it came: downloaded, or taken over from an earlier launcher.
+    #[serde(default)]
+    origin: Origin,
+}
+
+/// How a release in the store came there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Origin {
+    /// Downloaded and checked against its publisher's signature.
+    #[default]
+    Downloaded,
+    /// Taken over from what an earlier launcher shipped beside itself.
+    TakenOver,
+}
+
+/// What the store says about a component on this PC, for Settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Details {
+    /// The version in use; `None` while it is not installed.
+    pub in_use: Option<String>,
+    pub origin: Option<Origin>,
+    /// When the release in use was placed in the store.
+    pub installed_utc: Option<String>,
+    /// The release in use before it, kept to go back to.
+    pub previous: Option<String>,
+    /// The program in use.
+    pub program: Option<PathBuf>,
+    /// The component's folder in the store.
+    pub folder: PathBuf,
+    /// It has a key, so it is downloaded and updated on its own.
+    pub updatable: bool,
+    /// The key its releases are signed with, as minisign names it.
+    pub key_id: Option<String>,
+    /// The address its releases are described at.
+    pub releases: String,
+}
+
+/// The id minisign shows for a public key (`7B0BCAB0C98BA6E3`): bytes 2-9
+/// of the key, last first. Takes the key as the list gives it.
+pub fn key_id(text: &str) -> Option<String> {
+    let text = text.trim();
+    let line = match decode_base64(text).and_then(|bytes| String::from_utf8(bytes).ok()) {
+        Some(file) if file.starts_with("untrusted comment:") => {
+            file.lines().nth(1)?.trim().to_owned()
+        }
+        _ => text.to_owned(),
+    };
+    let bytes = decode_base64(&line)?;
+    let id = bytes.get(2..10)?;
+    Some(id.iter().rev().map(|b| format!("{b:02X}")).collect())
+}
+
+/// What the store says about `component`.
+pub fn details(component: &Component, store: &Path) -> Details {
+    let now = active(component, store);
+    let installed: Option<Installed> = now.as_ref().and_then(|active| {
+        let dir = tag_dir(store, &active.tag);
+        serde_json::from_slice(&std::fs::read(dir.join(INSTALLED)).ok()?).ok()
+    });
+    let installed_utc = now.as_ref().and_then(|active| {
+        std::fs::metadata(tag_dir(store, &active.tag).join(INSTALLED))
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(crate::time::utc)
+    });
+    let previous = now.as_ref().and_then(|_| {
+        chosen(store)?
+            .previous
+            .filter(|previous| intact(component, store, previous).is_some())
+    });
+    Details {
+        in_use: now.as_ref().map(|active| active.tag.clone()),
+        origin: installed.map(|installed| installed.origin),
+        installed_utc,
+        previous,
+        program: now.map(|active| active.path),
+        folder: store.to_path_buf(),
+        updatable: component.public_key.is_some(),
+        key_id: component.public_key.and_then(key_id),
+        releases: component.releases.to_owned(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -618,6 +700,7 @@ fn unpack(component: &Component, tag: &str, store: &Path, zip: &[u8]) -> Result<
     let installed = Installed {
         tag: tag.to_owned(),
         executable_sha256,
+        origin: Origin::Downloaded,
     };
     std::fs::write(
         staging.join(INSTALLED),
@@ -743,6 +826,7 @@ pub fn adopt(
     let installed = Installed {
         tag: tag.clone(),
         executable_sha256,
+        origin: Origin::TakenOver,
     };
     std::fs::write(
         staging.join(INSTALLED),

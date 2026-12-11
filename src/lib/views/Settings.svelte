@@ -4,6 +4,7 @@
   import "$lib/console/console.css";
   import { router } from "$lib/state/router.svelte";
   import About from "./settings/About.svelte";
+  import Components from "./settings/Components.svelte";
   import General from "./settings/General.svelte";
   import Support from "./settings/Support.svelte";
   import Updates from "./settings/Updates.svelte";
@@ -11,16 +12,20 @@
   // The launcher's Settings, as the console's settings screens: categories
   // on the left, the open category's rows on the right. Moving the
   // highlight onto a category opens it; Circle goes back to the games.
-  // `#/settings/updates` and `#/settings/about` open those categories.
-  type Page = "general" | "updates" | "about" | "support";
+  // `#/settings/updates`, `#/settings/components` and `#/settings/about`
+  // open those categories.
+  type Page = "general" | "updates" | "components" | "about" | "support";
   const PAGES: { id: Page; label: string }[] = [
     { id: "general", label: "General" },
     { id: "updates", label: "Updates" },
+    { id: "components", label: "Components" },
     { id: "about", label: "About This Build" },
     { id: "support", label: "Support the Project" },
   ];
   const routed = router.route.section;
-  let page: Page = $state(routed === "updates" || routed === "about" ? routed : "general");
+  let page: Page = $state(
+    routed === "updates" || routed === "about" || routed === "components" ? routed : "general",
+  );
 </script>
 
 <div class="settings" use:navScope={{ onBack: () => router.go("home") }}>
@@ -37,6 +42,8 @@
           <General />
         {:else if page === "updates"}
           <Updates />
+        {:else if page === "components"}
+          <Components />
         {:else if page === "about"}
           <About />
         {:else}
@@ -46,7 +53,8 @@
     {/key}
     <p class="legal">
       Community preservation project. Not affiliated with Electronic Arts or Ghost Games. The
-      launcher is MPL-2.0; the server's license and notices are installed beside it.
+      launcher is MPL-2.0; a server's license and notices are kept beside it, in the launcher's
+      folder.
     </p>
   </section>
 </div>

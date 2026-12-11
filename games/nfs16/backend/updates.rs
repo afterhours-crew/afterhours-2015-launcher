@@ -152,6 +152,55 @@ fn server_store() -> Result<&'static std::path::Path, String> {
     server::store().ok_or_else(|| "The server's store is not ready yet.".to_owned())
 }
 
+/// What runs as the server now, besides what the store says.
+#[derive(Debug, Clone, Serialize)]
+pub struct Running {
+    /// `downloaded` (the store's), `bundled` (a copy an earlier launcher
+    /// left beside this one, not taken over) or `override` (development).
+    pub source: server::Source,
+    pub path: PathBuf,
+}
+
+/// The server as a component on this PC, for Settings → Components.
+#[derive(Debug, Clone, Serialize)]
+pub struct ComponentInfo {
+    pub details: crate::components::Details,
+    /// What runs; `None` with `error` when no server can run.
+    pub running: Option<Running>,
+    pub error: Option<String>,
+}
+
+#[tauri::command]
+pub fn component_info() -> Result<ComponentInfo, String> {
+    let details = crate::components::details(&server::component(), server_store()?);
+    let (running, error) = match server::current() {
+        Ok(found) => (
+            Some(Running {
+                source: found.source,
+                path: found.path,
+            }),
+            None,
+        ),
+        Err(e) => (None, Some(e)),
+    };
+    Ok(ComponentInfo {
+        details,
+        running,
+        error,
+    })
+}
+
+/// Show the server's folder in the launcher's folder.
+#[tauri::command]
+pub fn component_open_folder(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let store = server_store()?;
+    std::fs::create_dir_all(store).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(store.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// Look for a release of the server newer than the one in use. Nothing is
 /// asked of the network while the server has no key in the games list.
 #[tauri::command]

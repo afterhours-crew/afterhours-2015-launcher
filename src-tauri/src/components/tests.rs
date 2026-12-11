@@ -567,6 +567,65 @@ fn a_copy_an_earlier_launcher_shipped_is_taken_over() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn a_key_is_named_as_minisign_names_it() {
+    // The key in games/games.json, as Tauri writes it and as one line.
+    let listed = include_str!("../../../games/games.json");
+    let games = crate::pin::Games::parse(listed).unwrap();
+    let key = games.games[0].components[0].public_key.clone().unwrap();
+    assert_eq!(key_id(&key).as_deref(), Some("7B0BCAB0C98BA6E3"));
+    assert_eq!(
+        key_id("RWTjpovJsMoLe46IqKOQoV4JJETEAngmVQVqAn8mdDz8spZRRVLy9iqt").as_deref(),
+        Some("7B0BCAB0C98BA6E3")
+    );
+    assert_eq!(key_id("not a key"), None);
+}
+
+#[tokio::test]
+async fn details_say_what_is_in_use_how_it_came_and_what_is_kept() {
+    let signer = Signer::new(9);
+    let host = Host::start();
+    let component = component(&host, Some(signer.public_key()));
+    let store = scratch("details");
+    let none = details(&component, &store);
+    assert_eq!(
+        (none.in_use, none.origin, none.previous),
+        (None, None, None)
+    );
+    assert!(none.updatable && none.key_id.is_some());
+    // Taken over first, then a download replaces it and keeps it.
+    let program = store.with_extension("old");
+    std::fs::write(&program, b"v0.5.0").unwrap();
+    adopt(
+        &component,
+        &store,
+        &program,
+        &[],
+        Some(("v0.5.0", &sha256(b"v0.5.0"))),
+    )
+    .unwrap();
+    let taken = details(&component, &store);
+    assert_eq!(taken.in_use.as_deref(), Some("v0.5.0"));
+    assert_eq!(taken.origin, Some(Origin::TakenOver));
+    assert!(taken.installed_utc.as_deref().unwrap().ends_with('Z'));
+    host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"v0.5.1"));
+    download(&component, "v0.5.1", &store, |_, _| {})
+        .await
+        .unwrap();
+    activate(&component, &store, "v0.5.1").unwrap();
+    let now = details(&component, &store);
+    assert_eq!(now.in_use.as_deref(), Some("v0.5.1"));
+    assert_eq!(now.origin, Some(Origin::Downloaded));
+    assert_eq!(now.previous.as_deref(), Some("v0.5.0"));
+    assert_eq!(
+        now.program,
+        Some(store.join("v0.5.1").join("RacerServer.exe"))
+    );
+    assert_eq!(now.folder, store);
+    let _ = std::fs::remove_file(program);
+    std::fs::remove_dir_all(store).unwrap();
+}
+
 #[tokio::test]
 async fn a_component_without_a_key_is_never_looked_up_or_downloaded() {
     let signer = Signer::new(5);
