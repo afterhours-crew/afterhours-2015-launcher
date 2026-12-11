@@ -8,10 +8,10 @@ Workflows prepare everything up to an unpublished draft. A person does three
 things: approves the release pull request's CI run, reviews and merges the
 pull request, then tests the draft and publishes it.
 
-1. A release pull request appears. **Server pin bump** opens one within the
-   hour after the server publishes a release; **Prepare release** opens one,
-   when run by hand, for launcher changes. It sets the next version by the
-   rule below and drafts the notes in its description.
+1. A release pull request appears: **Prepare release** opens one, when run
+   by hand, for launcher changes. It sets the next version by the rule below
+   and drafts the notes in its description. A new server needs no launcher
+   release: it reaches players on its own ([A new server](#a-new-server)).
 2. Its CI waits until someone chooses **Approve workflows to run** on the
    pull request ([why](#ci-on-the-release-pull-request)).
 3. Merging it is the go-ahead. Once CI passes on the merge commit, **Tag
@@ -90,8 +90,8 @@ strands every installed launcher.
 ### Workflow permissions
 
 In Settings → Actions → General → Workflow permissions, tick "Allow GitHub
-Actions to create and approve pull requests". Server pin bump and Prepare
-release open their pull requests with the workflow's own token and need it.
+Actions to create and approve pull requests". Prepare release opens its
+pull request with the workflow's own token and needs it.
 The default permission can stay read-only: each workflow asks for what it
 needs. No other token is used: the server repository is public.
 
@@ -132,35 +132,23 @@ token or a personal access token, gets CI without the approval. Either needs
 a stored secret; the workflows use the workflow token alone, so a person
 approves.
 
-## A new server (pin bump)
+## A new server
 
-The "Server pin bump" workflow runs every hour and on demand (Actions →
-Server pin bump → Run workflow). When afterhours-crew/afterhours-2015 has a
-published, non-prerelease release newer than `games/nfs16/server-pin.json`, it:
+A server release reaches players without a launcher release. The launcher
+ships no server: a game's setup downloads the latest signed release, and
+the launcher keeps it up to date on its own (docs/GAME-MODULES.md). The
+server release only has to be published with `SHA256SUMS.txt.minisig`,
+which its release job signs.
 
-1. downloads `SHA256SUMS.txt` and `Afterhours-windows-x64.zip`, checks the ZIP
-   against the sums and `Afterhours.exe` against the ZIP's `build-info.json`;
-2. takes the release's schemas (`Afterhours-contract.zip` or
-   `*.schema.json` assets, each listed in `SHA256SUMS.txt`) into `games/nfs16/schemas/`
-   and regenerates `games/nfs16/window/api/generated`;
-3. sets the next launcher version (the patch, or the minor when launcher
-   changes merged since the previous release) in `package.json`,
-   `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
-   `src-tauri/Cargo.lock`;
-4. pushes `pin/afterhours-<tag>` and opens **Release \<version\>: bundle
-   server \<tag\>** with the draft notes in its description. Its CI waits for
-   [approval](#ci-on-the-release-pull-request).
-
-If checks are missing, the CI run is waiting for that approval.
-If a newer server comes out while a pin bump is open, the next run opens
-another one for it; its description names the older one, which can be closed.
-
-The same steps by hand:
+`games/nfs16/server-pin.json` is no longer what players get. It is the
+server release the window's types (`games/nfs16/window/api/generated`) and
+the contract check are made from, and what a copy an earlier launcher
+shipped is recognised as. Move it in an ordinary pull request when the
+window should follow a newer server's JSON:
 
 ```sh
-node scripts/server-pin.mjs bump v0.4.0
+node scripts/server-pin.mjs bump v0.6.0
 pnpm types
-node scripts/release/cli.mjs prepare --for-pin --body pr-body.md
 ```
 
 Never edit `games/nfs16/server-pin.json` by hand to match a file.
@@ -174,7 +162,7 @@ overrides the rule. Tick **dry run** to see the notes and the version change in
 the run's summary without opening anything. It pushes
 `feature/release-<version>` and opens **Release \<version\>**, whose CI waits
 for [approval](#ci-on-the-release-pull-request).
-A newer server is not pulled in here; the pin bump brings it.
+A newer server is not pulled in here: it reaches players on its own.
 
 CI's **Release preview** job shows, on every pull request, what Prepare release
 would produce from main at that moment.
@@ -205,7 +193,7 @@ Edit the notes in the description: the draft takes them from there when it is
 built. Before merging:
 
 - CI ran (after **Approve workflows to run**) and is green, including
-  **Server contract** for a pin bump, which runs the new executable's JSON
+  **Server contract** when the pin moved, which runs the new executable's JSON
   commands against temporary data folders and validates them against the
   schemas.
 - The server's release notes do not change saves in a way the backup rule

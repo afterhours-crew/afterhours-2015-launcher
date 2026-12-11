@@ -3,7 +3,8 @@ name: Prepare release
 # By hand: open the release pull request for launcher changes merged since the
 # previous release. It sets the next version by the rule in RELEASING.md
 # (launcher changes bump the minor) and drafts the notes in its description.
-# A newer server comes through the Server pin bump workflow instead. Merging
+# A newer server needs no launcher release: it reaches players on its own,
+# as a game's component (docs/GAME-MODULES.md). Merging
 # tags the release (release-tag.yml); nothing here merges or publishes.
 
 on:
