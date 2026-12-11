@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { staggerIn } from "$lib/motion";
+  import { passive } from "$lib/console/passive";
   import { untrack } from "svelte";
-  import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
-  import Glass from "$lib/components/Glass.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
-  import Segmented from "$lib/components/Segmented.svelte";
-  import ShowMore from "$lib/components/ShowMore.svelte";
-  import Toggle from "$lib/components/Toggle.svelte";
+  import Button from "$lib/console/Button.svelte";
+  import CheckRow from "$lib/console/CheckRow.svelte";
+  import Dialog from "$lib/console/Dialog.svelte";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import Select from "$lib/console/Select.svelte";
+  import SwitchRow from "$lib/console/SwitchRow.svelte";
+  import TextField from "$lib/console/TextField.svelte";
   import { formatBytes, formatCount, formatSaved } from "$lib/state/format";
   import {
     FILE_INFO,
@@ -23,9 +24,8 @@
   } from "$lib/state/logs";
   import { logView } from "$lib/state/logview.svelte";
   import { copyablePath } from "$lib/state/privacy";
-  import { session as app } from "$lib/state/session.svelte";
   import { records } from "$lib/state/records.svelte";
-  import { router } from "$lib/state/router.svelte";
+  import { session as app } from "$lib/state/session.svelte";
 
   // Log viewer (H8): one file of one session. Tracing logs are parsed into
   // rows (time, level, message), repeats grouped, and a picked row opens
@@ -49,14 +49,33 @@
   ]);
   let when = $derived.by(() => {
     const utc = shown?.started_utc;
-    return utc ? formatSaved(utc, new Date()) : "";
+    if (!utc) return "Start unknown";
+    const text = formatSaved(utc, new Date());
+    return text.charAt(0).toUpperCase() + text.slice(1);
   });
+  // The session's files, to switch between without going back.
+  let fileOptions = $derived.by(() => {
+    const names = shown?.files.map((f) => f.name) ?? [];
+    if (!names.includes(name)) names.unshift(name);
+    return names.map((n) => ({
+      value: n,
+      label: FILE_INFO[n] ? `${FILE_INFO[n].title} · ${n}` : n,
+    }));
+  });
+  let facts = $derived(
+    file
+      ? `${formatBytes(file.bytes)}${parsed ? ` · ${formatCount(parsed.lines.length)} lines` : ""}${
+          file.truncated || parsed?.cut ? " · only the start is shown" : ""
+        }`
+      : null,
+  );
   let hidden = $state<string[]>([]);
   let query = $state("");
   let grouping = $state(true);
   let limit = $state(PAGE);
   let picked = $state<number | null>(null);
-  let note = $state<string | null>(null);
+  let choosingAreas = $state(false);
+  let note = $state<{ kind: "done" | "warn"; text: string } | null>(null);
 
   let visible = $derived<Grouped[]>(
     parsed
@@ -78,8 +97,8 @@
     if (shown && logView.file === null) untrack(() => void logView.open("server.stderr.log"));
   });
 
-  function toggleArea(area: string) {
-    hidden = hidden.includes(area) ? hidden.filter((a) => a !== area) : [...hidden, area];
+  function setArea(area: string, show: boolean) {
+    hidden = show ? hidden.filter((a) => a !== area) : [...hidden, area];
   }
 
   function setLevel(level: LevelFilter) {
@@ -87,17 +106,26 @@
     limit = PAGE;
   }
 
+  function openFile(next: string) {
+    picked = null;
+    limit = PAGE;
+    void logView.open(next);
+  }
+
   async function copyPath() {
     if (!shown) return;
     note = null;
     try {
       const separator = shown.directory.includes("\\") ? "\\" : "/";
-      // "Hide my user name" (Logs › Report a problem) applies to every copy.
+      // "Hide my user name" (Sessions › Report a problem) applies to every copy.
       const path = `${shown.directory}${separator}${name}`;
       await navigator.clipboard.writeText(copyablePath(path, app.privacy));
-      note = app.hideUserName ? "Path copied, user name hidden." : "Path copied.";
+      note = {
+        kind: "done",
+        text: app.hideUserName ? "Path copied, user name hidden." : "Path copied.",
+      };
     } catch {
-      note = "Could not reach the clipboard.";
+      note = { kind: "warn", text: "Could not reach the clipboard." };
     }
   }
 
@@ -107,304 +135,213 @@
     try {
       await records.openSessionFolder(shown.id);
     } catch (e) {
-      note = String(e instanceof Error ? e.message : e);
+      note = { kind: "warn", text: String(e instanceof Error ? e.message : e) };
     }
   }
 </script>
 
-<div class="viewer" use:staggerIn>
-  <div class="head" data-enter>
-    <span class="title">
-      <button type="button" class="back" onclick={() => router.go("logs", "sessions")}
-        ><IconArrowLeft size={16} stroke={1.8} aria-hidden="true" />Logs{when
-          ? ` · ${when}`
-          : ""}</button
-      >
-      <span class="name">
-        <h1 class="t-view-title">{info?.title ?? name}</h1>
-        {#if info}<InfoButton
-            label="About this file"
-            text="{info.about}{tracing ? ' Times are UTC.' : ''} File: {name}."
-          />{/if}
-      </span>
-    </span>
-    <span class="facts">
-      {#if file}
-        <span class="t-data"
-          >{formatBytes(file.bytes)}{parsed
-            ? ` · ${formatCount(parsed.lines.length)} lines`
-            : ""}{file.truncated || parsed?.cut ? " · only the start is shown" : ""}</span
-        >
-      {/if}
-      <PillButton variant="text" onclick={openFolder}>Show in folder</PillButton>
-      <PillButton variant="text" onclick={copyPath}>Copy path</PillButton>
-    </span>
-  </div>
-  {#if note}<span class="t-caption" role="status">{note}</span>{/if}
+{#if !shown}
+  <Notice>No session to show. Press Play, and each session's files show up here.</Notice>
+{:else}
+  <div class="ps-section">{when} · {info?.title ?? name}</div>
+  <Select
+    label="File"
+    description="{info?.about ?? 'A file the launcher does not describe yet.'}{tracing
+      ? ' Times are UTC.'
+      : ''} File: {name}."
+    options={fileOptions}
+    value={name}
+    onchange={openFile}
+  />
+  {#if facts}<InfoRow label="Size" value={facts} />{/if}
+  <Row label="Show in Folder" chevron onclick={openFolder} />
+  <Row
+    label="Copy Path"
+    description={app.hideUserName
+      ? "Your user name is hidden in the copied path (Hide My User Name, on Sessions)."
+      : "The copied path shows your Windows user name. Hide My User Name on Sessions hides it."}
+    onclick={copyPath}
+  />
+  {#if note}<Notice kind={note.kind}>{note.text}</Notice>{/if}
 
   {#if logView.text.kind === "error"}
-    <Note kind="warn">Could not open {name}: {logView.text.message}</Note>
+    <Notice kind="warn">Could not open {name}: {logView.text.message}</Notice>
   {:else if logView.text.kind === "loading"}
-    <p class="t-caption">Opening {name}…</p>
+    <Notice>Opening {name}…</Notice>
   {:else if file && parsed}
-    <div class="controls" data-enter>
-      <Segmented options={levels} value={logView.level} label="Show" onchange={setLevel} />
-      <label for="log-search" class="visually-hidden">Search the log</label>
-      <input
-        id="log-search"
-        class="search"
-        type="search"
-        placeholder="Search the log"
-        spellcheck="false"
-        bind:value={query}
-      />
-      <span class="group-switch">
-        <span id="group-label">Group repeats</span>
-        <Toggle bind:checked={grouping} labelledby="group-label" />
-      </span>
-    </div>
+    <div class="ps-section">Filter</div>
+    <Select label="Show" options={levels} value={logView.level} onchange={setLevel} />
+    <TextField label="Search the Log" bind:value={query} placeholder="Type to search" />
+    <SwitchRow
+      label="Group Repeats"
+      description="Lines that repeat one after another show once, with how many times they came."
+      bind:checked={grouping}
+    />
     {#if areas.length > 1}
-      <ShowMore label="Areas" summary="{areas.length - hidden.length} of {areas.length} shown">
-        <div role="group" aria-label="Areas" class="areas">
-          {#each areas as area (area.area)}
-            <button
-              type="button"
-              class="area"
-              aria-pressed={!hidden.includes(area.area)}
-              onclick={() => toggleArea(area.area)}
-              >{area.area}<span class="t-data then">{formatCount(area.count)}</span></button
-            >
-          {/each}
-        </div>
-      </ShowMore>
+      <!-- Areas are picked in a dialog, so the D-pad reaches them before the
+           lines rather than after up to a page of them. -->
+      <Row
+        label="Areas"
+        description="The parts of the server a line comes from. Untick one to hide its lines."
+        value="{areas.length - hidden.length} of {areas.length} shown"
+        chevron
+        onclick={() => (choosingAreas = true)}
+      />
     {/if}
-
-    <Glass radius="panel" label="Log lines" class="lines-panel">
-      <div class="lines" role="list" aria-label="Log lines">
-        {#each visible.slice(0, limit) as row (row.line.index)}
-          {@const line = row.line}
-          <div role="listitem" class="item" class:picked={picked === line.index}>
-            <button
-              type="button"
-              class="line"
-              aria-expanded={picked === line.index}
-              onclick={() => (picked = picked === line.index ? null : line.index)}
+    <div class="ps-section">
+      Lines · {formatCount(Math.min(limit, visible.length))} of {formatCount(visible.length)}
+    </div>
+    <div class="block lines" role="list" aria-label="Log lines">
+      {#each visible.slice(0, limit) as row (row.line.index)}
+        {@const line = row.line}
+        <div role="listitem" class="item" class:picked={picked === line.index}>
+          <button
+            type="button"
+            class="line ps-hl"
+            data-nav
+            aria-expanded={picked === line.index}
+            onclick={() => (picked = picked === line.index ? null : line.index)}
+          >
+            <span class="soft">{line.time?.slice(0, 8) ?? ""}</span>
+            <span
+              class="level"
+              class:soft={line.level !== "warn" && line.level !== "error"}
+              class:warn={line.level === "warn"}
+              class:error={line.level === "error"}
             >
-              <span class="soft">{line.time?.slice(0, 8) ?? ""}</span>
-              <span
-                class="level"
-                class:soft={line.level !== "warn" && line.level !== "error"}
-                class:warn={line.level === "warn"}
-                class:error={line.level === "error"}
+              {#if line.level === "warn" || line.level === "error"}<span
+                  class="dot"
+                  aria-hidden="true"
+                ></span>{/if}{line.level ? LEVEL_WORDS[line.level] : ""}
+            </span>
+            <span class="message"
+              >{line.message}{#if fieldSummary(line)}<span class="soft then">
+                  {fieldSummary(line)}</span
+                >{/if}</span
+            >
+            <span class="soft count">{row.count > 1 ? `× ${formatCount(row.count)}` : ""}</span>
+          </button>
+          {#if picked === line.index}
+            <div class="fields">
+              <span class="soft">area</span><span
+                >{line.area}{line.target ? ` (${line.target})` : ""}</span
               >
-                {#if line.level === "warn" || line.level === "error"}<span
-                    class="dot"
-                    aria-hidden="true"
-                  ></span>{/if}{line.level ? LEVEL_WORDS[line.level] : ""}
-              </span>
-              <span class="message"
-                >{line.message}{#if fieldSummary(line)}<span class="soft then"
-                    >{fieldSummary(line)}</span
-                  >{/if}</span
-              >
-              <span class="soft count">{row.count > 1 ? `× ${formatCount(row.count)}` : ""}</span>
-            </button>
-            {#if picked === line.index}
-              <div class="fields">
-                <span class="soft">area</span><span
-                  >{line.area}{line.target ? ` (${line.target})` : ""}</span
-                >
-                {#each line.fields as [key, value], i (`${key}-${i}`)}
-                  <span class="soft">{key}</span><span>{value}</span>
-                {/each}
-                <span class="soft">line</span><span>{formatCount(line.index + 1)}</span>
-              </div>
-            {/if}
-          </div>
-        {:else}
-          <p class="empty">
-            {parsed.lines.length === 0 ? "This file is empty." : "No lines match."}
-          </p>
-        {/each}
-      </div>
-    </Glass>
+              {#each line.fields as [key, value], i (`${key}-${i}`)}
+                <span class="soft">{key}</span><span>{value}</span>
+              {/each}
+              <span class="soft">line</span><span>{formatCount(line.index + 1)}</span>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <p class="empty">
+          {parsed.lines.length === 0 ? "This file is empty." : "No lines match."}
+        </p>
+      {/each}
+    </div>
     {#if visible.length > limit}
-      <div>
-        <PillButton onclick={() => (limit += PAGE)}
-          >Show {formatCount(Math.min(PAGE, visible.length - limit))} more</PillButton
-        >
+      <div class="buttons">
+        <Button
+          label="Show {formatCount(Math.min(PAGE, visible.length - limit))} More"
+          onclick={() => (limit += PAGE)}
+        />
       </div>
     {/if}
   {:else if file}
     {#if file.text.length === 0}
-      <p class="t-caption">This file is empty.</p>
+      <Notice>This file is empty.</Notice>
     {:else}
-      <pre class="raw ah-glass">{file.text}</pre>
+      <pre class="block raw" use:passive>{file.text}</pre>
     {/if}
   {/if}
-</div>
+{/if}
+
+{#if choosingAreas}
+  <Dialog
+    title="Areas"
+    buttons={[{ label: "Done", action: () => (choosingAreas = false) }]}
+    onCancel={() => (choosingAreas = false)}
+  >
+    <div class="areas">
+      {#each areas as area (area.area)}
+        <CheckRow
+          label="{area.area} · {formatCount(area.count)}"
+          bind:checked={() => !hidden.includes(area.area), (show) => setArea(area.area, show)}
+        />
+      {/each}
+    </div>
+  </Dialog>
+{/if}
 
 <style>
-  .viewer {
-    width: 100%;
-    max-width: var(--page-wide);
-    margin-inline: auto;
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    min-width: 0;
-  }
-  .name {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  h1 {
-    margin: 0;
-  }
-  .back {
-    min-height: 38px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 8px 0 4px;
-    margin-left: -4px;
-    border-radius: var(--radius-pill);
-    font-size: 14px;
-    color: var(--ink-soft);
-  }
-  .back:hover {
-    color: var(--ink);
-    background: var(--hover);
-  }
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
-  }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 16px;
-  }
-  .search {
-    flex: 1 1 240px;
-    min-width: 0;
-    height: 42px;
-    padding: 0 14px;
-    border-radius: var(--radius-field);
-    border: 1px solid var(--graphite-edge);
-    background: var(--graphite-raised);
-    color: var(--ink);
-    font: 400 16px var(--font-ui);
-  }
-  .group-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-  }
   .areas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .area {
-    min-height: var(--control-height);
-    padding: 0 14px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--graphite-outline);
-    font-weight: 600;
-    font-size: 14px;
-  }
-  .area[aria-pressed="true"] {
-    background: var(--graphite-raised);
-  }
-  .area[aria-pressed="false"] {
-    color: var(--ink-faint);
-  }
-  .viewer :global(.lines-panel) {
-    flex: 1 1 auto;
-    min-height: 240px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .lines {
-    flex: 1 1 auto;
-    min-height: 0;
+    max-height: 340px;
     overflow: auto;
-    padding: 8px 0;
-    font-size: 14px;
+    margin: 0 -18px;
+  }
+  /* Content that is not a control: a flat block on the slate. */
+  .block {
+    margin: 8px 18px;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ps-soft);
+    font-family: var(--font-mono);
+    font-size: 13px;
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
+    max-height: 440px;
+    overflow: auto;
+    user-select: text;
+    -webkit-user-select: text;
   }
-  .item + .item {
-    border-top: 1px solid rgba(255, 255, 255, 0.04);
+  .lines {
+    padding: 6px;
+  }
+  .raw {
+    padding: 14px 16px;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
   .item.picked {
-    margin: 4px 10px;
-    border-radius: var(--radius-row);
-    background: var(--graphite-raised);
-    box-shadow: inset 0 0 0 1px var(--graphite-ring);
-  }
-  .item.picked + .item {
-    border-top-color: transparent;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.05);
   }
   .line {
     width: 100%;
     display: grid;
-    grid-template-columns: 70px 92px minmax(0, 1fr) auto;
-    gap: 14px;
+    grid-template-columns: 64px 74px minmax(0, 1fr) auto;
+    gap: 12px;
     align-items: baseline;
-    padding: 6px 18px;
+    padding: 5px 10px;
+    border-radius: var(--ps-radius);
     text-align: left;
+    color: var(--ps-text);
+    font: inherit;
+    background: transparent;
     user-select: text;
     -webkit-user-select: text;
   }
-  .item.picked .line {
-    padding: 10px 8px 4px;
-  }
   .item.picked .message {
     font-weight: 600;
-  }
-  .line:hover {
-    background: var(--row-hover);
   }
   .message {
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .soft {
-    color: var(--ink-soft);
+    color: var(--ps-soft);
   }
   .warn {
-    color: var(--warn-ink);
+    color: #ffd772;
   }
   .error {
-    color: var(--style);
+    color: #ff8a7a;
   }
   .dot {
     display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: 8px;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
     border-radius: 50%;
     background: currentColor;
   }
@@ -414,31 +351,20 @@
   .fields {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 4px 14px;
-    padding: 4px 8px 14px 192px;
+    gap: 3px 14px;
+    padding: 4px 10px 12px 160px;
+    color: var(--ps-text);
     overflow-wrap: anywhere;
-    user-select: text;
-    -webkit-user-select: text;
   }
   .empty {
     margin: 0;
-    padding: 10px 18px;
-    color: var(--ink-soft);
+    padding: 8px 10px;
+    font-family: var(--font-ui);
+    font-size: 15px;
   }
-  .raw {
-    margin: 0;
-    padding: 18px;
-    border-radius: var(--radius-panel);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 14px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: var(--ink);
-    max-height: 70vh;
-    overflow: auto;
-    user-select: text;
-    -webkit-user-select: text;
+  .buttons {
+    display: flex;
+    gap: 14px;
+    padding: 12px 18px 4px;
   }
 </style>

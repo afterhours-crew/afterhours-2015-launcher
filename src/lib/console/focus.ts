@@ -1,0 +1,351 @@
+// The highlight, as on the console: one item is always highlighted; the
+// arrow keys (directional buttons) move it to the nearest item that way;
+// Enter or Space (Cross) selects it; Escape or Backspace (Circle) goes back.
+// An overlay opens a scope that keeps the highlight inside it until it
+// closes, then the highlight returns to the item that opened it.
+//
+// Items are elements with `data-nav`. A scope is an element using the
+// `navScope` action; it owns the items inside it that are not inside a
+// nested scope. A group (`data-nav-group`, such as a category column)
+// remembers its place: moving into it lands on its current item
+// (`aria-current` or `aria-checked`), else the one last highlighted there,
+// as the console returns to the open category.
+
+import { ARROWS, nearest } from "./nav";
+import { play } from "./sound";
+
+interface Scope {
+  root: HTMLElement;
+  onBack?: (() => void) | undefined;
+  restore: HTMLElement | null;
+}
+
+const scopes: Scope[] = [];
+let installed = false;
+let last: HTMLElement | null = null;
+/** The group the highlight was last in, kept for when its item goes away. */
+let lastGroup: Element | null = null;
+/** Where the highlighted item sat, to land nearest to it. */
+let lastY = 0;
+const remembered = new WeakMap<Element, HTMLElement>();
+
+function top(): Scope | undefined {
+  return scopes[scopes.length - 1];
+}
+
+function visible(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+}
+
+/** The items the highlight may move between now. */
+export function items(): HTMLElement[] {
+  const scope = top();
+  if (!scope) return [];
+  return [...scope.root.querySelectorAll<HTMLElement>("[data-nav]")].filter(
+    (el) =>
+      el.closest("[data-nav-scope]") === scope.root &&
+      !(el as HTMLButtonElement).disabled &&
+      el.getAttribute("aria-disabled") !== "true" &&
+      visible(el),
+  );
+}
+
+/** Highlight `el` (moves keyboard focus and keeps it in view). */
+/**
+ * Scrolls the lists an item sits in just far enough to show it. Unlike
+ * `scrollIntoView` it moves only boxes that scroll (overflow auto or
+ * scroll), never the window or a clipped page around them.
+ */
+function reveal(el: HTMLElement, smooth: boolean): void {
+  const margin = 8;
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const style = getComputedStyle(box);
+    const downward = /(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight;
+    const sideways = /(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth;
+    if (!downward && !sideways) continue;
+    const outer = box.getBoundingClientRect();
+    const inner = el.getBoundingClientRect();
+    // Rectangles are on screen, scrolling is in the box's own pixels (the
+    // window is zoomed to fit).
+    const scale = outer.height > 0 ? box.offsetHeight / outer.height : 1;
+    let top = 0;
+    let left = 0;
+    if (downward) {
+      if (inner.top < outer.top + margin) top = inner.top - outer.top - margin;
+      else if (inner.bottom > outer.bottom - margin) top = inner.bottom - outer.bottom + margin;
+      // Taller than the box: its top shows.
+      if (inner.height > outer.height - 2 * margin) top = inner.top - outer.top - margin;
+    }
+    if (sideways) {
+      if (inner.left < outer.left + margin) left = inner.left - outer.left - margin;
+      else if (inner.right > outer.right - margin) left = inner.right - outer.right + margin;
+    }
+    if (top || left) {
+      box.scrollBy({ top: top * scale, left: left * scale, behavior: smooth ? "smooth" : "auto" });
+    }
+  }
+}
+
+/** The box that scrolls an item's page: its nearest scrolling ancestor. */
+export function scroller(from: Element | null): HTMLElement | null {
+  for (
+    let box = from?.parentElement ?? null;
+    box && box !== document.body;
+    box = box.parentElement
+  ) {
+    const style = getComputedStyle(box);
+    if (/(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1)
+      return box;
+  }
+  return null;
+}
+
+export function highlight(el: HTMLElement | null | undefined): void {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  reveal(el, false);
+  // A row that folds open its description grows after arriving: keep all
+  // of it in view once it has.
+  setTimeout(() => {
+    if (document.activeElement === el) reveal(el, true);
+  }, 260);
+  last = el;
+  const group = el.closest("[data-nav-group]");
+  if (group) remembered.set(group, el);
+}
+
+/** Where the highlight lands when it moves into `target`'s group from outside. */
+function landing(target: HTMLElement, from: HTMLElement, all: HTMLElement[]): HTMLElement {
+  const group = target.closest("[data-nav-group]");
+  if (!group || group === from.closest("[data-nav-group]")) return target;
+  // Coming from a list inside this one (a page's tab row): go where the
+  // arrow points, not back to the page's top, which is that list itself.
+  if (group.contains(from)) return target;
+  const inGroup = all.filter((el) => group.contains(el));
+  const current = inGroup.find(
+    (el) =>
+      el.getAttribute("aria-current") === "page" || el.getAttribute("aria-checked") === "true",
+  );
+  const before = remembered.get(group);
+  if (group.hasAttribute("data-nav-current") && current) return current;
+  if (before && inGroup.includes(before)) return before;
+  // A page entered for the first time starts at its top.
+  if (group.hasAttribute("data-nav-first")) return inGroup[0] ?? target;
+  return target;
+}
+
+function first(scope: Scope): HTMLElement | undefined {
+  const all = items();
+  return (
+    all.find((el) => el.hasAttribute("data-nav-default")) ??
+    all.find((el) => el.getAttribute("aria-checked") === "true") ??
+    all[0]
+  );
+}
+
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+}
+
+/**
+ * Where an arrow goes from `active`. Up and down stay in the item's own
+ * list (its data-nav-group) while it has an item that way, however far
+ * down it is; past the end they only reach items lined up above or below,
+ * so a list never spills into the menu beside it. Left and right go to
+ * whatever is nearest that way.
+ */
+function step(
+  active: HTMLElement,
+  from: DOMRect,
+  others: HTMLElement[],
+  dir: "up" | "down" | "left" | "right",
+): HTMLElement | undefined {
+  // Up and down measure by the whole row an item sits in: a text field's
+  // box at the right of its row still counts as the row, under the items
+  // above it and over the button below it.
+  const span = (el: HTMLElement) => (el.closest(".ps-row") ?? el).getBoundingClientRect();
+  const vertical = dir === "up" || dir === "down";
+  const box = (el: HTMLElement) => (vertical ? span(el) : el.getBoundingClientRect());
+  const mine = vertical ? span(active) : from;
+  const pick = (pool: HTMLElement[]) => {
+    const i = nearest(mine, pool.map(box), dir);
+    return i >= 0 ? pool[i] : undefined;
+  };
+  if (!vertical) return pick(others);
+  // An item in no list has no list of its own to stay in.
+  const group = active.closest("[data-nav-group]");
+  if (group) {
+    const own = pick(others.filter((el) => el.closest("[data-nav-group]") === group));
+    if (own) return own;
+  }
+  return pick(
+    others.filter((el) => {
+      const b = span(el);
+      return b.right > mine.left && b.left < mine.right;
+    }),
+  );
+}
+
+function keydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  const scope = top();
+  if (!scope) return;
+  const dir = ARROWS[event.key];
+  if (dir) {
+    // In a one-line text field left and right move the caret; up and down
+    // still move the highlight, as they do from any other row.
+    const field = event.target as HTMLElement | null;
+    const oneLine = field?.tagName === "INPUT";
+    if (typing(event.target) && !(oneLine && (dir === "up" || dir === "down"))) return;
+    event.preventDefault();
+    const all = items();
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !all.includes(active)) {
+      highlight(first(scope));
+      return;
+    }
+    const others = all.filter((el) => el !== active);
+    const from = active.getBoundingClientRect();
+    const target = step(active, from, others, dir);
+    if (target) {
+      highlight(landing(target, active, all));
+      play("move");
+    } else {
+      // Nothing that way: a dull knock, and the highlight nudges.
+      play("edge");
+      nudge(active, dir);
+    }
+    return;
+  }
+  // Backspace is Circle except while text is being typed: in a field, or
+  // anywhere in an open text panel (the on-screen keyboard or its plain
+  // field), where it only ever deletes.
+  const texting =
+    typing(event.target) || !!scope.root.querySelector("input, textarea, [data-text-panel]");
+  if (event.key === "Escape" || (event.key === "Backspace" && !texting)) {
+    if (scope.onBack) {
+      event.preventDefault();
+      play("back");
+      scope.onBack();
+    }
+    return;
+  }
+  if (typing(event.target)) return;
+  const name = { o: "options", t: "triangle" }[event.key.toLowerCase()];
+  if (name) window.dispatchEvent(new CustomEvent(`console-${name}`));
+}
+
+/** A short shove of the highlighted item toward where nothing is. */
+function nudge(el: HTMLElement, dir: string) {
+  const d = { up: [0, -4], down: [0, 4], left: [-4, 0], right: [4, 0] }[dir] ?? [0, 0];
+  el.animate(
+    [
+      { transform: "translate(0, 0)" },
+      { transform: `translate(${d[0]}px, ${d[1]}px)` },
+      { transform: "translate(0, 0)" },
+    ],
+    { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+  );
+}
+
+/** Selecting an item plays the select sound; nothing presses in. */
+function pressed(event: MouseEvent) {
+  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-nav]");
+  if (!el || !items().includes(el)) return;
+  if (!el.hasAttribute("data-nav-quiet")) play("select");
+}
+
+function focusin(event: FocusEvent) {
+  const el = event.target as HTMLElement | null;
+  // A click focuses an item too: it counts as where the highlight is.
+  if (!el?.hasAttribute?.("data-nav")) return;
+  last = el;
+  lastGroup = el.closest("[data-nav-group]");
+  const box = el.getBoundingClientRect();
+  lastY = box.top + box.height / 2;
+}
+
+// The highlight never disappears: a click on empty space puts it back. When
+// the highlighted item itself went away (a list that became a details page,
+// a button that is done), the highlight stays in the same group, so it never
+// jumps to a menu whose items open when highlighted.
+function focusout() {
+  requestAnimationFrame(() => {
+    const scope = top();
+    if (!scope) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && scope.root.contains(active)) return;
+    if (last && scope.root.contains(last) && last.isConnected) {
+      highlight(last);
+      return;
+    }
+    const group = lastGroup;
+    const inGroup =
+      group && group.isConnected && scope.root.contains(group)
+        ? items().filter((el) => group.contains(el))
+        : [];
+    const distance = (el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      return Math.abs(box.top + box.height / 2 - lastY);
+    };
+    const near = inGroup.sort((a, b) => distance(a) - distance(b))[0];
+    highlight(near ?? first(scope));
+  });
+}
+
+// Moving the mouse moves the highlight, as the cursor does in the console's
+// browser. Only real movement counts: a page that changes under a resting
+// pointer leaves the highlight where the keys put it.
+function pointermove(event: PointerEvent) {
+  if (event.pointerType !== "mouse" || (event.movementX === 0 && event.movementY === 0)) return;
+  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-nav]");
+  // Display-only fields take the highlight from the keys and a controller,
+  // not from the pointer passing over them.
+  if (el?.hasAttribute("data-nav-passive")) return;
+  if (el && items().includes(el) && document.activeElement !== el) {
+    el.focus({ preventScroll: true });
+    last = el;
+  }
+}
+
+function install() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  window.addEventListener("keydown", keydown);
+  window.addEventListener("focusout", focusout);
+  window.addEventListener("focusin", focusin);
+  window.addEventListener("pointermove", pointermove);
+  window.addEventListener("click", pressed, true);
+}
+
+/**
+ * Svelte action: the element becomes the scope the highlight stays in until
+ * it goes away. `onBack` runs on Circle (Escape or Backspace).
+ */
+export function navScope(node: HTMLElement, options: { onBack?: () => void } = {}) {
+  install();
+  node.setAttribute("data-nav-scope", "");
+  if (scopes.length > 0) play("open");
+  const scope: Scope = {
+    root: node,
+    onBack: options.onBack,
+    restore: document.activeElement as HTMLElement | null,
+  };
+  scopes.push(scope);
+  requestAnimationFrame(() => {
+    if (top() === scope) highlight(first(scope));
+  });
+  return {
+    update(next: { onBack?: () => void } = {}) {
+      scope.onBack = next.onBack;
+    },
+    destroy() {
+      const i = scopes.indexOf(scope);
+      if (i >= 0) scopes.splice(i, 1);
+      const back = scope.restore;
+      if (back && back.isConnected) requestAnimationFrame(() => highlight(back));
+    },
+  };
+}

@@ -1,92 +1,92 @@
 <script lang="ts">
-  import { staggerIn } from "$lib/motion";
   import { untrack } from "svelte";
-  import Stage from "$lib/components/Stage.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
-  import ViewNote from "$lib/components/ViewNote.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import Tabs from "$lib/console/Tabs.svelte";
+  import "$lib/console/console.css";
   import { featureReady } from "$lib/state/capabilities";
+  import { logView } from "$lib/state/logview.svelte";
   import { current, records } from "$lib/state/records.svelte";
+  import type { LogsSection } from "$lib/state/routes";
   import { router } from "$lib/state/router.svelte";
   import { session } from "$lib/state/session.svelte";
+  import { UPCOMING } from "$lib/state/upcoming";
   import Connections from "./logs/Connections.svelte";
   import Sessions from "./logs/Sessions.svelte";
   import Viewer from "./logs/Viewer.svelte";
 
   // Logs (H7) and the log viewer (H8), from `sessions --json`, and the
-  // launcher's own connection log per server. Without the `sessions`
-  // capability the view gives one note; the live log of the server in use
-  // is on Server either way.
+  // launcher's own connection log per server: three sub-pages under a tab
+  // strip, `#/logs/sessions`, `#/logs/viewer` and `#/logs/connections`.
+  // Without the `sessions` capability Sessions gives one note; the live log
+  // of the server in use is on Server either way.
   let ready = $derived(featureReady(session.info?.server, "logs"));
   let list = $derived(current(records.sessions));
-  let section = $derived(router.route.section ?? "sessions");
+  let section = $derived<LogsSection>(
+    router.route.section === "viewer" || router.route.section === "connections"
+      ? router.route.section
+      : "sessions",
+  );
+  let tabs = $derived([
+    { id: "sessions" as const, label: "Sessions" },
+    { id: "viewer" as const, label: "Log Viewer", disabled: !ready || !logView.session },
+    { id: "connections" as const, label: "Connections" },
+  ]);
 
   $effect(() => {
     if (ready) untrack(() => void records.loadSessions());
   });
 </script>
 
-<main>
-  {#if section === "connections"}
-    <Stage key="connections" flow>
-      <Connections />
-    </Stage>
-  {:else if !ready}
-    <div class="column" use:staggerIn>
-      <h1 class="t-view-title" data-enter>Logs</h1>
-      <div data-enter>
-        <ViewNote>Earlier sessions, their files and what they say.</ViewNote>
+<div class="logs">
+  <Tabs
+    items={tabs}
+    value={section}
+    label="Logs"
+    onselect={(id: LogsSection) => router.go("logs", id)}
+  />
+  <div class="page">
+    {#key section}
+      <div class="ps-enter">
+        {#if section === "connections"}
+          <Connections />
+        {:else if !ready}
+          <Notice
+            >{UPCOMING}: earlier sessions, their files and what they say. The server in use shows
+            its log live on Server.</Notice
+          >
+          <Row label="Open Server" chevron onclick={() => router.go("server")} />
+          <Row label="Connections" chevron onclick={() => router.go("logs", "connections")} />
+        {:else if !list}
+          {#if records.sessions.kind === "error"}
+            <Notice kind="warn">Could not list the sessions: {records.sessions.message}</Notice>
+            <Row label="Try Again" onclick={() => records.loadSessions()} />
+          {:else}
+            <Notice>Reading the session folders…</Notice>
+          {/if}
+        {:else if section === "viewer"}
+          <Viewer />
+        {:else}
+          <Sessions {list} />
+        {/if}
       </div>
-      <div class="now" data-enter>
-        <span class="t-caption">The server in use shows its log live on Server.</span>
-        <PillButton onclick={() => router.go("server")}>Open Server</PillButton>
-        <PillButton variant="text" onclick={() => router.go("logs", "connections")}
-          >Connections</PillButton
-        >
-      </div>
-    </div>
-  {:else if !list}
-    <div class="column" use:staggerIn>
-      {#if records.sessions.kind === "error"}
-        <Note kind="warn">Could not list the sessions: {records.sessions.message}</Note>
-        <div><PillButton onclick={() => records.loadSessions()}>Try again</PillButton></div>
-      {:else}
-        <p class="t-caption">Reading the session folders…</p>
-      {/if}
-    </div>
-  {:else}
-    <Stage key={section === "viewer" ? "viewer" : "sessions"} flow>
-      {#if section === "viewer"}<Viewer />{:else}<Sessions {list} />{/if}
-    </Stage>
-  {/if}
-</main>
+    {/key}
+  </div>
+</div>
 
 <style>
-  /* What works already, beside the coming note. */
-  .now {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-  }
-  main {
-    position: relative;
+  .logs {
     flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
+    padding-top: 6px;
+    color: var(--ps-text);
+  }
+  .page {
+    flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-6);
-  }
-  .column {
-    width: 100%;
-    max-width: 680px;
-    align-self: center;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-  h1 {
-    margin: 0;
+    padding: 0 8px 32px 0;
   }
 </style>

@@ -4,7 +4,19 @@
 
 import type { Feature } from "./capabilities";
 
-export const VIEWS = ["garage", "profile", "world", "map", "server", "logs", "settings"] as const;
+export const VIEWS = [
+  "home",
+  "add",
+  "setup",
+  "garage",
+  "profile",
+  "world",
+  "server",
+  "logs",
+  "files",
+  "settings",
+  "kit",
+] as const;
 export type View = (typeof VIEWS)[number];
 
 /** Views with sub-views; the first one is where the view opens. */
@@ -23,8 +35,6 @@ export interface Route {
   view: View;
   /** Profile, Logs and Settings only. */
   section: Section | null;
-  /** `#/first-run`: show the first run wizard (browser preview and tests). */
-  firstRun: boolean;
 }
 
 export interface NavItem {
@@ -36,14 +46,30 @@ export interface NavItem {
   upcoming?: boolean;
 }
 
+/**
+ * The console home, the supported-games list, a game's setup and Settings
+ * belong to the launcher; every other view is a tab of an added game.
+ */
+export const LAUNCHER_VIEWS: ReadonlySet<View> = new Set<View>([
+  "home",
+  "add",
+  "setup",
+  "settings",
+  "kit",
+]);
+
+/**
+ * The sections of a game's page, in its side menu: everything that belongs to
+ * the game (its driver, world, server, logs and files). Settings belongs to
+ * the launcher.
+ */
 export const NAV: NavItem[] = [
-  { id: "garage", label: "Garage" },
-  { id: "profile", label: "Profile" },
+  { id: "garage", label: "Overview" },
+  { id: "profile", label: "Driver" },
   { id: "world", label: "World" },
-  { id: "map", label: "Map", feature: "map" },
   { id: "server", label: "Server" },
   { id: "logs", label: "Logs" },
-  { id: "settings", label: "Settings" },
+  { id: "files", label: "Game files" },
 ];
 
 /** The tabs, each marked as coming while `ready` says its feature is not there. */
@@ -67,7 +93,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   about: "About",
 };
 
-export const HOME: Route = { view: "garage", section: null, firstRun: false };
+export const HOME: Route = { view: "home", section: null };
 
 function isView(text: string | undefined): text is View {
   return (VIEWS as readonly string[]).includes(text ?? "");
@@ -84,18 +110,18 @@ export function sectionFor(view: View, wanted: string | null | undefined): Secti
   return sections.find((s) => s === wanted) ?? sections[0]!;
 }
 
-/** `#/settings/updates` → settings, updates. Anything unknown is the garage. */
+/** `#/settings/updates` → settings, updates. Anything unknown is the console home. */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "first-run") return { ...HOME, firstRun: true };
+  // The first run became the game's setup.
+  if (parts[0] === "first-run") return { view: "setup", section: null };
   // The Server screen was called Host before it picked servers.
   if (parts[0] === "host") parts[0] = "server";
   if (!isView(parts[0])) return HOME;
-  return { view: parts[0], section: sectionFor(parts[0], parts[1]), firstRun: false };
+  return { view: parts[0], section: sectionFor(parts[0], parts[1]) };
 }
 
 export function formatRoute(route: Route): string {
-  if (route.firstRun) return "#/first-run";
   const section = sectionFor(route.view, route.section);
   return section ? `#/${route.view}/${section}` : `#/${route.view}`;
 }

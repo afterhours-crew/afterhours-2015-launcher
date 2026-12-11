@@ -1,164 +1,112 @@
 <script lang="ts">
-  import { staggerIn } from "$lib/motion";
+  import { passive } from "$lib/console/passive";
   import type { Profile } from "$lib/api/types";
   import Avatar from "$lib/components/Avatar.svelte";
-  import Field from "$lib/components/Field.svelte";
-  import Glass from "$lib/components/Glass.svelte";
-  import IconArrowLeft from "@tabler/icons-svelte/icons/arrow-left";
-  import Note from "$lib/components/Note.svelte";
-  import Upcoming from "$lib/components/Upcoming.svelte";
+  import Button from "$lib/console/Button.svelte";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { driverName } from "$lib/state/profile";
-  import { router } from "$lib/state/router.svelte";
   import { session } from "$lib/state/session.svelte";
 
-  // Edit driver (H4), one column. The picture is the launcher's own
-  // setting and saves at once. Name, bank and REP live in the save;
-  // changing them needs the server's account edit command (track 4), so
-  // they show read-only under the Upcoming pill.
+  // Driver › Edit driver (H4). The picture is the launcher's own setting:
+  // pick a colour, see it on the picture, then Save. Name, bank and REP live
+  // in the save; changing them needs the server's account edit command
+  // (track 4, the `account-edits` feature), so they show read-only and are
+  // marked as coming.
   let { profile }: { profile: Profile | null; ready: boolean } = $props();
 
-  const COLORS = [
-    { id: "style", label: "Pink" },
-    { id: "speed", label: "Blue" },
-    { id: "build", label: "Yellow" },
-    { id: "crew", label: "Green" },
-    { id: "outlaw", label: "Purple" },
-    { id: "peach", label: "Peach" },
+  type Colour = "style" | "speed" | "build" | "crew" | "outlaw" | "peach";
+  const COLOURS: { value: Colour; label: string }[] = [
+    { value: "style", label: "Pink" },
+    { value: "speed", label: "Blue" },
+    { value: "build", label: "Yellow" },
+    { value: "crew", label: "Green" },
+    { value: "outlaw", label: "Purple" },
+    { value: "peach", label: "Peach" },
   ];
 
   let name = $derived(driverName(profile) ?? session.settings.player_name ?? "Driver");
-  let avatar = $derived(session.settings.avatar ?? "style");
+  let saved = $derived((session.settings.avatar ?? "style") as Colour);
+  // The colour being tried; it follows the saved one until another is picked.
+  let picked = $state<Colour | null>(null);
+  let draft = $derived(picked ?? saved);
+  let saving = $state(false);
   let saveError = $state<string | null>(null);
+  let done = $state(false);
 
-  async function pickColor(id: string) {
+  async function save() {
+    saving = true;
     saveError = null;
+    done = false;
     try {
-      await session.save({ avatar: id });
+      await session.save({ avatar: draft });
+      picked = null;
+      done = true;
     } catch (e) {
       saveError = String(e instanceof Error ? e.message : e);
+    } finally {
+      saving = false;
     }
   }
 </script>
 
-<div class="column" use:staggerIn>
-  <span class="title" data-enter>
-    <button type="button" class="back" onclick={() => router.go("profile", "overview")}
-      ><IconArrowLeft size={16} stroke={1.8} aria-hidden="true" />Profile</button
+<div class="ps-section">Picture</div>
+<div class="preview" use:passive>
+  <Avatar {name} color={draft} size={72} />
+  <span class="caption">
+    <span class="who">{name}</span>
+    <span
+      >{COLOURS.find((c) => c.value === draft)?.label ?? ""}{draft !== saved
+        ? " · not saved yet"
+        : ""}</span
     >
-    <h1 class="t-view-title">Edit driver</h1>
   </span>
-
-  <Glass radius="panel" label="Picture" class="panel">
-    <h2 class="t-panel-title">Picture</h2>
-    <div class="picture">
-      <Avatar {name} color={avatar} size={72} />
-      <div role="radiogroup" aria-label="Picture colour" class="swatches">
-        {#each COLORS as color (color.id)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={avatar === color.id}
-            aria-label={color.label}
-            class="swatch"
-            style="background: var(--{color.id})"
-            onclick={() => pickColor(color.id)}
-          ></button>
-        {/each}
-      </div>
-    </div>
-    {#if saveError}<Note kind="warn">{saveError}</Note>{/if}
-  </Glass>
-
-  <Glass radius="panel" label="Name, bank and REP" class="panel">
-    <span class="head">
-      <h2 class="t-panel-title">Name, bank and REP</h2>
-      <Upcoming />
-    </span>
-    <Field id="driver-name" label="Driver name" value={name} readonly maxlength={16} />
-    <div class="pair">
-      <Field id="driver-bank" label="Bank" value={profile?.bank?.formatted ?? "—"} readonly />
-      <Field
-        id="driver-rep"
-        label="REP level"
-        value={profile?.reputation?.level != null ? String(profile.reputation.level) : "—"}
-        readonly
-      />
-    </div>
-  </Glass>
 </div>
+<ColorPicker
+  options={COLOURS.map((c) => ({ ...c, color: `var(--${c.value})` }))}
+  bind:value={() => draft, (next) => ((picked = next), (done = false))}
+  label="Picture colour"
+/>
+<div class="buttons">
+  <Button label="Save" disabled={saving || draft === saved} onclick={save} />
+</div>
+{#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
+{#if done}<Notice kind="done">Picture saved.</Notice>{/if}
+
+<div class="ps-section">Name, bank and REP</div>
+<InfoRow label="Driver Name" value={name} />
+<InfoRow label="Bank" value={profile?.bank?.formatted ?? "—"} />
+<InfoRow
+  label="REP Level"
+  value={profile?.reputation?.level != null ? String(profile.reputation.level) : "—"}
+/>
+<Notice
+  >Coming in a future update: changing your name (up to 16 characters), bank and REP. They live in
+  your save, and your server cannot edit them yet.</Notice
+>
 
 <style>
-  .column {
-    width: 100%;
-    max-width: 680px;
-    align-self: center;
+  .preview {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-    padding-top: 12px;
-  }
-  .column :global(.panel) {
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: 18px;
+    padding: 6px 18px 10px;
   }
-  .title {
+  .caption {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+    gap: 2px;
+    font-size: 15px;
+    color: var(--ps-soft);
   }
-  h1,
-  h2 {
-    margin: 0;
+  .who {
+    font-size: 20px;
+    color: var(--ps-text);
   }
-  .head {
+  .buttons {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 18px;
-  }
-  .back {
-    min-height: 38px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 8px 0 4px;
-    margin-left: -4px;
-    border-radius: var(--radius-pill);
-    font-size: 14px;
-    color: var(--ink-soft);
-  }
-  .back:hover {
-    color: var(--ink);
-    background: var(--hover);
-  }
-  .picture {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 24px;
-  }
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .swatch {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-  }
-  .swatch[aria-checked="true"] {
-    box-shadow:
-      0 0 0 3px var(--graphite),
-      0 0 0 5px var(--ink);
+    gap: 14px;
+    padding: 16px 18px 4px;
   }
 </style>

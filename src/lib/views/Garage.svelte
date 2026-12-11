@@ -1,35 +1,41 @@
 <script lang="ts">
+  import { passive } from "$lib/console/passive";
   import { untrack } from "svelte";
-  import { staggerIn } from "$lib/motion";
   import IconAlertTriangle from "@tabler/icons-svelte/icons/alert-triangle";
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
+  import IconFlag3 from "@tabler/icons-svelte/icons/flag-3";
   import IconX from "@tabler/icons-svelte/icons/x";
   import { openUrl } from "$lib/api/tauri";
-  import Clock from "$lib/components/Clock.svelte";
-  import EmptyLine from "$lib/components/EmptyLine.svelte";
-  import Glass from "$lib/components/Glass.svelte";
   import Mark from "$lib/components/Mark.svelte";
-  import PrologueLine from "$lib/components/PrologueLine.svelte";
-  import StatChip from "$lib/components/StatChip.svelte";
-  import { formatCount, formatMoney } from "$lib/state/format";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import { formatCount } from "$lib/state/format";
   import { lastSession } from "$lib/state/garage";
+  import { isLive } from "$lib/state/launchbar";
   import { current, records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
-  import { inUseName } from "$lib/state/serverpicker";
-  import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
+  import { storySummary } from "$lib/state/story";
+  import { followStory } from "$lib/state/story-follow.svelte";
   import { supportLinks } from "$lib/state/support";
 
-  // Garage home (H1). The floor holds the clock and tonight's facts from
-  // the save; the side panel says how the last session went, after the
-  // prologue's progress while it is under way (canvas K5). World
-  // settings live on World, where the server's support decides what shows.
-  // Now and then (not every open: src/lib/state/support.ts) the panel ends
-  // with one quiet line and the Patreon link (canvas J2).
-  let profile = $derived(current(records.profile));
+  // A game's Overview: the prologue's progress while it is under way, how the
+  // last session went and the server's messages. The game page's band above
+  // already shows the server state, REP and bank. Now and then (not every
+  // open: src/lib/state/support.ts) it ends with one quiet line and the
+  // Patreon link (canvas J2).
+  followStory();
+  let story = $derived(current(records.story));
+  let prologue = $derived(story ? storySummary(story) : null);
+  // In a running game the done steps are striped: the prologue keeps
+  // nothing until it is complete.
+  let pending = $derived(isLive(session.status?.state) && session.status?.game_running === true);
+
   let support = $derived(session.supportNudge ? supportLinks() : []);
   let sessions = $derived(current(records.sessions)?.sessions ?? null);
   let last = $derived(lastSession(session.status, sessions, new Date()));
+  let supportError = $state<string | null>(null);
 
   $effect(() => {
     if (records.canSessions) untrack(() => void records.loadSessions());
@@ -40,187 +46,137 @@
     warn: "var(--status-warn)",
     info: "var(--status-info)",
   };
+
+  async function open(url: string) {
+    supportError = null;
+    try {
+      await openUrl(url);
+    } catch (e) {
+      supportError = String(e instanceof Error ? e.message : e);
+    }
+  }
 </script>
 
-<main use:staggerIn>
-  <section class="floor ah-on-art" aria-label="Tonight" data-enter>
-    <span class="where">{inUseName(servers.list) ?? "Your server"} · Ventura Bay</span>
-    <Clock />
-    {#if profile}
-      <div class="chips">
-        {#if profile.bank}<StatChip text={formatMoney(profile.bank.balance)} />{/if}
-        {#if profile.reputation?.level != null}<StatChip
-            text="REP {profile.reputation.level}"
-          />{/if}
-        {#if profile.cars}<StatChip
-            text="{formatCount(profile.cars.length)} {profile.cars.length === 1 ? 'car' : 'cars'}"
-          />{/if}
+<div class="overview ps-enter">
+  {#if prologue && !prologue.complete}
+    <div class="ps-section">Prologue</div>
+    <div
+      class="segments"
+      class:pending
+      role="progressbar"
+      aria-label="Prologue progress"
+      aria-valuemin="0"
+      aria-valuemax={prologue.total}
+      aria-valuenow={prologue.done}
+      aria-valuetext="{prologue.done} of {prologue.total} steps done"
+    >
+      {#each { length: prologue.total } as _, i (i)}
+        <span class="segment" class:on={i < prologue.done}></span>
+      {/each}
+    </div>
+    <Row
+      label="View Story"
+      description="{prologue.started ? 'Next' : 'Starts with'}: {prologue.next ?? '—'}"
+      value="{prologue.done} of {prologue.total}"
+      chevron
+      onclick={() => router.go("profile", "story")}
+    >
+      {#snippet icon()}<IconFlag3 size={22} stroke={1.6} />{/snippet}
+    </Row>
+  {/if}
+
+  {#if last}
+    <div class="ps-section">{last.title}</div>
+    <InfoRow label={last.state}>
+      <span class="state">
+        {#if last.dot}<span class="dot" style="background: {dots[last.dot]}" aria-hidden="true"
+          ></span>{/if}
+        {last.when ?? ""}
+      </span>
+    </InfoRow>
+    {#if last.warnings}
+      <Row
+        label="View Logs"
+        description="The server logged {last.warnings === 1
+          ? 'a warning'
+          : 'warnings'} in this session. The logs say what happened."
+        value="{formatCount(last.warnings)} {last.warnings === 1 ? 'warning' : 'warnings'}"
+        chevron
+        onclick={() => router.go("logs")}
+      >
+        {#snippet icon()}<IconAlertTriangle size={22} stroke={1.6} class="warn" />{/snippet}
+      </Row>
+    {/if}
+    {#if last.message}
+      <div class="ps-section">Messages</div>
+      <div class="block message" use:passive>
+        <span class="badge" aria-hidden="true"><Mark height={14} /></span>
+        <span class="body">
+          <span class="from"
+            >Afterhours{#if last.when}<span class="when">{last.when}</span>{/if}</span
+          >
+          <span>{last.message}</span>
+        </span>
       </div>
     {/if}
-  </section>
+  {:else}
+    <div class="ps-section">Last session</div>
+    <Notice>No sessions yet. Press Play to start one.</Notice>
+  {/if}
 
-  <aside data-enter>
-    <Glass radius="phone" label="Last session and messages" class="side">
-      <PrologueLine />
-      {#if last}
-        <h2 class="t-panel-title">{last.title}</h2>
-        <div class="rows">
-          <div class="list-row">
-            {#if last.dot}<span class="dot" style="background: {dots[last.dot]}" aria-hidden="true"
-              ></span>{/if}
-            <span class="grow">{last.state}</span>
-            {#if last.when}<span class="t-data">{last.when}</span>{/if}
-          </div>
-          {#if last.warnings}
-            <div class="list-row">
-              <IconAlertTriangle size={18} stroke={1.6} aria-hidden="true" class="warn" />
-              <span class="grow"
-                >{formatCount(last.warnings)}
-                {last.warnings === 1 ? "warning" : "warnings"}</span
-              >
-              <button type="button" class="link" onclick={() => router.go("logs")}>View logs</button
-              >
-            </div>
-          {/if}
-        </div>
-        {#if last.message}
-          <h2 class="t-panel-title messages">Messages</h2>
-          <div class="message">
-            <span class="badge" aria-hidden="true"><Mark height={14} /></span>
-            <span class="body">
-              <span class="from"
-                >Afterhours{#if last.when}<span class="t-data"> {last.when}</span>{/if}</span
-              >
-              <span class="t-caption">{last.message}</span>
-            </span>
-          </div>
-        {/if}
-      {:else}
-        <h2 class="t-panel-title">Last session</h2>
-        <EmptyLine>No sessions yet. Press Play to start one.</EmptyLine>
-      {/if}
-      {#if support.length > 0}
-        <div class="support" role="note" aria-label="Support the project">
-          <IconBrandPatreon size={20} stroke={1.6} aria-hidden="true" class="cup" />
-          <span class="support-body">
-            <span class="t-caption"
-              >Afterhours is free. If it keeps your garage open, you can chip in.</span
-            >
-            <span class="support-links">
-              {#each support as link (link.key)}
-                <button type="button" class="link" onclick={() => void openUrl(link.url)}
-                  >{link.short}</button
-                >
-              {/each}
-            </span>
-          </span>
-          <button
-            type="button"
-            class="dismiss"
-            aria-label="Hide for now"
-            onclick={() => session.dismissNudge()}><IconX size={16} stroke={1.8} /></button
-          >
-        </div>
-      {/if}
-    </Glass>
-  </aside>
-</main>
+  {#if support.length > 0}
+    <div class="ps-section">Support the project</div>
+    <Notice>Afterhours is free. If it keeps your garage open, you can chip in.</Notice>
+    {#each support as link (link.key)}
+      <Row label={link.short} description={link.about} chevron onclick={() => open(link.url)}>
+        {#snippet icon()}<IconBrandPatreon size={22} stroke={1.6} />{/snippet}
+      </Row>
+    {/each}
+    <Row
+      label="Hide for Now"
+      description="Hides this line. It comes back in two weeks at the earliest."
+      onclick={() => session.dismissNudge()}
+    >
+      {#snippet icon()}<IconX size={20} stroke={1.8} />{/snippet}
+    </Row>
+    {#if supportError}<Notice kind="warn">{supportError}</Notice>{/if}
+  {/if}
+</div>
 
 <style>
-  main {
-    position: relative;
+  .overview {
     flex: 1 1 auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-5);
-    padding: var(--space-5) var(--space-6);
     min-height: 0;
     overflow: auto;
-    align-items: flex-start;
-    justify-content: center;
+    padding-bottom: 32px;
+    color: var(--ps-text);
   }
-  .floor {
-    flex: 999 1 480px;
-    min-width: 0;
-    /* With the side panel, no wider than the shared page width. */
-    max-width: calc(var(--page-wide) - 360px - var(--space-5));
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    text-align: center;
-  }
-  .where {
-    font-size: 14px;
-    color: var(--ink);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 10px;
-  }
-  aside {
-    flex: 1 1 320px;
-    max-width: 360px;
-  }
-  aside :global(.side) {
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
+  .segments {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 6px;
+    margin: 4px 18px 6px;
   }
-  .support {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-top: 12px;
-    padding-top: 14px;
-    border-top: 1px solid var(--graphite-edge);
+  .segment {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
   }
-  .support :global(.cup) {
-    flex: 0 0 auto;
-    margin-top: 2px;
-    color: var(--ink-soft);
+  .segment.on {
+    background: var(--crew);
   }
-  .support-body {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+  .pending .segment.on {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--crew) 0 4px,
+      rgba(61, 214, 140, 0.45) 4px 8px
+    );
   }
-  .support-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-  }
-  .dismiss {
-    flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    margin: -6px -6px 0 0;
+  .state {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    color: var(--ink-soft);
-  }
-  .dismiss:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
-  h2 {
-    margin: 0;
-    padding-bottom: 6px;
-  }
-  .messages {
-    padding-top: 16px;
-    margin-top: 6px;
-    border-top: 1px solid var(--graphite-edge);
+    gap: 8px;
   }
   .dot {
     width: 8px;
@@ -228,43 +184,46 @@
     border-radius: 50%;
     flex: 0 0 auto;
   }
-  .rows :global(.warn) {
-    flex: 0 0 auto;
+  .overview :global(.warn) {
     color: var(--build);
   }
-  .link {
-    min-height: 38px;
-    padding: 0 6px;
-    font-size: 14px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .block {
+    margin: 8px 18px;
+    padding: 14px 16px;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ps-soft);
+    font-size: 15px;
+    line-height: 1.5;
   }
   .message {
     display: flex;
-    gap: 12px;
-    padding: 4px 0;
+    gap: 14px;
   }
   .badge {
     flex: 0 0 auto;
     width: 34px;
     height: 34px;
-    border-radius: var(--radius-row);
-    background: var(--graphite-raised);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.08);
+    display: grid;
+    place-items: center;
   }
   .body {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    min-width: 0;
   }
   .from {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    font-weight: 600;
-    font-size: 15px;
+    color: var(--ps-text);
+    font-size: 16px;
+  }
+  .when {
+    font-size: 13px;
+    color: var(--ps-dim);
   }
 </style>

@@ -1,20 +1,23 @@
 <script lang="ts">
-  import IconChevronRight from "@tabler/icons-svelte/icons/chevron-right";
   import IconDeviceDesktop from "@tabler/icons-svelte/icons/device-desktop";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
   import IconServer from "@tabler/icons-svelte/icons/server";
-  import Glass from "$lib/components/Glass.svelte";
+  import { highlight } from "$lib/console/focus";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
   import { formatDuration } from "$lib/state/format";
+  import { isLive } from "$lib/state/launchbar";
   import { pickNote, rowStatus, thisPcRow } from "$lib/state/serverpicker";
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
-  import { isLive } from "$lib/state/launchbar";
+  import StatusDot from "./StatusDot.svelte";
+  import { serverPage } from "./page.svelte";
 
-  // The Servers panel (I1): this PC's own server first, then every saved
-  // one, each a row with its name, what is known of it and a dot plus a
-  // word. Pressing a row shows its card; the card's Use button switches,
-  // and the one in use says so. "Add a server" opens the form in place of
-  // the card.
+  // The servers (I1): this PC's own server first, then every saved one, each
+  // a row with its name, what is known of it under it and a word plus a dot
+  // on its icon. Choosing a row opens its details under the list; Use there
+  // switches, and the one in use says "In use". "Add a Server" opens the
+  // form in place of the details.
   let { now }: { now: number } = $props();
 
   let shared = $derived(session.settings.share_address !== null);
@@ -32,39 +35,54 @@
   );
   let note = $derived(pickNote(thisPcInUse, shared, thisPcRuns));
 
-  const dots = {
-    ready: "var(--status-ready)",
-    warn: "var(--status-warn)",
-    info: "var(--status-info)",
-  };
-
-  function pick(id: string | null) {
+  // A row opens that server's page in place of the list.
+  function open(id: string | null) {
     servers.browse(id);
+    serverPage.open = true;
   }
+
+  // Closing the form or forgetting a server takes away the item that was
+  // highlighted; the highlight then returns to the chosen row, so it never
+  // disappears.
+  let list: HTMLDivElement | undefined = $state();
+  let started = false;
+  $effect(() => {
+    void servers.shown;
+    void servers.adding;
+    if (!started) {
+      started = true;
+      return;
+    }
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      highlight(list?.querySelector<HTMLElement>(".chosen [data-nav]"));
+    });
+  });
 </script>
 
-<Glass radius="phone" label="Servers" class="servers">
-  <div class="head">
-    <h2 class="t-panel-title">Servers</h2>
-    <span class="t-caption">{checked}</span>
-  </div>
-  <button
-    type="button"
-    class="srv"
-    aria-pressed={servers.shown === null && !servers.adding}
-    disabled={servers.busy !== null}
-    onclick={() => pick(null)}
+<div class="list" bind:this={list}>
+  <div class="ps-section">Servers{checked ? ` · ${checked}` : ""}</div>
+  <div
+    class="pick"
+    class:chosen={servers.shown === null && !servers.adding}
+    class:in-use={thisPcInUse}
   >
-    <IconDeviceDesktop size={22} stroke={1.6} aria-hidden="true" />
-    <span class="text">
-      <span class="name">This PC</span>
-      <span class="t-caption sub">{own.subline}</span>
-    </span>
-    <span class="status t-caption"
-      >{#if own.dot}<span class="dot" style="background: {dots[own.dot]}" aria-hidden="true"
-        ></span>{/if}{own.word}</span
+    <Row
+      label="This PC"
+      description={own.subline}
+      value={own.word}
+      chevron
+      disabled={servers.busy !== null}
+      onclick={() => open(null)}
     >
-  </button>
+      {#snippet icon()}<span class="glyph"
+          ><IconDeviceDesktop size={22} stroke={1.6} />{#if own.dot}<span class="badge"
+              ><StatusDot dot={own.dot} /></span
+            >{/if}</span
+        >{/snippet}
+    </Row>
+  </div>
   {#each servers.list.servers as entry (entry.id)}
     {@const row = rowStatus(
       entry,
@@ -72,117 +90,62 @@
       servers.inUse === entry.id,
       new Date(now),
     )}
-    <button
-      type="button"
-      class="srv"
-      aria-pressed={servers.shown === entry.id && !servers.adding}
-      disabled={servers.busy !== null}
-      onclick={() => pick(entry.id)}
+    <div
+      class="pick"
+      class:chosen={servers.shown === entry.id && !servers.adding}
+      class:in-use={servers.inUse === entry.id}
     >
-      <IconServer size={22} stroke={1.6} aria-hidden="true" />
-      <span class="text">
-        <span class="name">{entry.name}</span>
-        <span class="t-caption sub">{row.subline}</span>
-      </span>
-      <span class="status t-caption"
-        >{#if row.dot}<span class="dot" style="background: {dots[row.dot]}" aria-hidden="true"
-          ></span>{/if}{row.word}</span
+      <Row
+        label={entry.name}
+        description={row.subline}
+        value={row.word}
+        chevron
+        disabled={servers.busy !== null}
+        onclick={() => open(entry.id)}
       >
-    </button>
+        {#snippet icon()}<span class="glyph"
+            ><IconServer size={22} stroke={1.6} />{#if row.dot}<span class="badge"
+                ><StatusDot dot={row.dot} /></span
+              >{/if}</span
+          >{/snippet}
+      </Row>
+    </div>
   {/each}
-  <button
-    type="button"
-    class="srv add"
-    aria-pressed={servers.adding}
-    disabled={servers.busy !== null}
-    onclick={() => (servers.adding = true)}
-  >
-    <IconPlus size={20} stroke={1.8} aria-hidden="true" />
-    <span class="text"><span class="name">Add a server</span></span>
-    <IconChevronRight size={16} stroke={2} aria-hidden="true" />
-  </button>
-  <span class="t-caption note">{note}</span>
-</Glass>
+  <div class="pick" class:chosen={servers.adding}>
+    <Row
+      label="Add a Server"
+      description="With the pairing code from the other PC's Server screen."
+      chevron
+      disabled={servers.busy !== null}
+      onclick={() => (servers.adding = true)}
+    >
+      {#snippet icon()}<IconPlus size={20} stroke={1.8} />{/snippet}
+    </Row>
+  </div>
+  <Notice>{note}</Notice>
+</div>
 
 <style>
-  :global(.servers) {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 18px 12px;
-    height: 100%;
-    box-sizing: border-box;
+  .pick {
+    position: relative;
   }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0 8px 10px;
-  }
-  h2 {
-    margin: 0;
-  }
-  .srv {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-height: 60px;
-    padding: 8px 12px;
-    border-radius: var(--radius-row);
-    background: transparent;
-    color: var(--ink);
-    text-align: left;
-  }
-  .srv :global(svg) {
-    flex: 0 0 auto;
-    color: var(--ink-soft);
-  }
-  .srv:hover:not(:disabled) {
-    background: var(--row-hover);
-  }
-  .srv[aria-pressed="true"] {
-    background: var(--selected);
-    box-shadow: inset 0 0 0 1px var(--selected-edge);
-  }
-  .srv:disabled {
-    cursor: default;
-  }
-  .add {
-    margin-top: 6px;
-    min-height: 48px;
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 2px;
-  }
-  .name {
+  /* The server in use: its word reads brighter than the others. */
+  .in-use :global(.ps-value) {
+    color: var(--ps-text);
     font-weight: 600;
-    line-height: 1.3;
   }
-  .sub {
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .glyph {
+    position: relative;
+    display: grid;
+    place-items: center;
+    color: var(--ps-soft);
   }
-  .status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
+  .badge {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    display: flex;
     border-radius: 50%;
-  }
-  .note {
-    padding: 10px 8px 0;
-    margin-top: auto;
+    box-shadow: 0 0 0 2px rgba(20, 22, 28, 0.9);
   }
 </style>

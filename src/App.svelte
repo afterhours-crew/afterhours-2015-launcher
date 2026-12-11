@@ -2,36 +2,59 @@
   import { untrack } from "svelte";
   import { inTauri } from "$lib/api/tauri";
   import Backdrop from "$lib/components/Backdrop.svelte";
+  import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
+  import ArtWash from "$lib/components/ArtWash.svelte";
+  import { COVERS } from "$lib/state/covers";
+  import { addPage } from "$lib/views/add/page.svelte";
   import ClosePrompt from "$lib/components/ClosePrompt.svelte";
-  import Header from "$lib/components/Header.svelte";
-  import HeaderPlay from "$lib/components/HeaderPlay.svelte";
-  import LaunchBar from "$lib/components/LaunchBar.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
+  import GamePage from "$lib/components/GamePage.svelte";
+  import HintBar from "$lib/components/HintBar.svelte";
   import Stage from "$lib/components/Stage.svelte";
-  import { toastIn } from "$lib/motion";
+  import TopBar from "$lib/components/TopBar.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import Button from "$lib/console/Button.svelte";
+  import Notification from "$lib/console/Notification.svelte";
+  import { startPad } from "$lib/console/input.svelte";
   import { hasCapability } from "$lib/state/capabilities";
+  import { NFS16, addedGames, gameState, railEnds } from "$lib/state/games";
   import { detectPlatform, isLive, launchBarModel, type PlayAction } from "$lib/state/launchbar";
   import { sampleMode } from "$lib/state/preview";
+  import { library } from "$lib/state/library.svelte";
   import { preparationLine } from "$lib/state/preparation";
-  import { driverName, headerLine } from "$lib/state/profile";
-  import { current, records } from "$lib/state/records.svelte";
+  import { records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
+  import { LAUNCHER_VIEWS } from "$lib/state/routes";
   import { entryAddress, inUseEntry } from "$lib/state/serverpicker";
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
   import { updater } from "$lib/state/updater.svelte";
   import { serverChangeNotice } from "$lib/state/updates";
-  import FirstRun from "$lib/views/FirstRun.svelte";
+  import AddGame from "$lib/views/AddGame.svelte";
   import Garage from "$lib/views/Garage.svelte";
+  import GameFiles from "$lib/views/GameFiles.svelte";
+  import Home from "$lib/views/Home.svelte";
+  import Kit from "$lib/views/Kit.svelte";
   import Logs from "$lib/views/Logs.svelte";
-  import MapView from "$lib/views/Map.svelte";
   import Profile from "$lib/views/Profile.svelte";
   import Server from "$lib/views/Server.svelte";
   import Settings from "$lib/views/Settings.svelte";
+  import Setup from "$lib/views/Setup.svelte";
   import World from "$lib/views/World.svelte";
 
   const platform = detectPlatform(navigator.userAgent);
+
+  // The console design is drawn at 1280 × 720 and, like a television
+  // interface, scales with the window: everything keeps its place and size
+  // relative to the screen. The scale fits the width, or the height when the
+  // window is wider than 16:9; a taller window gets more room at the bottom.
+  const DESIGN = { width: 1280, height: 720 };
+  let innerWidth = $state(typeof window === "undefined" ? DESIGN.width : window.innerWidth);
+  let innerHeight = $state(typeof window === "undefined" ? DESIGN.height : window.innerHeight);
+  let scale = $derived(Math.min(innerWidth / DESIGN.width, innerHeight / DESIGN.height) || 1);
+  // A window taller than 16:9 keeps the top row and the key hints on its
+  // edges and centres the middle of the design (tab row, tiles, name,
+  // numbers) as one block: half the extra height goes above it.
+  let lift = $derived(Math.max(0, innerHeight / scale - DESIGN.height) / 2);
   let noticeDismissed = $state(false);
 
   $effect(() => {
@@ -54,20 +77,48 @@
     wasRunning = running;
   });
 
-  let profile = $derived(current(records.profile));
-
-  // The wizard runs until it has been completed once; `#/first-run` shows it
-  // in the browser preview.
-  let firstRun = $derived(
-    router.route.firstRun || (inTauri && session.loaded && !session.settings.first_run_done),
+  // The launcher starts with no games: the home shows Add until a game's
+  // setup has finished. A game's tabs open only for an added game.
+  let games = $derived(
+    addedGames(library.added).map((game) => ({
+      ...game,
+      state: gameState({
+        gameChosen: session.settings.game_dir !== null || !inTauri,
+        updating: updater.holdsPlay,
+      }),
+    })),
   );
-  let view = $derived(router.route.view);
+  let selected = $derived(games[library.picked] ?? null);
+  // The game whose page is open: the selected one, else the first added.
+  let pageGame = $derived(selected ?? games[0] ?? null);
+  let wanted = $derived(router.route.view);
+  let view = $derived(
+    LAUNCHER_VIEWS.has(wanted) || games.length > 0 || !session.loaded ? wanted : "home",
+  );
+  // Home, Add, Setup and Settings belong to the launcher; every other view is
+  // a section of an added game's page.
+  let launcherView = $derived(LAUNCHER_VIEWS.has(view));
+  let setup = $derived(view === "setup");
+
+  // An added game shows its executable's own icon on its tile.
+  $effect(() => {
+    for (const game of games) {
+      if (!library.icons[game.id]) untrack(() => void library.loadIcon(game.id));
+    }
+  });
+
+  // A controller drives the window as the keys do, from the start.
+  $effect(() => startPad());
 
   let notice = $derived(
     session.serverTag && !noticeDismissed
       ? serverChangeNotice(session.settings.last_server_tag, session.serverTag)
       : null,
   );
+
+  // The console background shows everywhere but on the home with games
+  // (its own art and animation) and the component kit (its own copy).
+  let consoleShown = $derived(view !== "kit" && !(view === "home" && games.length > 0));
 
   let model = $derived(
     launchBarModel({
@@ -83,6 +134,57 @@
         session.running && !session.adopted && !inUse ? preparationLine(session.console) : null,
       server: inUse ? { name: inUse.name, address: entryAddress(inUse) } : null,
     }),
+  );
+
+  // The home's row ends with Add (while a supported game is still to be
+  // added) and Settings: the launcher's own pages, in place of a tab row.
+  let ends = $derived(railEnds(games.length));
+  let homeEnd = $derived(
+    view === "home" && !selected ? (ends[library.picked - games.length] ?? null) : null,
+  );
+
+  // Cross on one of the home's tiles: the game's hub, Add or Settings.
+  function onOpen(index: number) {
+    library.picked = index;
+    if (index < games.length) library.hub = true;
+    else router.go(ends[index - games.length] === "add" ? "add" : "settings");
+  }
+
+  function play() {
+    if (model.play.action && !model.play.disabled) onPlay(model.play.action);
+  }
+
+  // The keys each screen answers to, along the bottom, as the console design
+  // shows its buttons. Those with an action are buttons for the mouse too.
+  let hints = $derived(
+    view === "home"
+      ? selected && library.hub
+        ? [
+            { key: "Enter", label: "Select" },
+            { key: "Esc", label: "Back", action: () => (library.hub = false) },
+            { key: "O", label: "Options", action: () => router.go("garage") },
+          ]
+        : selected
+          ? [
+              { key: "Enter", label: "Open", action: () => onOpen(library.picked) },
+              { key: "O", label: "Options", action: () => router.go("garage") },
+            ]
+          : [
+              {
+                key: "Enter",
+                label: homeEnd === "settings" ? "Settings" : "Add a game",
+                action: () => onOpen(library.picked),
+              },
+            ]
+      : launcherView
+        ? [{ key: "Esc", label: "Back", action: () => router.go("home") }]
+        : [
+            { key: "Enter", label: "Select" },
+            { key: "Esc", label: "Back", action: () => router.go("home") },
+            { key: "P", label: model.play.label, action: play },
+            // Driver and Logs have tabs across the top: the shoulders switch them.
+            ...(view === "profile" || view === "logs" ? [{ key: "Q E", label: "Tabs" }] : []),
+          ],
   );
 
   function onPlay(action: PlayAction) {
@@ -102,105 +204,156 @@
   }
 </script>
 
-<div class="window">
-  <Backdrop dim={firstRun || view !== "garage"} radial={firstRun} />
-  <Header
-    {view}
-    onNavigate={(v) => router.go(v)}
-    driverName={driverName(profile) ?? session.settings.player_name ?? "Driver"}
-    subline={headerLine(profile)}
-    avatar={session.settings.avatar}
-    online={isLive(session.status?.state)}
-    showNav={!firstRun}
-  >
-    {#snippet play()}
-      {#if !firstRun && view !== "garage"}<HeaderPlay
-          pill={model.pill}
-          {onPlay}
-          caption={view !== "server"}
-        />{/if}
-    {/snippet}
-  </Header>
+<svelte:window bind:innerWidth bind:innerHeight />
+
+<div
+  class="window"
+  style:zoom={scale}
+  style:width="{innerWidth / scale}px"
+  style:height="{innerHeight / scale}px"
+  style:--centre="{lift}px"
+>
+  <!-- The window's background, one layer for every screen. The console's
+       moving settings background stays the same instance from screen to
+       screen, so its light and particles never start over; screens only
+       fade it in or out, or lay a game's art under or over it. -->
+  <div class="layers">
+    {#if view === "home" && games.length > 0}
+      <!-- The abstract animation loops behind the home; a selected game's
+           art fades in over it. -->
+      <Backdrop side ambient art={selected?.art ?? null} tint={selected?.tint ?? null} />
+    {:else if pageGame && !launcherView}
+      <!-- A game's page: its art under the settings background, which is
+           faded so the art shows through. -->
+      <Backdrop art={pageGame.art ?? null} />
+    {/if}
+    <div class="console" class:shown={consoleShown}>
+      <ConsoleBackdrop over={!launcherView} />
+    </div>
+    {#if setup}
+      <ArtWash src={COVERS[NFS16.id]!} />
+    {:else if view === "add" && addPage.game && COVERS[addPage.game]}
+      <ArtWash src={COVERS[addPage.game]!} />
+    {/if}
+  </div>
+  {#if !setup && view !== "kit"}
+    <TopBar
+      {view}
+      onNavigate={(v, section) => router.go(v, section)}
+      updateReady={updater.canInstall}
+      bare={!launcherView}
+    />
+  {/if}
 
   {#if !inTauri}
-    <p class="banner" in:toastIn>
+    <!-- Browser preview only: a small note in the corner. -->
+    <p class="preview" role="note">
       {#if sampleMode}
-        Sample data · browser preview only. Nothing here comes from a real save or session.
+        Sample data · browser preview
       {:else}
-        Browser preview: the desktop window is needed to run anything. Use <code
-          >pnpm tauri dev</code
-        >. Add <code>?sample</code> to the address to look at the screens with made-up records.
+        Browser preview · run <code>pnpm tauri dev</code> for the window, or add
+        <code>?sample</code>
       {/if}
     </p>
   {/if}
-  {#if session.error}
-    <p class="banner warn" in:toastIn>{session.error}</p>
-  {/if}
-  {#if session.closeBlocked}
-    <div class="banner warn row" in:toastIn>
-      <span
-        >A session is running. Stop it before closing the launcher: closing now would end your game.</span
-      >
-      <PillButton variant="text" onclick={() => (session.closeBlocked = false)}>OK</PillButton>
-    </div>
-  {/if}
-  {#if session.closing}
-    <p class="banner" role="status" in:toastIn>
-      Stopping your server before the launcher closes. This takes a few seconds.
-    </p>
-  {/if}
-  {#if session.switching && view !== "server"}
-    <p class="banner" role="status" in:toastIn>{session.switching}</p>
-  {/if}
   {#if session.closeAsk}<div class="prompt-layer"><ClosePrompt /></div>{/if}
-  {#if !firstRun && notice}
-    <div class="banner row" in:toastIn>
-      <span>{notice}</span>
-      <PillButton variant="text" onclick={() => (noticeDismissed = true)}>OK</PillButton>
-    </div>
-  {/if}
-  {#if !firstRun && updater.bannerVisible}
-    <div in:toastIn><UpdateBanner /></div>
-  {/if}
+  <!-- What the launcher has to say, as console notifications at the top
+       right, newest on top. -->
+  <div class="ps-notifications" aria-live="polite">
+    {#if !setup && updater.bannerVisible}<UpdateBanner />{/if}
+    {#if session.closeBlocked}
+      <Notification title="A session is running" kind="warn">
+        Stop it before closing the launcher: closing now would end your game.
+        {#snippet actions()}
+          <Button label="OK" small onclick={() => (session.closeBlocked = false)} />
+        {/snippet}
+      </Notification>
+    {/if}
+    {#if session.error}
+      <Notification title="Something went wrong" kind="warn">{session.error}</Notification>
+    {/if}
+    {#if session.closing}
+      <Notification title="Closing" kind="busy">
+        Stopping your server before the launcher closes. This takes a few seconds.
+      </Notification>
+    {/if}
+    {#if session.switching && view !== "server"}
+      <Notification title="Switching servers" kind="busy">{session.switching}</Notification>
+    {/if}
+    {#if !setup && notice}
+      <Notification title="Server updated">
+        {notice}
+        {#snippet actions()}
+          <Button label="OK" small onclick={() => (noticeDismissed = true)} />
+        {/snippet}
+      </Notification>
+    {/if}
+  </div>
 
-  {#if firstRun}
-    <FirstRun {platform} onDone={() => router.go("garage")} />
-    <p class="legal">
-      Community preservation project. Not affiliated with Electronic Arts or Ghost Games.
-    </p>
-  {:else}
+  {#if view === "kit"}
+    <Kit />
+  {:else if setup}
+    <Setup
+      {platform}
+      onDone={() => {
+        library.picked = Math.max(
+          0,
+          games.findIndex((g) => g.id === NFS16.id),
+        );
+        router.go("home");
+      }}
+      onCancel={() => router.go(games.length > 0 ? "home" : "add")}
+    />
+  {:else if launcherView}
     <!-- Changing view: the old one fades out, the new one rises 8px as its
          panels fade in (Stage, staggerIn). -->
     <Stage key={view} rise={8}>
-      {#if view === "garage"}
-        <Garage />
-      {:else if view === "profile"}
-        <Profile />
-      {:else if view === "world"}
-        <World />
-      {:else if view === "map"}
-        <MapView />
-      {:else if view === "server"}
-        <Server />
-      {:else if view === "logs"}
-        <Logs />
+      {#if view === "home"}
+        <Home {games} {ends} {model} {onOpen} {onPlay} />
+      {:else if view === "add"}
+        <AddGame />
       {:else}
         <Settings />
       {/if}
     </Stage>
-    <!-- The full launch bar sits on the Garage home's floor only; every other
-         view runs to the window's edge and has the compact Play in the header. -->
-    {#if view === "garage"}<LaunchBar {model} {onPlay} />{/if}
+    <HintBar {hints} />
+  {:else if pageGame}
+    <GamePage
+      game={pageGame}
+      icon={library.icons[pageGame.id] ?? null}
+      {view}
+      {model}
+      {onPlay}
+      onNavigate={(v) => router.go(v)}
+    >
+      <Stage key={view} rise={8}>
+        {#if view === "garage"}
+          <Garage />
+        {:else if view === "profile"}
+          <Profile />
+        {:else if view === "world"}
+          <World />
+        {:else if view === "server"}
+          <Server />
+        {:else if view === "logs"}
+          <Logs />
+        {:else}
+          <GameFiles />
+        {/if}
+      </Stage>
+    </GamePage>
+    <HintBar {hints} />
   {/if}
 </div>
 
 <style>
   .window {
     position: relative;
-    height: 100%;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    /* Clip, not hidden: moving the highlight scrolls the nearest scroll
+       box into view, and the window itself must never be one. */
+    overflow: clip;
   }
   /* The backdrop is the first child and stays absolute; everything after
      it stacks above the art. */
@@ -208,43 +361,54 @@
     position: relative;
     z-index: 1;
   }
+  /* The top row and the hints keep their height; only the page between
+     them gives way when its content is taller. */
+  .window > :global(header),
+  .window > :global(nav),
+  .window > :global(footer) {
+    flex-shrink: 0;
+  }
+  .layers {
+    position: absolute;
+    inset: 0;
+  }
+  .console {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 420ms ease;
+  }
+  .console.shown {
+    opacity: 1;
+  }
+  /* Layers over the page keep their own place. */
+  .window > .preview,
+  .window > .ps-notifications {
+    position: absolute;
+    z-index: 30;
+  }
   /* The close prompt covers the window instead of taking a place in it. */
   .window > .prompt-layer {
     position: fixed;
     inset: 0;
     z-index: 20;
   }
-  .banner {
-    margin: 12px var(--space-6) 0;
-    padding: 10px 16px;
-    border-radius: var(--radius-row);
-    background: var(--graphite);
-    border: 1px solid var(--graphite-edge);
-    color: var(--ink-soft);
-    font-size: 14px;
-  }
-  .banner.row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 4px 6px 4px 14px;
-  }
-  .banner.warn {
-    background: var(--warn-soft);
-    border-color: var(--warn-edge);
-    color: var(--warn-ink);
+  .preview {
+    position: absolute;
+    z-index: 30;
+    right: 16px;
+    bottom: 12px;
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: var(--ps-radius);
+    background: rgba(0, 0, 0, 0.45);
+    color: var(--ps-soft);
+    font-size: 11px;
+    pointer-events: none;
   }
   code {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: 14px;
-  }
-  .legal {
-    margin: 0;
-    padding: 0 var(--space-6) 18px;
-    text-align: center;
-    font-size: 14px;
-    color: var(--ink-soft);
   }
 </style>

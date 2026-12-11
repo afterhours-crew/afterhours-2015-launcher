@@ -201,6 +201,9 @@ a {
    width, so the wheel works anywhere over it. */
 :root {
   --page-wide: 1232px;
+  /* The console design's selection ring: the selected tile and menu item. */
+  /* The console's selection ring: white, never blue (PS5). */
+  --ring: rgba(255, 255, 255, 0.92);
 }
 
 /* Motion: short, ease-out, no bounce (timing in src/lib/state/motion.ts).
@@ -222,7 +225,9 @@ button {
     opacity var(--motion-base) var(--ease-out);
 }
 
-button:active:not(:disabled):not(.pick):not(.line):not(.card) {
+/* Launcher buttons press in. The console kit's items (data-nav) do not:
+   on the console only buttons press in, and those do it themselves. */
+button:active:not(:disabled):not(.pick):not(.line):not(.card):not([data-nav]) {
   transform: scale(0.97);
 }
 

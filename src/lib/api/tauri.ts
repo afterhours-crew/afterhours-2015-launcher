@@ -68,6 +68,8 @@ export const api = {
   /** The launcher's log of one server (`null`: this PC's own), newest last. */
   connectionLog: (id: string | null) => invoke<string>("connection_log", { id }),
   detectGameDirs: () => invoke<string[]>("detect_game_dirs"),
+  /** The game executable's own icon: `.ico` or PNG file bytes. */
+  gameIcon: () => invoke<ArrayBuffer>("game_icon"),
   runCheck: () => invoke<CliResult>("run_check"),
   sessionStatus: () => invoke<CliResult>("session_status"),
   /**

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { staggerIn } from "$lib/motion";
+  import IconChevronLeft from "@tabler/icons-svelte/icons/chevron-left";
+  import IconFileText from "@tabler/icons-svelte/icons/file-text";
   import LogPanel from "$lib/components/LogPanel.svelte";
-  import Note from "$lib/components/Note.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
   import { isLive } from "$lib/state/launchbar";
   import { records } from "$lib/state/records.svelte";
   import { router } from "$lib/state/router.svelte";
@@ -13,19 +15,41 @@
   import RemoteCard from "./server/RemoteCard.svelte";
   import ServerList from "./server/ServerList.svelte";
   import ThisPcCard from "./server/ThisPcCard.svelte";
+  import { serverPage } from "./server/page.svelte";
 
-  // Server (I1 to I3): pick a server, your own included. The Servers panel
-  // on the left lists this PC's own server and every saved one; pressing a
-  // row shows its card on the right, and the card's Use button switches to
-  // it. Play, World, Profile, Map and Logs all use the server in use. The
-  // card of the server in use ends with its live log; another server's
-  // card ends with the launcher's log of it.
+  // Server (I1 to I3), in two levels as the console's settings: first the
+  // servers, your own included, each a row with its state; choosing one
+  // replaces the list with that server's page (its actions, its details,
+  // then its live log, or the launcher's log of it), and "Add a Server"
+  // with the form. Circle on a server's page goes back to the list. Play,
+  // World, Profile and Logs all use the server in use.
   let entry = $derived(inUseEntry(servers.list));
   let shownId = $derived(servers.shown);
   let shownEntry = $derived(servers.list.servers.find((s) => s.id === shownId) ?? null);
   let shownInUse = $derived(shownId === servers.inUse);
   let running = $derived(isLive(session.status?.state));
   let logName = $derived(shownEntry ? shownEntry.name : "This PC");
+
+  // The section opens on the list.
+  serverPage.open = false;
+  let deeper = $derived(serverPage.open || servers.adding);
+
+  function up() {
+    servers.adding = false;
+    serverPage.open = false;
+  }
+
+  // Circle on a server's page goes up to the list, as a deeper settings
+  // page does; a dialog or keyboard over it closes first by itself.
+  function circle(event: KeyboardEvent) {
+    if (!deeper || event.defaultPrevented) return;
+    if (event.key !== "Escape" && event.key !== "Backspace") return;
+    const el = event.target as HTMLElement | null;
+    if (el && (el.isContentEditable || ["INPUT", "TEXTAREA"].includes(el.tagName))) return;
+    if (document.querySelectorAll("[data-nav-scope]").length > 1) return;
+    event.preventDefault();
+    up();
+  }
 
   // "Running for" and "Checked … ago" tick every second while shown.
   let now = $state(Date.now());
@@ -48,26 +72,32 @@
   });
 </script>
 
-<main use:staggerIn>
-  <div class="head" data-enter>
-    <h1 class="t-view-title">Server</h1>
-    <span class="t-caption"
-      >{entry
-        ? `Play starts the game on this PC and connects it to ${entry.name}.`
-        : "Play, World, Profile and Map use the server in use."}</span
-    >
-  </div>
-  {#if servers.busy || session.switching}
-    <p class="t-caption busy" role="status" data-enter>{session.switching ?? servers.busy}</p>
-  {/if}
-  {#if servers.error && !servers.adding && !shownEntry}
-    <div data-enter><Note kind="warn">{servers.error}</Note></div>
-  {/if}
+<svelte:window onkeydowncapture={circle} />
 
-  <div class="body">
-    <aside data-enter><ServerList {now} /></aside>
-
-    <div class="main" data-enter>
+<div class="server">
+  {#if !deeper}
+    <div class="ps-enter">
+      <Notice
+        >{entry
+          ? `Play starts the game on this PC and connects it to ${entry.name}.`
+          : "Play, World, Profile and Logs use the server in use."}</Notice
+      >
+      {#if servers.busy || session.switching}
+        <p class="busy" role="status">{session.switching ?? servers.busy}</p>
+      {/if}
+      {#if servers.error}
+        <Notice kind="warn">{servers.error}</Notice>
+      {/if}
+      <ServerList {now} />
+    </div>
+  {:else}
+    <div class="ps-enter">
+      <Row label="All Servers" value={servers.adding ? "Add a Server" : logName} onclick={up}>
+        {#snippet icon()}<IconChevronLeft size={20} stroke={1.8} />{/snippet}
+      </Row>
+      {#if servers.busy || session.switching}
+        <p class="busy" role="status">{session.switching ?? servers.busy}</p>
+      {/if}
       {#if servers.adding}
         <AddServer />
       {:else}
@@ -76,7 +106,9 @@
         {:else}
           <ThisPcCard {now} inUse={shownInUse} />
         {/if}
-        <div class="console">
+
+        <div class="ps-section">{shownInUse ? "Log" : "Connections"}</div>
+        <div class="log">
           {#if shownInUse}
             <LogPanel
               title="Log · {logName}"
@@ -95,88 +127,41 @@
               empty="Nothing yet. Using {logName}, connecting to it and stopping it will be noted here."
             />
           {/if}
-          <button
-            type="button"
-            class="link"
-            onclick={() => router.go("logs", shownEntry ? "connections" : "sessions")}
-            >Earlier sessions and connections are in Logs</button
-          >
         </div>
+        <Row
+          label="Open Logs"
+          description="Earlier sessions and connections are in Logs."
+          chevron
+          onclick={() => router.go("logs", shownEntry ? "connections" : "sessions")}
+        >
+          {#snippet icon()}<IconFileText size={20} stroke={1.7} />{/snippet}
+        </Row>
       {/if}
     </div>
-  </div>
-</main>
+  {/if}
+</div>
 
 <style>
-  main {
-    position: relative;
+  /* The section scrolls inside the page's content column; the padding
+     keeps the highlight's border light inside the scroll box. */
+  .server {
     flex: 1 1 auto;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-6) var(--space-6);
-  }
-  main > :global(*) {
-    width: 100%;
-    max-width: var(--page-wide);
-    margin-inline: auto;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 16px;
-  }
-  h1 {
-    margin: 0 auto 0 0;
+    overflow: auto;
+    padding: 0 8px 32px 2px;
   }
   .busy {
-    margin: -8px 0 0;
-    text-align: right;
+    margin: 8px 18px;
+    font-size: 15px;
+    color: var(--ps-soft);
   }
-  .body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-5);
-  }
-  aside {
-    flex: 1 1 300px;
-    max-width: 320px;
-    align-self: stretch;
-  }
-  /* The card takes its height; the log takes the rest and scrolls inside
-     itself, never past the window's bottom edge. */
-  .main {
-    flex: 999 1 520px;
-    min-width: 0;
-    min-height: 0;
-    max-height: 100%;
+  /* The log is a flat block: it scrolls inside itself and follows the
+     newest line. */
+  .log {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-  }
-  .console {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .console > :global(.log) {
-    min-height: 120px;
-  }
-  .link {
-    align-self: flex-start;
-    min-height: 38px;
-    font-size: 14px;
-    color: var(--ink-soft);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .link:hover {
-    color: var(--ink);
+    height: 260px;
+    margin: 6px 14px;
   }
 </style>

@@ -1,17 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { staggerIn } from "$lib/motion";
-  import IconCar from "@tabler/icons-svelte/icons/car";
-  import IconSwords from "@tabler/icons-svelte/icons/swords";
-  import IconUserShield from "@tabler/icons-svelte/icons/user-shield";
-  import Glass from "$lib/components/Glass.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import NumberStepper from "$lib/components/NumberStepper.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
-  import Segmented from "$lib/components/Segmented.svelte";
-  import Upcoming from "$lib/components/Upcoming.svelte";
-  import ViewNote from "$lib/components/ViewNote.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import Select from "$lib/console/Select.svelte";
   import { featureReady } from "$lib/state/capabilities";
   import { current, records } from "$lib/state/records.svelte";
   import { session } from "$lib/state/session.svelte";
@@ -45,143 +36,68 @@
     if (reported) untrack(() => void records.loadWorld());
   });
 
+  // Roaming rivals as a dropdown: Auto (the game's own number), then 0 to
+  // the maximum; a cap saved above it elsewhere shows as it is.
+  let rivalOptions = $derived.by(() => {
+    if (!rivals) return [];
+    const options = [{ value: "original", label: "Auto (Game's Own)" }];
+    for (let n = 0; n <= rivals.max; n++) {
+      options.push({ value: String(n), label: n === 0 ? "Off" : String(n) });
+    }
+    if (rivals.value !== null && rivals.value > rivals.max) {
+      options.push({ value: String(rivals.value), label: String(rivals.value) });
+    }
+    return options;
+  });
+  let rivalValue = $derived(rivals?.value == null ? "original" : String(rivals.value));
+  let trafficHelp =
+    "How many cars your server spawns around you, as a multiple of the game's own amount (Default). More than Default costs game performance.";
+
   async function save(row: "traffic" | "rivals", value: string) {
     failure = await records.saveWorld(row, value);
   }
 </script>
 
-<main use:staggerIn>
-  <div class="column">
-    <span class="title" data-enter>
-      <h1 class="t-view-title">World</h1>
-      <span class="t-caption"
-        >{reported ? worldTiming(world) : "Your server's city: traffic, rivals and cops."}</span
-      >
-    </span>
+{#if reported}<Notice>{worldTiming(world)}</Notice>{/if}
 
-    {#if reported && !traffic && load.kind === "error"}
-      <div data-enter><Note kind="warn">Could not read your settings: {load.message}</Note></div>
-      <div data-enter>
-        <PillButton onclick={() => records.loadWorld()}>Try again</PillButton>
-      </div>
-    {:else if reported && !traffic}
-      <p class="t-caption" data-enter>Reading your settings…</p>
-    {:else}
-      <Glass radius="panel" label="World settings" class="settings">
-        <div class="list-row tall">
-          <IconCar size={20} stroke={1.6} aria-hidden="true" class="icon" />
-          <span class="grow name"
-            ><span class="t-body-strong">Traffic</span>
-            <InfoButton
-              label="About traffic"
-              text="How many cars your server spawns around you, as a multiple of the game's own amount (Default). More than Default costs game performance."
-            /></span
-          >
-          {#if traffic}
-            <Segmented
-              options={traffic.options}
-              value={traffic.selected}
-              label="Traffic"
-              disabled={locked !== null}
-              onchange={(value) => save("traffic", value)}
-            />
-          {:else}
-            <Upcoming />
-          {/if}
-        </div>
-        <div class="list-row tall">
-          <IconSwords size={20} stroke={1.6} aria-hidden="true" class="icon" />
-          <span class="grow name"
-            ><span class="t-body-strong">Roaming rivals</span>
-            <InfoButton label="About roaming rivals" text={rivalHelp(world)} /></span
-          >
-          {#if rivals}
-            <span class="rivals">
-              {#if rivals.value !== null}
-                <PillButton
-                  variant="text"
-                  disabled={locked !== null}
-                  onclick={() => save("rivals", "original")}>Auto</PillButton
-                >
-              {/if}
-              <NumberStepper
-                value={rivals.value}
-                max={rivals.max}
-                label="Roaming rivals"
-                placeholder="Auto"
-                disabled={locked !== null}
-                oncommit={(value) => save("rivals", String(value))}
-              />
-            </span>
-          {:else}
-            <Upcoming />
-          {/if}
-        </div>
-        <div class="list-row tall">
-          <IconUserShield size={20} stroke={1.6} aria-hidden="true" class="icon" />
-          <span class="grow name"><span class="t-body-strong">Cops</span></span>
-          <Upcoming />
-        </div>
-        {#if locked && traffic}<p class="t-caption line" role="status">{locked}</p>{/if}
-      </Glass>
-      {#if failure}
-        <div data-enter role="alert"><Note kind="warn">Not saved: {failure}</Note></div>
-      {/if}
-    {/if}
+{#if reported && !traffic && load.kind === "error"}
+  <Notice kind="warn">Could not read your settings: {load.message}</Notice>
+  <Row label="Try Again" onclick={() => records.loadWorld()} />
+{:else if reported && !traffic}
+  <Notice>Reading your settings…</Notice>
+{:else}
+  <div class="ps-section">Your server's city</div>
+  {#if traffic}
+    <Select
+      label="Traffic"
+      description={trafficHelp}
+      options={traffic.options.map((o) => ({
+        value: o.value,
+        label: o.upcoming ? `${o.label} · coming` : o.label,
+        disabled: o.upcoming,
+      }))}
+      value={traffic.selected}
+      disabled={locked !== null}
+      onchange={(value) => save("traffic", value)}
+    />
+  {:else}
+    <Row label="Traffic" description={trafficHelp} value="Coming in a future update" disabled />
+  {/if}
+  {#if rivals}
+    <Select
+      label="Roaming Rivals"
+      description={rivalHelp(world)}
+      options={rivalOptions}
+      value={rivalValue}
+      disabled={locked !== null}
+      onchange={(value) => save("rivals", value)}
+    />
+  {:else}
+    <Row label="Roaming Rivals" value="Coming in a future update" disabled />
+  {/if}
+  <Row label="Cops" value="Coming in a future update" disabled />
+  {#if locked && traffic}<Notice>{locked}</Notice>{/if}
+  {#if failure}<Notice kind="warn">Not saved: {failure}</Notice>{/if}
+{/if}
 
-    {#if upcoming}<div data-enter><ViewNote>{upcoming}</ViewNote></div>{/if}
-  </div>
-</main>
-
-<style>
-  main {
-    position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    padding: 28px var(--space-6) var(--space-6);
-    display: flex;
-    justify-content: center;
-  }
-  .column {
-    width: 100%;
-    max-width: 720px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  h1 {
-    margin: 0;
-  }
-  .column :global(.settings) {
-    padding: 8px 24px;
-    border-radius: var(--radius-panel);
-  }
-  .tall {
-    min-height: 72px;
-    flex-wrap: wrap;
-  }
-  .column :global(.icon) {
-    flex: 0 0 auto;
-    color: var(--ink-soft);
-  }
-  .name {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .rivals {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .line {
-    margin: 0;
-    padding: 4px 0 16px;
-  }
-</style>
+{#if upcoming}<Notice>Coming in a future update: {upcoming}</Notice>{/if}

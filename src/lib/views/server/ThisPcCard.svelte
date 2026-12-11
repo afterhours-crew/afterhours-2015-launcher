@@ -1,11 +1,12 @@
 <script lang="ts">
   import IconCopy from "@tabler/icons-svelte/icons/copy";
+  import IconPlayerPlay from "@tabler/icons-svelte/icons/player-play";
+  import IconPlayerStop from "@tabler/icons-svelte/icons/player-stop";
   import { api, inTauri } from "$lib/api/tauri";
-  import Glass from "$lib/components/Glass.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Note from "$lib/components/Note.svelte";
-  import PillButton from "$lib/components/PillButton.svelte";
-  import Toggle from "$lib/components/Toggle.svelte";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Row from "$lib/console/Row.svelte";
+  import SwitchRow from "$lib/console/SwitchRow.svelte";
   import { formatDuration } from "$lib/state/format";
   import { hostModel } from "$lib/state/host";
   import { isLive } from "$lib/state/launchbar";
@@ -14,10 +15,11 @@
   import { sharedPairingCode, shortPairingCode, thisPcFacts } from "$lib/state/serverpicker";
   import { servers } from "$lib/state/servers.svelte";
   import { session } from "$lib/state/session.svelte";
+  import StatusDot from "./StatusDot.svelte";
 
-  // This PC's own server (I1): what it is doing, Serve or Stop, its facts,
-  // and sharing it with your other PCs, with the pairing code they paste.
-  // Looked at while another server is in use, it has Use this PC instead,
+  // This PC's own server (I1): what it is doing, Serve or Stop, sharing it
+  // with your other PCs and the pairing code they paste, then its details.
+  // Looked at while another server is in use, it has Use This PC instead,
   // which switches back and starts the server.
   let { now, inUse }: { now: number; inUse: boolean } = $props();
 
@@ -56,12 +58,21 @@
     }),
   );
   let note = $state<{ kind: "ready" | "warn"; text: string } | null>(null);
+  // The switch shows what was saved: a refused change flips it back.
+  let shareKey = $state(0);
 
-  const dots = {
-    ready: "var(--status-ready)",
-    warn: "var(--status-warn)",
-    info: "var(--status-info)",
-  };
+  // The chip of old: what the server is doing, and its shared address while
+  // it runs.
+  let stateWord = $derived(
+    running && session.settings.share_address
+      ? `${model.state} · ${session.settings.share_address}`
+      : model.state,
+  );
+  // "Stop server" in the console's Title Case.
+  let actionLabel = $derived(model.button.label.replace(/\b\w/g, (c) => c.toUpperCase()));
+
+  const shareHelp =
+    "Your server then listens on this PC's network address, so a launcher on another PC on your network can use it, and the game no longer runs on this PC. Windows may ask you to allow it through the firewall. Takes effect when the server next starts.";
 
   function act() {
     if (model.button.action === "stop") void session.stop();
@@ -84,6 +95,7 @@
       };
     } catch (e) {
       note = { kind: "warn", text: String(e instanceof Error ? e.message : e) };
+      shareKey++;
     }
   }
 
@@ -94,7 +106,7 @@
       await navigator.clipboard.writeText(code);
       note = {
         kind: "ready",
-        text: "Pairing code copied. Paste it on your other PC under Server › Add a server.",
+        text: "Pairing code copied. Paste it on your other PC under Server › Add a Server.",
       };
     } catch {
       note = { kind: "warn", text: "Could not reach the clipboard." };
@@ -102,145 +114,69 @@
   }
 </script>
 
-<Glass radius="panel" label="This PC" class="card">
-  <div class="head">
-    <h2 class="t-panel-title">This PC</h2>
-    {#if inUse}
-      <span class="chip"
-        >{#if model.dot}<span class="dot" style="background: {dots[model.dot]}" aria-hidden="true"
-          ></span>{/if}{model.state}{#if running && session.settings.share_address}
-          · {session.settings.share_address}{/if}</span
-      >
-      <PillButton
-        variant={model.button.action === "serve" ? "solid" : "outline"}
-        disabled={model.button.disabled}
-        onclick={act}>{model.button.label}</PillButton
-      >
-    {:else}
-      <span class="chip">Not in use</span>
-      <PillButton
-        variant="solid"
-        onclick={() => void servers.use(null)}
-        disabled={servers.busy !== null}>Use this PC</PillButton
-      >
-    {/if}
-  </div>
-  {#if inUse && model.reason}<p class="t-caption reason">{model.reason}</p>{/if}
-  {#if !inUse}
-    <p class="t-caption reason">
-      Use this PC switches back and starts its server; Play, World, Profile and Map then follow it.
-    </p>
-  {/if}
-  <div class="facts">
-    {#each facts as fact (fact.label)}
-      <div class="fact">
-        <span class="t-caption">{fact.label}</span>
-        <span class="value">{fact.value}</span>
-      </div>
-    {/each}
-  </div>
-  <div class="share">
-    <span class="text">
-      <span class="name" id="share-label">
-        Let your other PCs use this server
-        <InfoButton
-          label="About sharing"
-          text="Your server then listens on this PC's network address, so a launcher on another PC on your network can use it, and the game no longer runs on this PC. Windows may ask you to allow it through the firewall. Takes effect when the server next starts."
-        />
-      </span>
-      {#if code}
-        <span class="t-data code" title={code}>{shortPairingCode(code)}</span>
-      {:else if shared}
-        <span class="t-caption">Serve once to get the pairing code.</span>
-      {/if}
-    </span>
-    {#if code}
-      <PillButton variant="text" onclick={copy}>
-        <IconCopy size={16} stroke={1.8} aria-hidden="true" /> Copy
-      </PillButton>
-    {/if}
-    <Toggle checked={shared} labelledby="share-label" disabled={running} onchange={share} />
-  </div>
-  {#if note}<Note kind={note.kind}>{note.text}</Note>{/if}
-</Glass>
+<div class="ps-section head">
+  {#if inUse}<StatusDot dot={model.dot} />{/if}This PC · {inUse ? "In use" : "Not in use"}
+</div>
+{#if inUse}
+  <Row label={actionLabel} value={stateWord} disabled={model.button.disabled} onclick={act}>
+    {#snippet icon()}{#if model.button.action === "serve"}<IconPlayerPlay
+          size={20}
+          stroke={1.7}
+        />{:else}<IconPlayerStop size={20} stroke={1.7} />{/if}{/snippet}
+  </Row>
+  {#if model.reason}<Notice>{model.reason}</Notice>{/if}
+{:else}
+  <Row
+    label="Use This PC"
+    description="Use This PC switches back and starts its server; Play, World, Profile and Map then follow it."
+    value="Not in use"
+    disabled={servers.busy !== null}
+    onclick={() => void servers.use(null)}
+  >
+    {#snippet icon()}<IconPlayerPlay size={20} stroke={1.7} />{/snippet}
+  </Row>
+{/if}
+
+<div class="ps-section">Your other PCs</div>
+{#if running}
+  <Row label="Let Your Other PCs Use This Server" value={shared ? "On" : "Off"} disabled />
+  <Notice
+    >Sharing takes effect when the server next starts, so it can be changed once this session has
+    ended.</Notice
+  >
+{:else}
+  {#key shareKey}
+    <SwitchRow
+      label="Let Your Other PCs Use This Server"
+      description={shareHelp}
+      checked={shared}
+      onchange={(on) => void share(on)}
+    />
+  {/key}
+{/if}
+{#if code}
+  <Row
+    label="Copy Pairing Code"
+    description="{code} · paste it on your other PC under Server › Add a Server."
+    value={shortPairingCode(code)}
+    onclick={copy}
+  >
+    {#snippet icon()}<IconCopy size={20} stroke={1.7} />{/snippet}
+  </Row>
+{:else if shared}
+  <Notice>Serve once to get the pairing code.</Notice>
+{/if}
+{#if note}<Notice kind={note.kind === "ready" ? "done" : "warn"}>{note.text}</Notice>{/if}
+
+<div class="ps-section">Details</div>
+{#each facts as fact (fact.label)}
+  <InfoRow label={fact.label} value={fact.value} mono={fact.label === "Address"} />
+{/each}
 
 <style>
-  :global(.card) {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 20px 24px;
-  }
   .head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 14px;
-  }
-  h2 {
-    margin: 0 auto 0 0;
-  }
-  .chip {
-    height: 34px;
-    padding: 0 14px;
-    display: inline-flex;
     align-items: center;
     gap: 8px;
-    border-radius: var(--radius-pill);
-    background: var(--graphite-raised);
-    border: 1px solid var(--graphite-edge);
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-  .reason {
-    margin: -8px 0 0;
-  }
-  .facts {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px 24px;
-  }
-  .fact {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .value {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .share {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-height: 56px;
-    padding-top: 12px;
-    border-top: 1px solid var(--graphite-edge);
-  }
-  .text {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .name {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-  }
-  .code {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

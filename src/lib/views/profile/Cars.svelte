@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { viaApi } from "$lib/state/server";
-  import { staggerIn } from "$lib/motion";
   import type { Profile } from "$lib/api/types";
   import CarImage from "$lib/components/CarImage.svelte";
-  import EmptyLine from "$lib/components/EmptyLine.svelte";
-  import Glass from "$lib/components/Glass.svelte";
-  import InfoButton from "$lib/components/InfoButton.svelte";
-  import Segmented from "$lib/components/Segmented.svelte";
+  import InfoRow from "$lib/console/InfoRow.svelte";
+  import Notice from "$lib/console/Notice.svelte";
+  import Select from "$lib/console/Select.svelte";
+  import TextField from "$lib/console/TextField.svelte";
+  import { featureReady } from "$lib/state/capabilities";
+  import { carPicture } from "$lib/state/carimages";
   import {
     carName,
     filterCars,
@@ -20,15 +20,15 @@
     type CarGroup,
     type CarSort,
   } from "$lib/state/cars";
-  import { featureReady } from "$lib/state/capabilities";
-  import { carPicture } from "$lib/state/carimages";
   import { formatCount, formatMoney } from "$lib/state/format";
+  import { viaApi } from "$lib/state/server";
   import { session } from "$lib/state/session.svelte";
 
-  // Cars (H2): every owned car, garage and warehouse, from the profile's
-  // `cars`. Identical warehouse cars share a row ("× 4"). Names are the
-  // game's localized ones, else the blueprint label. Wraps and tuning are
-  // not reported, so they are not shown.
+  // Driver › Cars (H2): every owned car, garage and warehouse, from the
+  // profile's `cars`. Identical warehouse cars share a row ("× 4"). Names
+  // are the game's localized ones, else the blueprint label. Wraps and
+  // tuning are not reported, so they are not shown. The highlighted (or
+  // picked) car's details sit beside the list.
   let { profile }: { profile: Profile } = $props();
 
   let filter = $state<CarFilter>("all");
@@ -49,114 +49,98 @@
       null,
   );
 
-  const columns: { label: string; sort: CarSort | null; right?: boolean }[] = [
-    { label: "Car", sort: "name" },
-    { label: "Where", sort: "slot" },
-    { label: "Parts", sort: null, right: true },
-    { label: "Sells for", sort: "value", right: true },
+  const sorts: { value: CarSort; label: string }[] = [
+    { value: "slot", label: "Where" },
+    { value: "name", label: "Car" },
+    { value: "value", label: "Sells For" },
   ];
 </script>
 
-<div class="layout" use:staggerIn>
-  <Glass radius="panel" label="Cars" class="panel list-panel">
-    <div class="head">
-      <h1 class="t-view-title">Cars</h1>
-      {#if profile.car_summary}
-        <span class="t-data">{summaryLine(profile.car_summary, cars.length)}</span>
-      {/if}
+{#if profile.car_summary}
+  <div class="ps-section">{summaryLine(profile.car_summary, cars.length)}</div>
+{/if}
+
+{#if profile.cars === null}
+  <Notice>Cars show once the game's content has been prepared: start a session once.</Notice>
+{:else}
+  <!-- Show, Sort By and Search share one band, so the list starts on the
+       first screen. -->
+  <div class="filters">
+    <Select
+      label="Show"
+      description="All your cars, only those in the garage, or only those in the warehouse."
+      options={filterOptions(cars)}
+      value={filter}
+      onchange={(next) => (filter = next)}
+    />
+    <Select
+      label="Sort By"
+      description="Where sorts by garage slot, then the warehouse."
+      options={sorts}
+      value={sort}
+      onchange={(next) => (sort = next)}
+    />
+    <TextField label="Search" bind:value={query} placeholder="All cars" />
+  </div>
+
+  <div class="split">
+    <div class="list" class:pictures role="group" aria-label="Car list" data-nav-group>
+      <div class="grid header" aria-hidden="true">
+        {#if pictures}<span></span>{/if}
+        <span>Car</span>
+        <span>Where</span>
+        <span class="right">Parts</span>
+        <span class="right">Sells For</span>
+      </div>
+      {#each rows as row (row.key)}
+        <button
+          type="button"
+          class="car grid ps-hl"
+          data-nav
+          aria-pressed={selected?.key === row.key}
+          onfocus={() => (selectedKey = row.key)}
+          onclick={() => (selectedKey = row.key)}
+        >
+          {#if pictures}
+            <!-- Identical cars share a row, so they share its picture. -->
+            <CarImage
+              picture={carPicture(
+                row.car.image,
+                "medium",
+                pictures,
+                profile.car_images,
+                viaApi(session.settings),
+              )}
+              alt={carName(row.car)}
+              ratio="64 / 36"
+              width="64px"
+              icon={18}
+              radius="4px"
+            />
+          {/if}
+          <span class="name"
+            >{carName(row.car)}{#if row.count > 1}<span class="soft">
+                × {row.count}</span
+              >{/if}</span
+          >
+          <span
+            class="where"
+            class:active={row.car.location === "active"}
+            class:stored={row.car.location === "warehouse"}>{whereLabel(row.car)}</span
+          >
+          <span class="num">{formatCount(row.car.installed_parts)}</span>
+          <span class="num">{formatMoney(row.car.sale_price)}</span>
+        </button>
+      {:else}
+        <Notice
+          >{cars.length === 0 ? "No cars in this save yet." : "No cars match that search."}</Notice
+        >
+      {/each}
     </div>
 
-    {#if profile.cars === null}
-      <EmptyLine
-        >Cars show once the game's content has been prepared: start a session once.</EmptyLine
-      >
-    {:else}
-      <div class="controls">
-        <Segmented options={filterOptions(cars)} bind:value={filter} label="Show" />
-        <label for="car-search" class="visually-hidden">Search cars</label>
-        <input
-          id="car-search"
-          class="search"
-          type="search"
-          placeholder="Search cars"
-          spellcheck="false"
-          bind:value={query}
-        />
-      </div>
-
-      <div class="table" class:pictures role="group" aria-label="Car list">
-        <div class="grid header">
-          {#if pictures}<span aria-hidden="true"></span>{/if}
-          {#each columns as column (column.label)}
-            {#if column.sort}
-              {@const by = column.sort}
-              <button
-                type="button"
-                class="sort"
-                class:right={column.right}
-                aria-pressed={sort === by}
-                onclick={() => (sort = by)}
-                >{column.label}{#if sort === by}<span aria-hidden="true"> ↓</span>{/if}</button
-              >
-            {:else}
-              <span class="sort-static" class:right={column.right}>{column.label}</span>
-            {/if}
-          {/each}
-        </div>
-        {#each rows as row (row.key)}
-          <button
-            type="button"
-            class="pick grid"
-            aria-pressed={selected?.key === row.key}
-            onclick={() => (selectedKey = row.key)}
-          >
-            {#if pictures}
-              <!-- Identical cars share a row, so they share its picture. -->
-              <CarImage
-                picture={carPicture(
-                  row.car.image,
-                  "medium",
-                  pictures,
-                  profile.car_images,
-                  viaApi(session.settings),
-                )}
-                alt={carName(row.car)}
-                ratio="72 / 40"
-                width="72px"
-                icon={18}
-                radius="var(--radius-thumb)"
-              />
-            {/if}
-            <span class="name"
-              ><span class="t-body-strong">{carName(row.car)}</span>{#if row.count > 1}<span
-                  class="t-caption then"
-                >
-                  × {row.count}</span
-                >{/if}</span
-            >
-            <span
-              class="where"
-              class:active={row.car.location === "active"}
-              class:stored={row.car.location === "warehouse"}>{whereLabel(row.car)}</span
-            >
-            <span class="t-num">{formatCount(row.car.installed_parts)}</span>
-            <span class="t-num">{formatMoney(row.car.sale_price)}</span>
-          </button>
-        {:else}
-          <EmptyLine
-            >{cars.length === 0
-              ? "No cars in this save yet."
-              : "No cars match that search."}</EmptyLine
-          >
-        {/each}
-      </div>
-    {/if}
-  </Glass>
-
-  {#if selected}
-    {@const car = selected.car}
-    <aside>
-      <Glass radius="phone" label="Selected car" class="panel">
+    {#if selected}
+      {@const car = selected.car}
+      <aside aria-label="Selected car">
         {#if pictures}
           <CarImage
             picture={carPicture(
@@ -172,155 +156,102 @@
           />
         {/if}
         <span class="title">
-          <span class="t-caption"
-            >{whereLong(car)}{#if selected.count > 1}<span class="then"
-                >· {selected.count} alike</span
-              >{/if}</span
+          <span class="soft"
+            >{whereLong(car)}{#if selected.count > 1}
+              · {selected.count} alike{/if}</span
           >
-          <h2 class="t-view-title car-title">{carName(car)}</h2>
+          <span class="car-title">{carName(car)}</span>
         </span>
-        <div class="rows">
-          <div class="list-row">
-            <span class="grow">Parts installed</span><span class="t-num"
-              >{formatCount(car.installed_parts)}</span
-            >
-          </div>
-          <div class="list-row">
-            <span class="grow">Spare parts</span><span class="t-num"
-              >{formatCount(car.spare_parts)}</span
-            >
-          </div>
-          <div class="list-row">
-            <span class="grow">Sells for</span><span class="t-num"
-              >{formatMoney(car.sale_price)}</span
-            >
-          </div>
-          <div class="list-row">
-            <span class="grow">Item ID</span><span class="t-data">{car.id}</span>
-            <InfoButton
-              label="About the item ID"
-              text={car.vehicle
-                ? `The car's item in your save. Blueprint ${car.vehicle.asset_name}.`
-                : "The car's item in your save."}
-            />
-          </div>
+        <div class="facts">
+          <InfoRow label="Parts Installed" value={formatCount(car.installed_parts)} />
+          <InfoRow label="Spare Parts" value={formatCount(car.spare_parts)} />
+          <InfoRow label="Sells For" value={formatMoney(car.sale_price)} />
+          <InfoRow label="Item ID" value={car.id} mono />
+          {#if car.vehicle}<InfoRow
+              label="Blueprint"
+              value={car.vehicle.asset_name}
+              mono
+              stack
+            />{/if}
         </div>
-        <span class="t-caption">Store, collect and swap cars in the game's garage.</span>
-      </Glass>
-    </aside>
-  {/if}
-</div>
+        <p class="note">
+          The item ID is the car's item in your save. Store, collect and swap cars in the game's
+          garage.
+        </p>
+      </aside>
+    {/if}
+  </div>
+{/if}
 
 <style>
-  .layout {
-    width: 100%;
-    max-width: var(--page-wide);
-    margin-inline: auto;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-5);
-    align-items: flex-start;
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 10px;
+    align-items: start;
   }
-  .layout :global(.panel) {
-    padding: 24px;
+  .split {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    margin-top: 14px;
+  }
+  .list {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-  }
-  .layout :global(.list-panel) {
-    flex: 999 1 600px;
-    min-width: 0;
-    max-width: 840px;
   }
   aside {
-    flex: 1 1 300px;
-    max-width: 360px;
-  }
-  .head,
-  .title {
+    position: sticky;
+    top: 0;
+    flex: 0 0 260px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-  }
-  h1,
-  h2 {
-    margin: 0;
-  }
-  .car-title {
-    font-size: 22px;
-    line-height: 1.25;
-  }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 12px;
-  }
-  .search {
-    flex: 1 1 220px;
-    min-width: 0;
-    height: 42px;
-    padding: 0 14px;
-    border-radius: var(--radius-field);
-    border: 1px solid var(--graphite-edge);
-    background: var(--graphite-raised);
-    color: var(--ink);
-    font: 400 16px var(--font-ui);
-  }
-  .table {
-    display: flex;
-    flex-direction: column;
+    padding: 14px 16px;
+    border-radius: var(--ps-radius);
+    background: rgba(255, 255, 255, 0.04);
   }
   .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 110px 70px 110px;
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) 78px 44px 84px;
+    gap: 10px;
     align-items: center;
-    padding: 0 12px;
+    padding: 0 14px;
   }
   .pictures .grid {
-    grid-template-columns: 72px minmax(0, 1fr) 100px 60px 100px;
-  }
-  .pictures .pick.grid {
-    min-height: 56px;
+    grid-template-columns: 64px minmax(0, 1fr) 78px 44px 84px;
   }
   .header {
-    padding-bottom: 4px;
+    padding-bottom: 6px;
+    font-size: 13px;
+    color: var(--ps-dim);
   }
-  .sort,
-  .sort-static {
-    min-height: 38px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
+  .car {
+    min-height: 52px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    border-radius: var(--ps-radius);
+    color: var(--ps-text);
     text-align: left;
-    font-size: 14px;
-    color: var(--ink-soft);
+    font-size: 16px;
+    background: transparent;
   }
-  .sort:hover {
-    color: var(--ink);
+  .car::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: -1px;
+    height: 1px;
+    background: var(--ps-line);
   }
-  .sort[aria-pressed="true"] {
-    color: var(--ink);
-    font-weight: 600;
+  .car:focus::after {
+    opacity: 0;
   }
-  .right {
-    justify-content: flex-end;
-    text-align: right;
-  }
-  .pick.grid {
-    min-height: 48px;
-    padding: 0 12px;
-    border-top: 1px solid var(--graphite-edge);
-    border-radius: 0;
-  }
-  .pick.grid[aria-pressed="true"] {
-    border-radius: var(--radius-row);
-    border-top-color: transparent;
-  }
-  .pick.grid[aria-pressed="true"] + .pick.grid {
-    border-top-color: transparent;
+  .car[aria-pressed="true"]:not(:focus) {
+    background-color: rgba(255, 255, 255, 0.04);
   }
   .name {
     min-width: 0;
@@ -328,14 +259,48 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .soft {
+    color: var(--ps-soft);
+    font-size: 14px;
+  }
   .where {
-    font-size: 16px;
+    font-size: 15px;
   }
   .where.active {
     color: var(--crew);
-    font-weight: 600;
   }
   .where.stored {
-    color: var(--ink-soft);
+    color: var(--ps-soft);
+  }
+  .right,
+  .num {
+    text-align: right;
+  }
+  .num {
+    font-size: 15px;
+    color: var(--ps-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .car-title {
+    font-size: 20px;
+    line-height: 1.25;
+  }
+  .facts {
+    margin: 0 -16px;
+  }
+  .facts :global(.info) {
+    min-height: 0;
+    padding: 9px 16px;
+  }
+  .note {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ps-soft);
   }
 </style>

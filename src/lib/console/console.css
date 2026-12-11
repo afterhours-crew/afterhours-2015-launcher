@@ -1,0 +1,353 @@
+/* The console kit's shared look and motion, measured from the PS5 system UI
+   at the launcher's 1280 × 720 design (design/console-kit.md). */
+
+:root {
+  --ps-text: #f2f2f3;
+  --ps-soft: #a7a8ae;
+  --ps-dim: rgba(255, 255, 255, 0.46);
+  --ps-line: rgba(255, 255, 255, 0.12);
+  --ps-focus-line: rgba(255, 255, 255, 0.5);
+  --ps-focus-fill: rgba(255, 255, 255, 0.07);
+  --ps-menu-fill: rgba(255, 255, 255, 0.17);
+  /* Surfaces have no edge: a soft top-lit gradient sets them apart, as the
+     console's menus, notifications and tiles do. */
+  --ps-surface: linear-gradient(rgba(62, 64, 72, 0.97), rgba(32, 33, 38, 0.97));
+  --ps-blue: #2f6fe0;
+  --ps-radius: 6px;
+  --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ps-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Highlight arrival: the box fades in after a short delay (measured). */
+  --ps-arrive-delay: 50ms;
+  --ps-arrive: 150ms;
+  /* Row sizes. Full size on the launcher's own screens; a game's page sets
+     the compact sizes (.ps-compact) so more of a section fits. */
+  --ps-row-height: 64px;
+  --ps-row-pad: 10px 18px;
+  --ps-row-font: 20px;
+  --ps-value-font: 15px;
+  --ps-desc-font: 14px;
+  --ps-section-font: 14px;
+  --ps-info-height: 52px;
+  --ps-info-pad: 14px 18px;
+  --ps-info-font: 17px;
+  --ps-note-font: 15px;
+  --ps-button-height: 48px;
+  --ps-button-font: 17px;
+  --ps-tab-font: 16px;
+  --ps-section-gap: 22px 18px 6px;
+}
+.ps-compact {
+  --ps-row-height: 44px;
+  --ps-row-pad: 7px 14px;
+  --ps-row-font: 15px;
+  --ps-value-font: 13px;
+  --ps-desc-font: 12.5px;
+  --ps-section-font: 12px;
+  --ps-info-height: 40px;
+  --ps-info-pad: 9px 14px;
+  --ps-info-font: 14px;
+  --ps-note-font: 13px;
+  --ps-button-height: 38px;
+  --ps-button-font: 14px;
+  --ps-tab-font: 14px;
+  --ps-section-gap: 16px 14px 4px;
+}
+
+/* The angle of the light that travels round a highlight's border. */
+@property --ps-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+[data-nav] {
+  outline: none;
+}
+[data-nav]:focus-visible {
+  outline: none;
+}
+
+/* ---------- The highlight ----------
+   `.ps-hl` items get the console's highlight: leaving is instant (no
+   transition on the way out); arriving fades in after a short delay; a
+   glint runs once round the border, then a softer light keeps travelling
+   round it, one lap every 4 s. */
+.ps-hl {
+  position: relative;
+  border: 1px solid transparent;
+  transition: none;
+}
+.ps-hl:focus {
+  border-color: var(--ps-focus-line);
+  background-color: var(--ps-focus-fill);
+  transition:
+    border-color var(--ps-arrive) var(--ps-ease) var(--ps-arrive-delay),
+    background-color var(--ps-arrive) var(--ps-ease) var(--ps-arrive-delay);
+}
+.ps-hl::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  opacity: 0;
+  background: conic-gradient(
+    from var(--ps-angle),
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0) 200deg,
+    rgba(255, 255, 255, 0.55) 260deg,
+    rgba(255, 255, 255, 1) 290deg,
+    rgba(255, 255, 255, 0.55) 320deg,
+    rgba(255, 255, 255, 0) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.ps-hl:focus::before {
+  animation:
+    ps-glint-in 450ms var(--ps-ease) var(--ps-arrive-delay) both,
+    ps-glint-lap 4s linear 500ms infinite;
+}
+@keyframes ps-glint-in {
+  from {
+    --ps-angle: 0deg;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    --ps-angle: 360deg;
+    opacity: 0.45;
+  }
+}
+@keyframes ps-glint-lap {
+  from {
+    --ps-angle: 0deg;
+    opacity: 0.45;
+  }
+  to {
+    --ps-angle: 360deg;
+    opacity: 0.45;
+  }
+}
+
+/* ---------- Notifications ----------
+   The column notification cards stack in, at the top right under the top
+   row, newest on top. */
+.ps-notifications {
+  position: absolute;
+  z-index: 40;
+  top: 62px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+/* Display-only fields (passive.ts) show no highlight while the mouse is in
+   use; the keys and a controller still land on them. */
+html[data-pointer] [data-nav-passive]:focus {
+  border-color: transparent;
+  background-color: transparent;
+}
+html[data-pointer] [data-nav-passive]:focus::before {
+  animation: none;
+  opacity: 0;
+}
+
+/* ---------- Settings rows ---------- */
+.ps-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  /* Never squeezed by a column that runs out of room: a row grows with its
+     description and the column scrolls instead. */
+  flex-shrink: 0;
+  min-height: var(--ps-row-height);
+  padding: var(--ps-row-pad);
+  box-sizing: border-box;
+  border-radius: var(--ps-radius);
+  color: var(--ps-text);
+  text-align: left;
+  font-size: var(--ps-row-font);
+  font-weight: 400;
+  background: transparent;
+}
+.ps-row::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 1px;
+  background: var(--ps-line);
+}
+.ps-row:focus::after {
+  opacity: 0;
+}
+.ps-row .ps-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ps-row .ps-value {
+  flex: 0 0 auto;
+  font-size: var(--ps-value-font);
+  color: var(--ps-soft);
+}
+.ps-row:disabled {
+  color: var(--ps-dim);
+}
+
+/* A row's description shows only while it is highlighted, as on the
+   console: it folds open (180 ms) and closes faster (100 ms). */
+.ps-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 100ms var(--ps-ease),
+    opacity 80ms linear;
+}
+.ps-reveal > span {
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--ps-desc-font);
+  line-height: 1.4;
+  color: var(--ps-soft);
+}
+.ps-reveal > span > span {
+  display: block;
+  padding-top: 5px;
+}
+[data-nav]:focus .ps-reveal {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 180ms var(--ps-ease) var(--ps-arrive-delay),
+    opacity 160ms linear 110ms;
+}
+
+/* A small heading over a group of rows ("Registered networks"). */
+.ps-section {
+  flex-shrink: 0;
+  margin: var(--ps-section-gap);
+  font-size: var(--ps-section-font);
+  color: var(--ps-soft);
+}
+
+/* A drawn check mark: the stroke draws itself in (assumed). */
+.ps-tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ps-draw 220ms var(--ps-ease) both;
+}
+@keyframes ps-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* ---------- Pages ----------
+   Content comes in top first: each direct child rises 8 px and fades in,
+   28 ms after the one before. */
+.ps-enter > * {
+  animation: ps-rise 260ms var(--ps-ease) both;
+}
+.ps-enter > :nth-child(2) {
+  animation-delay: 28ms;
+}
+.ps-enter > :nth-child(3) {
+  animation-delay: 56ms;
+}
+.ps-enter > :nth-child(4) {
+  animation-delay: 84ms;
+}
+.ps-enter > :nth-child(5) {
+  animation-delay: 112ms;
+}
+.ps-enter > :nth-child(6) {
+  animation-delay: 140ms;
+}
+.ps-enter > :nth-child(7) {
+  animation-delay: 168ms;
+}
+.ps-enter > :nth-child(8) {
+  animation-delay: 196ms;
+}
+.ps-enter > :nth-child(n + 9) {
+  animation-delay: 224ms;
+}
+
+/* ---------- Overlays ---------- */
+.ps-panel {
+  background: var(--ps-surface);
+  border-radius: 10px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  color: var(--ps-text);
+}
+/* An overlay's own layer, moved to the top of the window (portal.ts): it
+   takes no room and no stacking of its own. */
+.ps-layer {
+  display: contents;
+}
+.ps-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  animation: ps-fade 160ms var(--ps-ease);
+}
+
+@keyframes ps-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ps-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes ps-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes ps-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-hl:focus::before,
+  .ps-tick,
+  .ps-enter > *,
+  .ps-scrim,
+  .ps-panel {
+    animation: none !important;
+  }
+  .ps-reveal,
+  [data-nav]:focus .ps-reveal {
+    transition: none !important;
+  }
+}

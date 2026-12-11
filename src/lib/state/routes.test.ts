@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { HOME, NAV, VIEWS, formatRoute, parseRoute, sectionFor } from "./routes";
+import {
+  HOME,
+  LAUNCHER_VIEWS,
+  NAV,
+  VIEWS,
+  formatRoute,
+  navItems,
+  parseRoute,
+  sectionFor,
+} from "./routes";
 
 describe("routes", () => {
   it("parses every view and their sections", () => {
@@ -9,7 +18,6 @@ describe("routes", () => {
     expect(parseRoute("#/settings/updates")).toEqual({
       view: "settings",
       section: "updates",
-      firstRun: false,
     });
     expect(parseRoute("#/settings/about").section).toBe("about");
     expect(parseRoute("#/profile/cars").section).toBe("cars");
@@ -26,18 +34,19 @@ describe("routes", () => {
     expect(parseRoute("#/logs/cars").section).toBe("sessions");
     // A section of another view does not carry over.
     expect(parseRoute("#/profile/updates").section).toBe("overview");
-    expect(parseRoute("#/map/cars").section).toBeNull();
+    expect(parseRoute("#/world/cars").section).toBeNull();
     expect(sectionFor("server", "about")).toBeNull();
     expect(parseRoute("#/logs/connections").section).toBe("connections");
   });
 
   it("still opens the Server screen at its old Host address", () => {
-    expect(parseRoute("#/host")).toEqual({ view: "server", section: null, firstRun: false });
+    expect(parseRoute("#/host")).toEqual({ view: "server", section: null });
     expect(formatRoute(parseRoute("#/host"))).toBe("#/server");
   });
 
   it("sends anything unknown home", () => {
-    for (const hash of ["", "#", "#/", "#/servers", "#/mods", "garbage"]) {
+    // The Map screen was removed (2026-12-09); an old link to it goes home.
+    for (const hash of ["", "#", "#/", "#/servers", "#/mods", "#/map", "garbage"]) {
       expect(parseRoute(hash)).toEqual(HOME);
     }
   });
@@ -45,28 +54,48 @@ describe("routes", () => {
   it("round-trips", () => {
     for (const hash of [
       "#/garage",
-      "#/map",
+      "#/world",
       "#/logs/sessions",
       "#/logs/viewer",
       "#/profile/overview",
       "#/profile/cars",
       "#/settings/general",
       "#/settings/about",
-      "#/first-run",
     ]) {
       expect(formatRoute(parseRoute(hash))).toBe(hash);
     }
   });
 
-  it("lists the views in the designed order", () => {
+  it("lists a game's sections in the designed order", () => {
     expect(NAV.map((n) => n.label)).toEqual([
-      "Garage",
-      "Profile",
+      "Overview",
+      "Driver",
       "World",
-      "Map",
       "Server",
       "Logs",
-      "Settings",
+      "Game files",
     ]);
+  });
+});
+
+describe("console home", () => {
+  it("opens on the games home", () => {
+    expect(HOME).toEqual({ view: "home", section: null });
+  });
+
+  it("opens the old first run address as the game's setup", () => {
+    expect(parseRoute("#/first-run")).toEqual({ view: "setup", section: null });
+  });
+
+  it("round-trips the home, the supported list and the setup", () => {
+    for (const hash of ["#/home", "#/add", "#/setup"]) {
+      expect(formatRoute(parseRoute(hash))).toBe(hash);
+    }
+  });
+
+  it("keeps Settings out of a game's sections: it belongs to the launcher", () => {
+    const ids = navItems(() => true).map((n) => n.id);
+    expect(ids).not.toContain("settings");
+    expect(ids.every((id) => !LAUNCHER_VIEWS.has(id))).toBe(true);
   });
 });

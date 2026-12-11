@@ -62,3 +62,49 @@ first run (H10). The rules, which apply to every screen:
   Play says why.
 
 `app-icon-1024.png` is the source for the generated `src-tauri/icons`.
+
+## Console design language (branch `feature/console-dashboard`)
+
+The launcher follows a console dashboard concept (four reference images: a
+home with a row of game tiles, and a game's page). Measurements below are at
+the 1280 × 800 window; the selection ring is `--ring` (app.css).
+
+- **Top row** (`TopBar`, every screen but a setup): the Afterhours mark and
+  name on the left, where a console puts its user (the driver belongs to the
+  game); three round icons in the middle (about, updates, settings); the
+  time on the right, then the window's buttons.
+- **Home.** No tab row: the tile row (`GameRail`) sits under the top row,
+  one 168 px tile per added game, then a ＋ tile while a supported game is
+  still to be added, then a Settings tile; the selected tile is 198 px with
+  the ring, and the row slides so it always stands first at the margin with
+  the previous tile peeking in. Under it, the selected tile's name: for a
+  game, three numbers (server, REP level, last session). The game's art
+  fills the window behind (fading in when its tile is selected); otherwise
+  an abstract animation loops. The key hints along the bottom (`HintBar`)
+  are the actions, and are buttons for the mouse: Enter (or Down) opens the
+  tile, O opens the game's page.
+- **A game's hub** (`GameHub`), as the console's: Enter on a game shrinks
+  the whole row to small tiles along the top and shows the game below: its
+  name, Play, a "…" button for its page, and cards for the driver, story,
+  last session, server and garage, each opening that section. Left and
+  right along the small row change game; Circle grows the row back.
+- **A game's page** (`GamePage`). The game's art in a band across the top
+  (274 px, behind the top row; slate `#262a33` below). On it, the game's name
+  and its numbers (server, REP level, bank); the game's tile (its own `.exe`
+  icon) rides over the band's edge. Under the tile, the menu of everything
+  that belongs to the game: Overview, Driver, World, Map, Server, Logs, Game
+  files; the current one ringed. The section opens beside it under its name
+  and an underline, flat on the slate (the sections' panels lose their boxes
+  here). Esc goes back, P plays.
+- **Adding a game.** The launcher starts with no games. ＋ or Add a game
+  shows the supported games as covers; Set up runs that game's setup, full
+  window (find the game, check the files, make the driver, ready). Only a
+  finished setup puts the game on the row. In the desktop window Need for
+  Speed counts as added once `first_run_done` is saved.
+- **Settings** keeps what belongs to the launcher (Discord, updates, about);
+  the game folder, data folder and servers moved to the game's Game files.
+
+Games and their words are pure functions in `src/lib/state/games.ts`, tested
+in `games.test.ts`; which games are added and their icons live in
+`src/lib/state/library.svelte.ts`; the icon is read by `game_icon`
+(`src-tauri/src/icon.rs`).
