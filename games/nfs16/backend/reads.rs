@@ -24,8 +24,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
+use tauri::State;
 
 /// `profile` reads one SQLite save, `sessions` scans the session logs.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -308,17 +307,16 @@ pub async fn session_file(
 
 /// Open the folder of session `id`.
 #[tauri::command]
-pub fn open_session_folder(
-    app: AppHandle,
+pub async fn open_session_folder(
     state: State<'_, super::AppState>,
     id: String,
 ) -> Result<(), String> {
     let data =
         data::data_dir(&settings_of(&state)).ok_or("No data folder is known on this system.")?;
-    let folder = session_folder(&data, &id)?;
-    app.opener()
-        .open_path(folder.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::folders::open(super::ID, "session logs", move || {
+        session_folder(&data, &id)
+    })
+    .await
 }
 
 #[cfg(test)]

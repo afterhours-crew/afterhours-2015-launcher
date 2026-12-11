@@ -98,6 +98,18 @@ describe("the boundary between the launcher and its games", () => {
     expect(named).toEqual([]);
   });
 
+  it("keeps native folder opening in the shared shell implementation", () => {
+    const sources = [...files("src-tauri/src", /\.rs$/), ...files("games", /\.rs$/)];
+    const bypasses = sources.filter(
+      (file) =>
+        file !== "src-tauri/src/folders.rs" &&
+        /\bopen_path\s*\(|\breveal_item_in_dir\s*\(|explorer\.exe/i.test(
+          readFileSync(join(root, file), "utf8"),
+        ),
+    );
+    expect(bypasses).toEqual([]);
+  });
+
   // The component API (docs/GAME-MODULES.md, specs/components): a game hands
   // its components to the launcher and never installs one itself.
   it("leaves a game's components to the launcher's component API", () => {

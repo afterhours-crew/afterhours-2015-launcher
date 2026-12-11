@@ -363,15 +363,11 @@ pub fn component_revert(app: AppHandle, game: String, component: String) -> Resu
 
 /// Show the component's folder in the launcher's folder.
 #[tauri::command]
-pub fn component_open_folder(
-    app: AppHandle,
-    game: String,
-    component: String,
-) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
+pub async fn component_open_folder(game: String, component: String) -> Result<(), String> {
     let entry = entry(&game, &component)?;
-    std::fs::create_dir_all(&entry.store).map_err(|e| e.to_string())?;
-    app.opener()
-        .open_path(entry.store.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::folders::open(&game, "component", move || {
+        std::fs::create_dir_all(&entry.store).map_err(|e| e.to_string())?;
+        Ok(entry.store.clone())
+    })
+    .await
 }

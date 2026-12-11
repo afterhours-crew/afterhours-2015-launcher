@@ -10,6 +10,9 @@ export const input = $state<{ mode: "keys" | "pad"; family: PadFamily }>({
 });
 
 let installed = false;
+const navigationKeys = new Set(
+  [...Object.values(PAD_KEYS), "Tab", "Backspace", " "].map((key) => key.toLowerCase()),
+);
 
 /**
  * Reads a connected controller every frame and turns it into the keys the
@@ -18,16 +21,16 @@ let installed = false;
  * switches back to keyboard and mouse.
  */
 export function startPad(): void {
-  if (installed || typeof window === "undefined" || !navigator.getGamepads) return;
+  if (installed || typeof window === "undefined") return;
   installed = true;
   const reader = new PadReader();
   let frame = 0;
   let last = performance.now();
-  const connected = () => [...navigator.getGamepads()].find((p) => p?.connected) ?? null;
+  const pads = () => [...(navigator.getGamepads?.() ?? [])];
+  const connected = () => pads().some((p) => p?.connected);
 
   const poll = () => {
-    const pad =
-      [...navigator.getGamepads()].find((p) => p?.connected && p.mapping === "standard") ?? null;
+    const pad = pads().find((p) => p?.connected && p.mapping === "standard") ?? null;
     const active = document.visibilityState === "visible" && document.hasFocus();
     const now = performance.now();
     const actions = reader.read(pad, active, now);
@@ -70,7 +73,9 @@ export function startPad(): void {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.isTrusted) toKeys(false);
+      if (!event.isTrusted || event.altKey || event.ctrlKey || event.metaKey) return;
+      // System shortcuts such as Print Screen leave the current highlight alone.
+      if (navigationKeys.has(event.key.toLowerCase())) toKeys(false);
     },
     true,
   );

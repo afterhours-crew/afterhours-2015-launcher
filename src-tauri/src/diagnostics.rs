@@ -93,6 +93,23 @@ pub struct Fields {
     pub retries: Option<u32>,
 }
 
+impl Fields {
+    /// Attempt IDs are scoped to a launcher run. The prefix separates native
+    /// requests from the UUIDs allocated by the window.
+    pub(crate) fn native_request(operation: &str, game: &str, stage: &str) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self {
+            attempt: Some(format!("native-{}", NEXT.fetch_add(1, Ordering::Relaxed))),
+            operation: Some(operation.into()),
+            game: Some(game.into()),
+            phase: Some(Phase::Requested),
+            stage: Some(stage.into()),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {

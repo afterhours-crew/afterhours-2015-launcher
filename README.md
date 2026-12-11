@@ -15,6 +15,9 @@ place. The first game is Need for Speed (2015), with the
 [Afterhours 2015](https://github.com/afterhours-crew/afterhours-2015)
 community server; more are coming.
 
+Need for Speed (2015) can launch with a mod pack built in Frosty Mod Manager.
+Choose the pack in **Mods**. [How to play a Frosty pack](#playing-a-frosty-pack-in-need-for-speed-2015)
+
 **Want your game in the launcher?** Get in touch on
 [Discord](https://discord.gg/sgTK56j3gm).
 

@@ -17,6 +17,7 @@
 
 pub mod components;
 pub mod diagnostics;
+mod folders;
 pub mod games;
 pub mod home;
 pub mod info;

@@ -19,8 +19,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
+use tauri::State;
 
 pub const POINTER_FILE: &str = "current-session.json";
 pub const LOCK_FILE: &str = "launcher.lock";
@@ -349,28 +348,27 @@ pub fn recorded(state: State<'_, super::AppState>) -> Recorded {
 /// Folders the window can open: the data directory, the current session's
 /// directory and the backups.
 #[tauri::command]
-pub fn open_folder(
-    app: AppHandle,
-    state: State<'_, super::AppState>,
-    which: String,
-) -> Result<(), String> {
+pub async fn open_folder(state: State<'_, super::AppState>, which: String) -> Result<(), String> {
     let settings = state.settings();
     let data = data_dir(&settings).ok_or("No data folder is known on this system.")?;
-    let path = match which.as_str() {
-        "data" => data,
-        "backups" => data.join(BACKUPS_DIR),
-        "session" => match recorded_session(&data) {
-            Recorded::Session { id, .. } => session_dir(&data, &id),
-            _ => return Err("No session has been started yet.".into()),
-        },
-        _ => return Err(format!("Unknown folder {which}.")),
-    };
-    if !path.is_dir() {
-        return Err(format!("{} does not exist yet.", path.display()));
+    match which.as_str() {
+        "data" => crate::folders::open(super::ID, "data", move || Ok(data)).await,
+        "backups" => {
+            crate::folders::open(super::ID, "backups", move || Ok(data.join(BACKUPS_DIR))).await
+        }
+        "session" => {
+            crate::folders::open(
+                super::ID,
+                "current session",
+                move || match recorded_session(&data) {
+                    Recorded::Session { id, .. } => Ok(session_dir(&data, &id)),
+                    _ => Err("No session has been started yet.".into()),
+                },
+            )
+            .await
+        }
+        _ => Err(format!("Unknown folder {which}.")),
     }
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

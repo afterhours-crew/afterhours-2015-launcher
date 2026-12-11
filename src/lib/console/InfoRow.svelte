@@ -45,7 +45,7 @@
     border-radius: var(--ps-radius);
     margin: 0 0;
   }
-  /* The line under it, as under every row; hidden while highlighted. */
+  /* A read-only row keeps its divider across pointer and keyboard focus. */
   .info::after {
     content: "";
     position: absolute;
@@ -54,9 +54,6 @@
     bottom: -1px;
     height: 1px;
     background: var(--ps-line);
-  }
-  .info:focus::after {
-    opacity: 0;
   }
   .label {
     flex: 0 0 auto;
