@@ -41,6 +41,8 @@ tokio = { version = "=1.53.3", features = ["io-util", "process", "sync", "time",
 # The token the launcher gives its own server's API (MIT or Apache-2.0).
 getrandom = "=0.2.17"
 tauri = { version = "=2.12.4", features = ["protocol-asset"] }
+# MIT or Apache-2.0; the same user folders Tauri resolves, before the app exists.
+dirs = "=7.0.0"
 tauri-plugin-dialog = "=2.8.3"
 tauri-plugin-opener = "=2.7.2"
 tauri-plugin-process = "=2.4.0"

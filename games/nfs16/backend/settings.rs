@@ -160,13 +160,43 @@ pub fn load(app: &AppHandle) -> Result<Settings, Box<dyn std::error::Error>> {
     ))
 }
 
+/// A preview installation's own server data: in this game's folder of the
+/// launcher's folder.
+pub(crate) fn preview_data(home: &Path) -> PathBuf {
+    home.join("games").join(super::ID).join("server-data")
+}
+
+/// Where earlier previews kept their server data: `server` in their local
+/// data folder, which the launcher's folder took over ([`crate::home`]).
+fn earlier_preview_data(home: &Path, identifier: &str) -> Vec<PathBuf> {
+    std::iter::once(home.to_path_buf())
+        .chain(crate::home::earlier(identifier))
+        .map(|dir| dir.join("server"))
+        .collect()
+}
+
+/// Move an earlier preview's server data into this game's folder, before
+/// its settings are read. Nothing to do for other installations.
+pub(crate) fn move_preview_data(home: &Path, identifier: &str) -> Vec<String> {
+    if identifier != crate::settings::PREVIEW_IDENTIFIER {
+        return Vec::new();
+    }
+    crate::home::move_in(&preview_data(home), &home.join("server"))
+}
+
 /// A preview installation has its own Tauri identifier and server data. Never
 /// fall back to the production server directory when its settings are absent.
-fn for_distribution(mut settings: Settings, identifier: &str, local_data: &Path) -> Settings {
+/// One saved where an earlier preview kept it is where it is now.
+fn for_distribution(mut settings: Settings, identifier: &str, home: &Path) -> Settings {
     if identifier == crate::settings::PREVIEW_IDENTIFIER {
-        settings
+        let moved = earlier_preview_data(home, identifier);
+        if settings
             .data_dir
-            .get_or_insert_with(|| local_data.join("server"));
+            .as_ref()
+            .is_none_or(|dir| moved.contains(dir))
+        {
+            settings.data_dir = Some(preview_data(home));
+        }
     }
     settings
 }
@@ -298,7 +328,10 @@ mod tests {
             "crew.afterhours.launcher.prologue-preview",
             base,
         );
-        assert_eq!(preview.data_dir, Some(base.join("server")));
+        assert_eq!(
+            preview.data_dir,
+            Some(base.join("games").join("nfs16").join("server-data"))
+        );
         assert!(!preview.first_run_done);
         assert!(
             preview.game_dir.is_none() && preview.local_api.is_none() && preview.server.is_none()
@@ -319,6 +352,40 @@ mod tests {
         );
         assert_eq!(reopened.data_dir, chosen.data_dir);
         assert!(reopened.first_run_done);
+
+        // One saved where an earlier preview kept its data is where it is now.
+        let earlier = crate::home::earlier("crew.afterhours.launcher.prologue-preview");
+        for old in
+            std::iter::once(base.join("server")).chain(earlier.iter().map(|dir| dir.join("server")))
+        {
+            let saved = Settings {
+                data_dir: Some(old),
+                ..Settings::default()
+            };
+            assert_eq!(
+                for_distribution(saved, "crew.afterhours.launcher.prologue-preview", base).data_dir,
+                Some(preview_data(base))
+            );
+        }
+    }
+
+    #[test]
+    fn an_earlier_previews_server_data_moves_into_the_games_folder() {
+        let home =
+            std::env::temp_dir().join(format!("afterhours-preview-data-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("server").join("saves")).unwrap();
+        std::fs::write(home.join("server").join("saves").join("a.sav"), b"save").unwrap();
+        let preview = "crew.afterhours.launcher.prologue-preview";
+        assert!(move_preview_data(&home, "crew.afterhours.launcher").is_empty());
+        assert!(home.join("server").exists(), "only a preview moves it");
+        assert!(move_preview_data(&home, preview).is_empty());
+        assert_eq!(
+            std::fs::read(preview_data(&home).join("saves").join("a.sav")).unwrap(),
+            b"save"
+        );
+        assert!(!home.join("server").exists());
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

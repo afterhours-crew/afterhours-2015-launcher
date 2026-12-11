@@ -2,6 +2,9 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Afterhours Prologue Preview",
   "identifier": "crew.afterhours.launcher.prologue-preview",
+  "app": {
+    "appDirectoriesOverride": "$LOCALDATA/Afterhours Prologue Preview"
+  },
   "bundle": {
     "createUpdaterArtifacts": false
   },

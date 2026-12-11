@@ -234,8 +234,13 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             std::thread::spawn(move || responder.respond(images::content_response(&app, &path)));
         })
         .setup(|app, _api| {
-            // Where newer releases of the server are kept once downloaded.
-            server::set_store(&app.path().app_local_data_dir()?);
+            // The launcher's one folder: newer releases of the server are kept
+            // in it once downloaded, and a preview's own server data.
+            let home = app.path().app_local_data_dir()?;
+            server::set_store(&home);
+            for problem in settings::move_preview_data(&home, &app.config().identifier) {
+                eprintln!("Afterhours: a preview's server data was not moved: {problem}");
+            }
             let settings = settings::load(app)?;
             let servers = servers::load(app, &settings)?;
             let discord = discord::Presence::start(&settings);

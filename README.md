@@ -36,8 +36,8 @@ is needed for this local preview.
 
 The installer is named **Afterhours Prologue Preview** and uses the distinct
 `crew.afterhours.launcher.prologue-preview` identifier. Its settings and server
-data (`server` under its local app data folder) are separate from the normal
-launcher, so a first install opens the first-run wizard. Missing/default data
+data (`games/nfs16/server-data` in its own folder, `%LOCALAPPDATA%\Afterhours
+Prologue Preview`) are separate from the normal launcher, so a first install opens the first-run wizard. Missing/default data
 settings never fall back to the production save. Automatic updates are off and
 this preview has no release update endpoint. An explicitly chosen data folder
 survives a restart. Uninstalling the preview does not reset saved progress.
@@ -310,7 +310,8 @@ the other PCs. A game that is playing right now blocks the switch. Picking
 This PC again starts this PC's own server when it is off.
 
 **Connection logs** (`connlog.rs`). The launcher keeps its own log per
-server under `servers/` in its config directory, at most 1 MiB each (the
+server under `games/nfs16/servers/` in the launcher's folder
+(`%LOCALAPPDATA%\Afterhours Launcher`), at most 1 MiB each (the
 oldest lines go): picked, connected and reconnected, stopped answering,
 token refused, not reachable, a stop sent, a game started, renamed, a new
 pairing code. Each line also goes to the window as a _Launcher_ row of the

@@ -17,6 +17,7 @@
 
 pub mod components;
 pub mod games;
+pub mod home;
 pub mod info;
 pub mod pin;
 pub mod settings;
@@ -40,6 +41,15 @@ pub fn run() {
         return;
     }
     let context = tauri::generate_context!();
+    // Before anything opens a file: what an earlier launcher kept in its
+    // two folders moves into the one folder.
+    if let Some(home) = home::dir(context.config()) {
+        for old in home::earlier(&context.config().identifier) {
+            for problem in home::move_in(&home, &old) {
+                eprintln!("Afterhours: not moved into {}: {problem}", home.display());
+            }
+        }
+    }
     let startup = startup::Startup::new(
         &context.config().identifier,
         context

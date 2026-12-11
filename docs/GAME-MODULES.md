@@ -91,8 +91,39 @@ beside the launcher:
   games/<id>/server/      the game's server program and its notices
 ```
 
-What a game keeps in the launcher's config folder (not its saves: those are
-its server's) is under `games/<id>/` there too.
+## Where the launcher keeps things
+
+Three places, each with one owner:
+
+```
+<launcher folder>/                   the program (the installer's; replaced by updates)
+  Afterhours2015Launcher.exe
+  games/<id>/server/                 a game's bundled server and its notices
+
+<local data>/Afterhours Launcher/    everything the launcher keeps
+  settings.json                      the launcher's settings; each game's under games.<id>
+  window.json                        the window's size and place
+  games/<id>/                        each game's own files (Need for Speed: servers.json,
+                                     servers/ logs) and its components' downloads
+    <component>/active.json, <tag>/
+  EBWebView/                         the webview's data (Windows)
+
+<a server's data folder>             the server's own (saves, backups); the
+                                     launcher reads it and backs saves up there
+```
+
+`<local data>` is `%LOCALAPPDATA%` on Windows, `~/Library/Application
+Support` on macOS and `~/.local/share` on Linux. The folder is named once,
+in tauri.conf.json (`app > appDirectoriesOverride`), so everything that
+asks Tauri for a config or data folder gets this one (`src-tauri/src/home.rs`).
+Taking a game out leaves its `games/<id>/` behind; nothing deletes it.
+
+Launchers before the one folder kept config in the roaming profile and data
+in the local one, each named after the identifier. Before the window
+starts, the launcher moves what they left into its folder, merging folder
+by folder; a file the new folder already has is kept and the old copy left
+where it was. The prologue preview has its own folder (`Afterhours Prologue
+Preview`), and its server data is under `games/nfs16/server-data` there.
 
 ## What the shell provides, and what a game may use
 
