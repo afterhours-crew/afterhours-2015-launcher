@@ -93,6 +93,8 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.show()?;
                 window.set_focus()?;
+                #[cfg(windows)]
+                diagnostics::webview::watch(app.handle().clone());
             }
             setup_startup.stage("loading launcher settings");
             settings::store(app.handle())?;

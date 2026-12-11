@@ -55,6 +55,8 @@ For game launches, record the requested profile at selection time. Record the ef
 
 For launcher updates, record the source and target versions, verified download, deferral, installer handoff and any failure stage. A later launcher opening compares the recorded target with its own version. Renderer exceptions, native panics, WebView crash-report discovery and unclean launcher exits have distinct event names. On Windows the WebView record identifies a dump and its modification time. A dump found on disk can predate the run that found it.
 
+On Windows the native launcher also checks whether its visible, non-minimized window can answer from the mounted launcher document. Two consecutive missed checks record `webview.unavailable`. The first subsequent reply records `webview.recovered`. This covers a frozen document or WebView2's error page even when Windows creates no dump. Each check returns one boolean and reads no page text.
+
 ## Storage and reports
 
 The journal lives in the launcher's local `diagnostics` directory. Each run owns a locked active marker. Opening another launcher skips markers held by a live process. On recovery, the shell appends an interruption to each unresolved attempt in the abandoned run, preserving its game, operation, attempt and build. Recovery is limited to retained records. A clean launcher exit removes its marker.

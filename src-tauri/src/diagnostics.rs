@@ -1,5 +1,8 @@
 //! Local, bounded diagnostics. Each launcher process owns its files; a held
 //! marker lock distinguishes a live second launcher from an interrupted run.
+#[cfg(windows)]
+pub(crate) mod webview;
+
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
