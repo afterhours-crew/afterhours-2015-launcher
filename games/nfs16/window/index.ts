@@ -8,7 +8,6 @@ import AboutRows from "./AboutRows.svelte";
 import Hub from "./Hub.svelte";
 import Notices from "./Notices.svelte";
 import Prompts from "./Prompts.svelte";
-import SettingsRows from "./SettingsRows.svelte";
 import Setup from "./Setup.svelte";
 import { ART, BLURB, COVER, FACTS, NAME, PLACE, SHORT, TINT } from "./about";
 import { api, onComponentProgress } from "./api/tauri";
@@ -122,7 +121,6 @@ export const game: GameModule = {
   Setup,
   Notices,
   Prompts,
-  Settings: SettingsRows,
   About: AboutRows,
 
   // Its server, as games/games.json lists it.

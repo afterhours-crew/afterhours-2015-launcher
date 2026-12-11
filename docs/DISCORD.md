@@ -2,8 +2,8 @@
 
 Each game shows its own Discord presence; the launcher has none of its own. A
 game says what the player is doing, and the launcher shows it on the running
-Discord desktop client, under the game's own Discord application, only while
-the player has let that game share. No bot, access token, OAuth login or
+Discord desktop client, under the game's own Discord application, while the
+player lets the games share: one switch for all of them. No bot, access token, OAuth login or
 webview network permission is used.
 
 ## How a game gets one
@@ -22,10 +22,10 @@ webview network permission is used.
   characters, pictures by key, a start not in the future. `shared()` says
   whether the player lets the game share, so it need not work anything out
   while it may not.
-- **The player's choice**: off by default, one switch per game. The game
-  places the shared `PresenceRow` in its settings with its own description
-  of what it shares; the launcher keeps every game's choice in its settings
-  (`discord`, by game id) and applies it at once.
+- **The player's choice**: one switch for every game, off by default:
+  Settings → General → **Show Activity on Discord** (the launcher's
+  `discord` setting), shown while some game has a presence. It applies at
+  once.
 
 ## Games apart
 
@@ -34,15 +34,15 @@ has something to show, each connected as that game's application. Two games
 running at once show two activities and never replace each other's: Discord
 keeps an activity per connection. A game's handle reaches only its own; the
 core decides what each helper shows from that game's request and the
-player's choice for that game alone. Nothing connects to Discord until a game
-may share and has something to show; switching a game off clears its
-activity, and exiting the launcher clears every game's.
+player's switch alone. Nothing connects to Discord until the games may share
+and one has something to show; switching it off clears every game's activity,
+and so does exiting the launcher.
 
 ## Need for Speed
 
 `games/nfs16/backend/presence.rs` reads only the canonical local
 `status --json` command, with the selected local data folder, every five
-seconds while the player lets the game share (a ten-second deadline and a
+seconds while the player lets the games share (a ten-second deadline and a
 1 MiB output bound). It never queries a selected remote server, inspects game
 processes itself or infers gameplay from a screen. A relay game has a local
 canonical session and follows the same path.
@@ -55,7 +55,7 @@ driver, account or session id, network address, token, path, mod pack, car,
 reward or story objective is sent. Failed or unknown reads show nothing.
 Changing the data folder invalidates a read under way. An earlier launcher's
 opt-in (`discord_presence` in the game's settings) is moved into the
-launcher's setting once and not written again.
+launcher's switch once; the game's copy is dropped as it moves.
 
 ## Package and lifecycle
 
@@ -89,7 +89,7 @@ is maintained here. Sources inspected 2026-10-30:
 
 Automated coverage: Discord's limits on an activity, the exact payload, two
 games' presences kept apart, nothing shown without the player's choice, every
-listed application id, Need for Speed's local and legacy status mapping and
+listed application id, the one switch for all games, Need for Speed's local and legacy status mapping and
 its constant texts, the elapsed time, the settings move and round trip,
 deduplication, rate interval and reconnect generation, bounded helper input,
 real child pipe replies, malformed and silent helpers, kill and reap, opt-out
@@ -97,7 +97,7 @@ and restart. A test of the actual launcher executable enters helper mode and
 exits on Stop or parent EOF without creating a Discord client or window. No
 automated test publishes activity to an account.
 
-Desktop acceptance remains manual: switch a game on with Discord open and
+Desktop acceptance remains manual: switch it on with Discord open and
 inspect the card, name and picture; start and close a local game and a relay
 game; restart Discord; switch it off; close and reopen the launcher; kill the
 launcher. Confirm absent or offline Discord leaves launch and shutdown working.

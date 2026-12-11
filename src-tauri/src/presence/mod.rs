@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Each game's Discord presence (docs/GAME-MODULES.md). The launcher has
-//! none of its own: a game says what it is doing, and only while the player
-//! has let that game share it.
+//! Each game's Discord presence (docs/DISCORD.md). The launcher has none of
+//! its own: a game says what it is doing, and it is shown while the player
+//! lets the games share (one switch for all of them).
 //!
 //! Each game shows as its own Discord application (`discord` in
 //! `games/games.json`), so Discord names the game, and has its own helper
@@ -200,31 +200,27 @@ fn applications() -> &'static HashMap<String, u64> {
     })
 }
 
-/// What each game asked for and whether the player lets it share: the
-/// decision of what each game's helper shows, apart from the helpers.
+/// What each game asked for and whether the player lets the games share:
+/// the decision of what each game's helper shows, apart from the helpers.
 #[derive(Default)]
 struct Board {
-    games: BTreeMap<String, (bool, Option<Activity>)>,
+    shared: bool,
+    games: BTreeMap<String, Activity>,
 }
 
 impl Board {
     fn desired(&self, game: &str) -> Desired {
         match self.games.get(game) {
-            Some((true, Some(activity))) => Desired::Show(activity.clone()),
+            Some(activity) if self.shared => Desired::Show(activity.clone()),
             _ => Desired::Off,
         }
     }
 
-    fn consent(&mut self, game: &str, shared: bool) {
-        self.games.entry(game.to_owned()).or_default().0 = shared;
-    }
-
     fn set(&mut self, game: &str, activity: Option<Activity>) {
-        self.games.entry(game.to_owned()).or_default().1 = activity;
-    }
-
-    fn shared(&self, game: &str) -> bool {
-        self.games.get(game).is_some_and(|(shared, _)| *shared)
+        match activity {
+            Some(activity) => self.games.insert(game.to_owned(), activity),
+            None => self.games.remove(game),
+        };
     }
 }
 
@@ -285,15 +281,12 @@ impl Presences {
         );
     }
 
-    /// Which games the player lets share, by game id; any not named may not.
-    pub fn consent(&self, shared: &BTreeMap<String, bool>) {
-        let games: Vec<String> = applications().keys().cloned().collect();
+    /// Whether the player lets the games share what they are doing.
+    pub fn consent(&self, shared: bool) {
         if let Ok(mut board) = self.board.lock() {
-            for game in &games {
-                board.consent(game, shared.get(game).copied().unwrap_or(false));
-            }
+            board.shared = shared;
         }
-        for game in &games {
+        for game in applications().keys() {
             self.publish(game);
         }
     }
@@ -338,13 +331,10 @@ impl Handle {
         self.set(None);
     }
 
-    /// Whether the player lets this game share, so it need not work out
-    /// what it is doing when it may not.
+    /// Whether the player lets the games share, so a game need not work
+    /// out what it is doing when it may not.
     pub fn shared(&self) -> bool {
-        self.presences
-            .board
-            .lock()
-            .is_ok_and(|board| board.shared(self.game))
+        self.presences.board.lock().is_ok_and(|board| board.shared)
     }
 
     fn set(&self, activity: Option<Activity>) {
@@ -360,7 +350,7 @@ pub fn presences<R: Runtime>(app: &AppHandle<R>) -> Arc<Presences> {
     if app.try_state::<Arc<Presences>>().is_none() {
         let presences = Arc::new(Presences::default());
         if let Ok(store) = crate::settings::store(app) {
-            presences.consent(&store.launcher().discord);
+            presences.consent(store.launcher().discord);
         }
         app.manage(presences);
     }
@@ -432,9 +422,10 @@ mod tests {
 
     #[test]
     fn games_never_show_each_others_presence() {
-        let mut board = Board::default();
-        board.consent("racer", true);
-        board.consent("kart", true);
+        let mut board = Board {
+            shared: true,
+            ..Board::default()
+        };
         board.set("racer", Some(Activity::new("Racing")));
         assert_eq!(
             board.desired("racer"),
@@ -451,17 +442,22 @@ mod tests {
     }
 
     #[test]
-    fn a_game_shows_nothing_until_the_player_lets_it() {
+    fn nothing_shows_until_the_player_lets_the_games_share() {
         let mut board = Board::default();
         board.set("racer", Some(Activity::new("Racing")));
+        board.set("kart", Some(Activity::new("Karting")));
         assert_eq!(board.desired("racer"), Desired::Off);
-        assert!(!board.shared("racer"));
-        board.consent("racer", true);
+        assert_eq!(board.desired("kart"), Desired::Off);
+        board.shared = true;
         assert_eq!(
             board.desired("racer"),
             Desired::Show(Activity::new("Racing"))
         );
-        board.consent("racer", false);
+        assert_eq!(
+            board.desired("kart"),
+            Desired::Show(Activity::new("Karting"))
+        );
+        board.shared = false;
         assert_eq!(board.desired("racer"), Desired::Off);
         assert_eq!(board.desired("unknown"), Desired::Off);
     }

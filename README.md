@@ -140,7 +140,7 @@ the game and keeps the usual first run. The decision is
 
 Each game can show what you are doing on Discord, under its own name; the
 launcher itself shows nothing. Settings → General → **Show Activity on
-Discord** is a switch per game, off by default, and Discord's own
+Discord** turns it on for every game, off by default, and Discord's own
 activity-sharing setting must also allow it. Need for Speed shares only that
 you are starting the game, driving (solo or hosting) or hosting, and for how
 long: driver names, save data, mods, server addresses and story details are

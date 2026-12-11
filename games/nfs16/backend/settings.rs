@@ -204,9 +204,9 @@ fn for_distribution(mut settings: Settings, identifier: &str, home: &Path) -> Se
     settings
 }
 
-/// An earlier launcher kept this game's Discord opt-in in its own settings;
-/// the launcher keeps every game's now. Moved once: a choice the launcher
-/// already has for this game stays.
+/// An earlier launcher kept the Discord opt-in in this game's settings; the
+/// launcher's own switch holds it now. Moved once: the game's copy is
+/// dropped as it moves, so a later choice is never overturned by it.
 pub(crate) fn move_discord_consent(app: &AppHandle, settings: &Settings) {
     if !settings.discord_presence {
         return;
@@ -215,13 +215,15 @@ pub(crate) fn move_discord_consent(app: &AppHandle, settings: &Settings) {
         return;
     };
     let mut launcher = store.launcher();
-    if launcher.discord.contains_key(super::ID) {
-        return;
+    if !launcher.discord {
+        launcher.discord = true;
+        match store.save_launcher(launcher) {
+            Ok(saved) => crate::presence::presences(app).consent(saved.discord),
+            Err(_) => return,
+        }
     }
-    launcher.discord.insert(super::ID.to_owned(), true);
-    if let Ok(saved) = store.save_launcher(launcher) {
-        crate::presence::presences(app).consent(&saved.discord);
-    }
+    // Saved without the flag, which is never written.
+    let _ = write(app, settings);
 }
 
 /// Save this game's settings as its slice of the launcher's settings file.
