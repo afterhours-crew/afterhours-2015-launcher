@@ -34,6 +34,9 @@ pub struct LauncherSettings {
     pub launches: u32,
     /// When the support line was last shown, UTC; `None` never.
     pub support_shown_utc: Option<String>,
+    /// The games the player lets show what they are doing on Discord, by
+    /// game id (src/presence); a game not named may not.
+    pub discord: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +60,7 @@ pub enum UpdateMode {
 }
 
 /// The keys of [`LauncherSettings`] at the top of the file.
-const LAUNCHER_KEYS: [&str; 3] = ["updates", "launches", "support_shown_utc"];
+const LAUNCHER_KEYS: [&str; 4] = ["updates", "launches", "support_shown_utc", "discord"];
 const GAMES_KEY: &str = "games";
 
 /// A preview installation has its own Tauri identifier and never updates
@@ -247,7 +250,9 @@ pub fn save_launcher_settings(
     app: AppHandle,
     settings: LauncherSettings,
 ) -> Result<LauncherSettings, String> {
-    store(&app)?.save_launcher(settings)
+    let saved = store(&app)?.save_launcher(settings)?;
+    crate::presence::presences(&app).consent(&saved.discord);
+    Ok(saved)
 }
 
 #[cfg(test)]
@@ -286,6 +291,7 @@ mod tests {
             },
             launches: 12,
             support_shown_utc: Some("2026-10-23T08:00:00Z".into()),
+            discord: [("racer".to_owned(), true), ("kart".to_owned(), false)].into(),
         };
         assert_eq!(store.save_launcher(settings.clone()).unwrap(), settings);
         let reopened = Store::open(path.clone(), "crew.afterhours.launcher");
@@ -342,6 +348,7 @@ mod tests {
                 "updates": {"mode": "ask", "skipped_version": null},
                 "launches": 4,
                 "support_shown_utc": null,
+                "discord": {},
                 "games": {
                     "racer": {"game_dir": "F:\\Games\\Racer", "first_run_done": true},
                     "kart": {"track": "Bay", "first_run_done": false},
@@ -400,6 +407,7 @@ mod tests {
                 "updates": {"mode": "auto", "skipped_version": "0.2.0"},
                 "launches": 12,
                 "support_shown_utc": null,
+                "discord": {},
                 "games": {
                     "racer": {"game_dir": "F:\\Games\\Racer", "first_run_done": true},
                     "kart": {"track": "Bay"},

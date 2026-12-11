@@ -1,56 +1,82 @@
 # Discord presence
 
-The launcher owns this optional integration; the server and its production pin
-are unchanged. `discord_presence` in launcher settings defaults to false, including
-old settings files. Enabling it allows publication through the desktop Discord
-client. No bot, access token, OAuth login or webview network permission is used.
+Each game shows its own Discord presence; the launcher has none of its own. A
+game says what the player is doing, and the launcher shows it on the running
+Discord desktop client, under the game's own Discord application, only while
+the player has let that game share. No bot, access token, OAuth login or
+webview network permission is used.
 
-The public application ID is `1565749588378259597`; its application name supplies
-Discord's Playing title. The uploaded asset key `afterhours` supplies the large
-image. The application avatar and invite cover are separate portal fields.
+## How a game gets one
 
-## State and privacy
+- **Its Discord application**: `discord` in `games/games.json`, the
+  application's id as a string (`null` for none). Discord shows the
+  application's name as the game being played; pictures are uploaded to it
+  and named by key. Need for Speed's is `1565749588378259597`, with the
+  picture `afterhours`.
+- **What it shows**: the game's backend takes its handle,
+  `crate::presence::handle(app, ID)`, and calls `show(Activity)` or
+  `clear()`. An activity has a first line (`details`), an optional second
+  line (`state`), an optional start time Discord counts up from, and the
+  keys and texts of a large and a small picture. Discord's limits are
+  checked before anything is sent (`Activity::check`): each line 2 to 128
+  characters, pictures by key, a start not in the future. `shared()` says
+  whether the player lets the game share, so it need not work anything out
+  while it may not.
+- **The player's choice**: off by default, one switch per game. The game
+  places the shared `PresenceRow` in its settings with its own description
+  of what it shares; the launcher keeps every game's choice in its settings
+  (`discord`, by game id) and applies it at once.
 
-`games/nfs16/backend/discord.rs` reads only the canonical local `status --json` command,
-with the selected local data folder, every five seconds after the preceding read
-finishes. The existing command has a ten-second deadline and 1 MiB output bound.
-No save is read or written by this integration. It never queries the selected
-remote server, inspects game processes itself, or infers gameplay from a GUI tab.
-A relay game has a local canonical session and follows the same path.
+## Games apart
 
-Only fixed text and the owned logo are published: in the launcher, preparing,
-starting, playing, hosting locally or stopping. Failed/unknown reads return to
-launcher status. A `start` action without a running game is not Playing.
-Changing the data folder or disabling invalidates pending reads. Existing status
-timestamps are update times, so no elapsed-play timer is fabricated.
+The core (`src-tauri/src/presence/`) runs one helper process per game that
+has something to show, each connected as that game's application. Two games
+running at once show two activities and never replace each other's: Discord
+keeps an activity per connection. A game's handle reaches only its own; the
+core decides what each helper shows from that game's request and the
+player's choice for that game alone. Nothing connects to Discord until a game
+may share and has something to show; switching a game off clears its
+activity, and exiting the launcher clears every game's.
 
-No driver/account/session ID, network address, token, path, car, reward or story
-objective is sent. Discord's user payload and raw replies are not logged or sent
-to the window. The library necessarily supplies the helper's own process ID to
-associate its activity with its lifetime.
+## Need for Speed
+
+`games/nfs16/backend/presence.rs` reads only the canonical local
+`status --json` command, with the selected local data folder, every five
+seconds while the player lets the game share (a ten-second deadline and a
+1 MiB output bound). It never queries a selected remote server, inspects game
+processes itself or infers gameplay from a screen. A relay game has a local
+canonical session and follows the same path.
+
+Only fixed text is published, with the `afterhours` picture: getting the game
+ready, starting the game, driving in Ventura Bay (playing solo, or hosting
+for friends), hosting a server, ending the session; with no session, nothing.
+The time counts up from when the session began doing what it does. No
+driver, account or session id, network address, token, path, mod pack, car,
+reward or story objective is sent. Failed or unknown reads show nothing.
+Changing the data folder invalidates a read under way. An earlier launcher's
+opt-in (`discord_presence` in the game's settings) is moved into the
+launcher's setting once and not written again.
 
 ## Package and lifecycle
 
 [`discord-presence` 3.2.0](https://docs.rs/discord-presence/3.2.0/discord_presence/)
 (MIT) owns platform discovery, native IPC and activity encoding. Its synchronous
 handshake, command reply and shutdown can block. The same launcher executable
-therefore has a private `--afterhours-discord-presence` mode, entered before any
-Tauri or server initialization. It receives only a small status enum over stdin.
-There is one helper while enabled; no resident service or separate binary.
+therefore has a private `--afterhours-presence <application id>` mode, entered
+before any Tauri or server initialization. It receives one JSON line per
+update over stdin (at most 4 KiB, checked again before Discord sees it).
 
 The parent bounds command replies to three seconds, retains only the latest
-desired status and backs off failed starts from one to thirty seconds. It checks
-helper health every two seconds. A helper waiting thirty seconds without a ready
-Discord connection is restarted. Ordinary status changes are deduplicated and
-coalesced over fifteen seconds; a new Discord connection republishes the latest.
-One local status read can finish after opt-out; its result is discarded, and no
-new read starts while disabled.
+desired activity per game and backs off failed starts from one to thirty
+seconds. It checks helper health every two seconds. A helper waiting thirty
+seconds without a ready Discord connection is restarted. Changes are
+deduplicated and coalesced over fifteen seconds (Discord takes five updates in
+twenty); a new Discord connection republishes the latest.
 
-On disable/exit the helper gets a best-effort clear, then is terminated and reaped
-within a bounded grace period. Only its own activity is affected. A separate
-bounded stdin reader exits on parent EOF even if a library call has stalled.
-Actual application exit waits at most one second for cleanup; a refused close
-does not stop presence. Discord disappearance/errors never block Play.
+On opt-out or exit a helper gets a best-effort clear, then is terminated and
+reaped within a bounded grace period; exit waits at most one second for all
+of them. A separate bounded stdin reader exits on parent EOF even if a library
+call has stalled. Discord disappearance or errors never block Play.
 
 The package's IPC parser and reconnect behavior are upstream code. Process
 isolation bounds their effect on launcher responsiveness; it does not establish
@@ -61,20 +87,21 @@ is maintained here. Sources inspected 2026-10-30:
 
 ## Verification
 
-Automated coverage includes setting migration/round-trip, local and legacy status
-mapping, end-of-game return, stale-read rejection, exact library activity payload,
-deduplication/rate interval/reconnect generation, bounded helper input, real child
-pipe replies, malformed/silent helpers, kill/reap, opt-out and restart. A test of
-the actual launcher executable enters helper mode and exits on Stop or parent
-EOF without creating a Discord client or window. No automated test publishes
-activity to an account.
+Automated coverage: Discord's limits on an activity, the exact payload, two
+games' presences kept apart, nothing shown without the player's choice, every
+listed application id, Need for Speed's local and legacy status mapping and
+its constant texts, the elapsed time, the settings move and round trip,
+deduplication, rate interval and reconnect generation, bounded helper input,
+real child pipe replies, malformed and silent helpers, kill and reap, opt-out
+and restart. A test of the actual launcher executable enters helper mode and
+exits on Stop or parent EOF without creating a Discord client or window. No
+automated test publishes activity to an account.
 
-Desktop acceptance remains manual: enable with Discord open and inspect the card
-and logo; start/close a local game and a relay game; select a remote server whose
-game runs elsewhere; restart Discord; disable; close/reopen the launcher; kill
-the launcher; and run two copies to inspect Discord's own conflict behavior.
-Confirm absent/offline Discord leaves normal launch and shutdown working. Windows
-automated results do not establish Linux/macOS desktop behavior.
+Desktop acceptance remains manual: switch a game on with Discord open and
+inspect the card, name and picture; start and close a local game and a relay
+game; restart Discord; switch it off; close and reopen the launcher; kill the
+launcher. Confirm absent or offline Discord leaves launch and shutdown working.
+Windows automated results do not establish Linux or macOS desktop behavior.
 
 ## Recent activity identity
 

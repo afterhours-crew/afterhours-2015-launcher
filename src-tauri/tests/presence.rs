@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Exercise the real executable's private entry point. No Show command is sent,
-//! so these cases never create a Discord client, GUI, server or game session.
+//! Exercise the real executable's private presence entry point. No Show
+//! command is sent, so these cases never create a Discord client, GUI,
+//! server or game session.
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -15,7 +16,7 @@ fn helper_stop_and_parent_eof_exit_without_opening_the_application() {
     for request in [Some(b"\"stop\"\n".as_slice()), None] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_afterhours-launcher"));
         command
-            .arg("--afterhours-discord-presence")
+            .args(["--afterhours-presence", "1565749588378259597"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

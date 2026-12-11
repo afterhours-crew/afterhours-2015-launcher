@@ -72,14 +72,14 @@ impl Helper {
     }
 }
 
-fn command() -> io::Result<tokio::process::Command> {
+fn command(application: u64) -> io::Result<tokio::process::Command> {
     let mut command = tokio::process::Command::new(std::env::current_exe()?);
-    command.arg(FLAG);
+    command.arg(FLAG).arg(application.to_string());
     Ok(command)
 }
 
-pub(super) async fn run(desired: watch::Receiver<Desired>) {
-    supervise(desired, command).await;
+pub(super) async fn run(desired: watch::Receiver<Desired>, application: u64) {
+    supervise(desired, move || command(application)).await;
 }
 
 async fn supervise(
@@ -88,7 +88,7 @@ async fn supervise(
 ) {
     let mut backoff = 1;
     loop {
-        let state = *desired.borrow_and_update();
+        let state = desired.borrow_and_update().clone();
         match state {
             Desired::Shutdown => return,
             Desired::Off => {
@@ -101,9 +101,8 @@ async fn supervise(
             Desired::Show(_) => {}
         }
         if let Ok(mut helper) = command().and_then(Helper::spawn) {
-            let mut activity = match state {
-                Desired::Show(activity) => activity,
-                _ => unreachable!(),
+            let Desired::Show(mut activity) = state else {
+                unreachable!()
             };
             let mut waiting_since = Instant::now();
             loop {
@@ -112,7 +111,7 @@ async fn supervise(
                 let reply = tokio::select! {
                     biased;
                     _ = desired.changed() => break,
-                    result = timeout(REPLY_TIMEOUT, helper.exchange(Command::Show(activity))) => result,
+                    result = timeout(REPLY_TIMEOUT, helper.exchange(Command::Show(activity.clone()))) => result,
                 };
                 match reply {
                     Ok(Ok(true)) => {
@@ -126,8 +125,8 @@ async fn supervise(
                     _ = tokio::time::sleep(HEARTBEAT) => {},
                     result = desired.changed() => {
                         if result.is_err() { break; }
-                        match *desired.borrow_and_update() {
-                            Desired::Show(next) => activity = next,
+                        match &*desired.borrow_and_update() {
+                            Desired::Show(next) => activity = next.clone(),
                             _ => break,
                         }
                     },

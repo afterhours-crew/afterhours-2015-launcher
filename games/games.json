@@ -2,6 +2,7 @@
   "games": [
     {
       "id": "nfs16",
+      "discord": "1565749588378259597",
       "components": [
         {
           "id": "server",

@@ -91,7 +91,7 @@ export function parseGames(text) {
     if (typeof game !== "object" || game === null || Array.isArray(game)) {
       throw new Error(`${GAMES_FILE}: each game must be an object with an id and its components.`);
     }
-    const { id, components, ...rest } = game;
+    const { id, discord, components, ...rest } = game;
     if (!isGameId(id)) {
       throw new Error(
         `${GAMES_FILE}: ${JSON.stringify(id)} is not a game id (a lowercase letter, then lowercase letters and digits).`,
@@ -102,6 +102,13 @@ export function parseGames(text) {
     if (Object.keys(rest).length > 0) {
       throw new Error(`${GAMES_FILE}: ${id} has an unknown key, ${Object.keys(rest)[0]}.`);
     }
+    // The Discord application the game's presence shows as, as a string:
+    // its id does not fit a JavaScript number. Always said; null for none.
+    if (discord !== null && !(typeof discord === "string" && /^\d{17,20}$/.test(discord))) {
+      throw new Error(
+        `${GAMES_FILE}: ${id}'s discord must be null or a Discord application id (its digits, as a string).`,
+      );
+    }
     if (!Array.isArray(components)) {
       throw new Error(`${GAMES_FILE}: ${id} needs components, a list (empty for none).`);
     }
@@ -110,7 +117,7 @@ export function parseGames(text) {
     if (new Set(ids).size !== ids.length) {
       throw new Error(`${GAMES_FILE}: ${id} lists a component twice.`);
     }
-    return { id, components: parsed };
+    return { id, discord, components: parsed };
   });
 }
 
@@ -199,6 +206,7 @@ export function registryTs(ids) {
     "/** A game in games/games.json. */",
     "interface Listed {",
     "  id: string;",
+    "  discord: string | null;",
     "  components: readonly {",
     "    id: string;",
     "    name: string;",
@@ -221,6 +229,11 @@ export function registryTs(ids) {
     "      publicKey: public_key,",
     "    })),",
     "  ]),",
+    ");",
+    "",
+    "/** The games with a Discord presence: a Discord application in the list. */",
+    "export const PRESENCE: ReadonlySet<string> = new Set(",
+    "  (index.games as readonly Listed[]).filter((game) => game.discord !== null).map((game) => game.id),",
     ");",
     "",
   ].join("\n");

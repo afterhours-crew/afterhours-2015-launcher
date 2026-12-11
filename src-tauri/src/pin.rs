@@ -52,6 +52,11 @@ pub struct Game {
     /// Its folder under `games/`, its backend plugin's name and its key in
     /// the settings file.
     pub id: String,
+    /// The Discord application the game's presence shows as (its id, which
+    /// Discord shows by the application's name); `None` for no presence.
+    /// Always said, as `null` when there is none.
+    #[serde(deserialize_with = "said")]
+    pub discord: Option<String>,
     pub components: Vec<Component>,
 }
 
@@ -91,6 +96,15 @@ impl Games {
             if games.games[..at].iter().any(|earlier| &earlier.id == id) {
                 return Err(format!("{GAMES_FILE} lists {id} twice."));
             }
+            if game
+                .discord
+                .as_deref()
+                .is_some_and(|app| !is_discord_application(app))
+            {
+                return Err(format!(
+                    "{GAMES_FILE}: {id}'s discord is null or a Discord application id (its digits, as a string)."
+                ));
+            }
             for (at, component) in game.components.iter().enumerate() {
                 let name = &component.id;
                 let key_ok = component.public_key.as_deref().is_none_or(is_public_key);
@@ -113,6 +127,13 @@ impl Games {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.games.iter().map(|game| game.id.as_str())
     }
+}
+
+/// A Discord application id: a snowflake, 17 to 20 digits.
+pub fn is_discord_application(text: &str) -> bool {
+    (17..=20).contains(&text.len())
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && text.parse::<u64>().is_ok()
 }
 
 /// An address the launcher fetches from or opens: https, or plain http
@@ -438,7 +459,7 @@ mod tests {
         let component = r#"{"id": "server", "name": "Server", "releases": "https://example.org/racer/releases/latest", "public_key": null}"#;
         let list = |games: &str| format!(r#"{{"games": [{games}]}}"#);
         let game = |id: &str, components: &str| {
-            format!(r#"{{"id": "{id}", "components": [{components}]}}"#)
+            format!(r#"{{"id": "{id}", "discord": null, "components": [{components}]}}"#)
         };
         let parsed = Games::parse(&list(&format!(
             "{}, {}",
@@ -454,6 +475,15 @@ mod tests {
         assert_eq!(parsed.games[0].components[0].public_key, None);
         assert!(parsed.games[1].components.is_empty());
         assert_eq!(Games::parse(r#"{"games": []}"#).unwrap().games.len(), 0);
+        assert_eq!(parsed.games[0].discord, None);
+        let shown = Games::parse(&list(
+            r#"{"id": "racer", "discord": "1565749588378259597", "components": []}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            shown.games[0].discord.as_deref(),
+            Some("1565749588378259597")
+        );
 
         let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDMzE3MjJFMEFCNTI3OTMK";
         let signed = component.replace("null", &format!("\"{key}\""));
@@ -471,6 +501,10 @@ mod tests {
             list(&game("../racer", "")),
             list(&game("", "")),
             list(r#"{"id": "racer"}"#),
+            list(r#"{"id": "racer", "components": []}"#),
+            list(r#"{"id": "racer", "discord": "racer", "components": []}"#),
+            list(r#"{"id": "racer", "discord": "12345", "components": []}"#),
+            list(r#"{"id": "racer", "discord": 1565749588378259597, "components": []}"#),
             list(r#"{"id": "racer", "components": [], "extra": 1}"#),
             list(r#""racer""#),
             list(&game("racer", &format!("{component}, {component}"))),

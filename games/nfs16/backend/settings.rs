@@ -27,7 +27,10 @@ pub struct Settings {
     pub avatar: Option<String>,
     /// The first-run wizard has been completed once.
     pub first_run_done: bool,
-    /// Explicit opt-in to sharing basic local activity with the Discord client.
+    /// An earlier launcher's opt-in to Discord presence, kept here; read
+    /// once into the launcher's own setting ([`move_discord_consent`]) and
+    /// never written again.
+    #[serde(skip_serializing)]
     pub discord_presence: bool,
     /// Server tag of the last session this launcher started. A different
     /// bundled tag means an update arrived since, and the first start may
@@ -201,6 +204,26 @@ fn for_distribution(mut settings: Settings, identifier: &str, home: &Path) -> Se
     settings
 }
 
+/// An earlier launcher kept this game's Discord opt-in in its own settings;
+/// the launcher keeps every game's now. Moved once: a choice the launcher
+/// already has for this game stays.
+pub(crate) fn move_discord_consent(app: &AppHandle, settings: &Settings) {
+    if !settings.discord_presence {
+        return;
+    }
+    let Ok(store) = crate::settings::store(app) else {
+        return;
+    };
+    let mut launcher = store.launcher();
+    if launcher.discord.contains_key(super::ID) {
+        return;
+    }
+    launcher.discord.insert(super::ID.to_owned(), true);
+    if let Ok(saved) = store.save_launcher(launcher) {
+        crate::presence::presences(app).consent(&saved.discord);
+    }
+}
+
 /// Save this game's settings as its slice of the launcher's settings file.
 pub(crate) fn write(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     crate::settings::store(app)?.save_game(super::ID, settings)
@@ -258,7 +281,7 @@ pub fn save_settings(
     write(&app, &stored)?;
     *current = stored;
     let saved = effective(&current, &state.game_folder(&current));
-    state.discord.configure(&saved);
+    state.presence.configure(&saved);
     // A new data folder brings its own pictures folder.
     super::images::allow(&app, &saved);
     Ok(saved)
@@ -402,7 +425,7 @@ mod tests {
             player_name: Some("Driver_01".into()),
             avatar: Some("style".into()),
             first_run_done: true,
-            discord_presence: true,
+            discord_presence: false,
             last_server_tag: Some("v0.3.0".into()),
             server: Some(RemoteServer {
                 url: "http://192.168.1.20:61000".into(),
@@ -420,6 +443,16 @@ mod tests {
         std::fs::write(&path, br#"{"first_run_done": true, "launches": 3}"#).unwrap();
         assert!(read().first_run_done);
         assert_eq!(read().server, None);
+        assert!(!read().discord_presence);
+        // An earlier opt-in is read, to be moved, and never written again.
+        std::fs::write(
+            &path,
+            br#"{"games": {"nfs16": {"discord_presence": true}}}"#,
+        )
+        .unwrap();
+        let earlier = read();
+        assert!(earlier.discord_presence);
+        open().save_game(super::super::ID, &earlier).unwrap();
         assert!(!read().discord_presence);
         assert_eq!(read().local_api, None);
         assert_eq!(read().share_address, None);
