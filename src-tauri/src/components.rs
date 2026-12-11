@@ -23,8 +23,10 @@
 //!
 //! A release that passed is unpacked beside the others in the component's
 //! store (`<local data>/games/<game>/<component>/<tag>/`) and used once it
-//! is made the active one. The copy the launcher was built with stays where
-//! it is and is used again whenever no newer, intact download is active.
+//! is made the active one. The launcher ships no component: a game's setup
+//! downloads the first release, and a copy an earlier launcher shipped
+//! beside itself is taken over ([`adopt`]). The release in use before the
+//! last switch is kept, so a switch can be undone ([`revert`]).
 //!
 //! This is the mechanism; a game's backend says what its component is
 //! ([`Component`]) and offers the commands the window calls.
@@ -59,8 +61,6 @@ pub struct Component {
     pub file: &'static str,
     /// Other files at the ZIP's root that are kept beside the program.
     pub notices: Vec<&'static str>,
-    /// The version the launcher was built with.
-    pub bundled_tag: &'static str,
 }
 
 /// A published release of a component.
@@ -78,9 +78,8 @@ pub struct Release {
 /// What a check found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Check {
-    /// The version in use: the active download, else the bundled one.
-    pub in_use: String,
-    pub bundled: String,
+    /// The version in use; `None` while it is not installed.
+    pub in_use: Option<String>,
     /// The component has a key, so it can update on its own.
     pub updatable: bool,
     /// The latest release, when it is newer than the one in use.
@@ -139,6 +138,9 @@ struct Installed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct ActiveTag {
     tag: String,
+    /// The release in use before this one, kept to go back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<String>,
 }
 
 /// A downloaded release in use.
@@ -171,31 +173,41 @@ fn file_sha256(path: &Path) -> Option<String> {
     Some(hash)
 }
 
-/// The downloaded release in use, if one is active, intact and newer than
-/// the bundled copy. A launcher update that brings a newer copy than the
-/// active download therefore wins by itself.
-pub fn active(component: &Component, store: &Path) -> Option<Active> {
-    let chosen: ActiveTag =
-        serde_json::from_slice(&std::fs::read(store.join(ACTIVE)).ok()?).ok()?;
-    if !is_newer(&chosen.tag, component.bundled_tag) {
-        return None;
-    }
-    let dir = tag_dir(store, &chosen.tag);
+fn chosen(store: &Path) -> Option<ActiveTag> {
+    serde_json::from_slice(&std::fs::read(store.join(ACTIVE)).ok()?).ok()
+}
+
+/// Release `tag` as it lies in the store, if it is there and intact.
+fn intact(component: &Component, store: &Path, tag: &str) -> Option<Active> {
+    let dir = tag_dir(store, tag);
     let installed: Installed =
         serde_json::from_slice(&std::fs::read(dir.join(INSTALLED)).ok()?).ok()?;
     let path = dir.join(component.file);
-    if installed.tag != chosen.tag || file_sha256(&path)? != installed.executable_sha256 {
+    if installed.tag != tag || file_sha256(&path)? != installed.executable_sha256 {
         return None;
     }
     Some(Active {
-        tag: chosen.tag,
+        tag: tag.to_owned(),
         path,
     })
 }
 
-/// The version in use: the active download's, else the bundled one.
-pub fn in_use(component: &Component, store: &Path) -> String {
-    active(component, store).map_or_else(|| component.bundled_tag.to_owned(), |a| a.tag)
+/// The release in use, if one is active and intact.
+pub fn active(component: &Component, store: &Path) -> Option<Active> {
+    intact(component, store, &chosen(store)?.tag)
+}
+
+/// The version in use; `None` while it is not installed.
+pub fn in_use(component: &Component, store: &Path) -> Option<String> {
+    active(component, store).map(|active| active.tag)
+}
+
+/// Whether `tag` may replace what is in use: anything while nothing is.
+fn replaces(tag: &str, in_use: Option<&str>) -> bool {
+    match in_use {
+        Some(current) => is_newer(tag, current),
+        None => version(tag).is_some(),
+    }
 }
 
 fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
@@ -265,7 +277,6 @@ pub async fn check(component: &Component, store: &Path) -> Result<Check, String>
     let in_use = in_use(component, store);
     let mut found = Check {
         in_use: in_use.clone(),
-        bundled: component.bundled_tag.to_owned(),
         updatable: component.public_key.is_some(),
         latest: None,
     };
@@ -273,7 +284,7 @@ pub async fn check(component: &Component, store: &Path) -> Result<Check, String>
         return Ok(found);
     }
     let release = latest(&client(Some(CHECK_TIMEOUT))?, component).await?;
-    if release.draft || release.prerelease || !is_newer(&release.tag_name, &in_use) {
+    if release.draft || release.prerelease || !replaces(&release.tag_name, in_use.as_deref()) {
         return Ok(found);
     }
     let page = release.html_url.filter(|url| pin::is_web_url(url));
@@ -502,7 +513,7 @@ pub async fn download(
     let key = component
         .public_key
         .ok_or("This component has no key, so it updates only with the launcher.")?;
-    if !is_newer(tag, &in_use(component, store)) {
+    if !replaces(tag, in_use(component, store).as_deref()) {
         return Err(format!("{tag} is not newer than the version in use."));
     }
     let client = client(None)?;
@@ -618,28 +629,31 @@ fn unpack(component: &Component, tag: &str, store: &Path, zip: &[u8]) -> Result<
     std::fs::rename(&staging, &dir).map_err(|e| e.to_string())
 }
 
-/// Use the downloaded release `tag` from now on. Refused unless it is
-/// unpacked, intact and newer than the bundled copy.
+fn choose(store: &Path, chosen: &ActiveTag) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(chosen).map_err(|e| e.to_string())?;
+    write_atomically(&store.join(ACTIVE), &bytes)
+}
+
+/// Use the release `tag` from now on. Refused unless it is unpacked and
+/// intact. The one in use until now is kept, to go back to; older ones go.
 pub fn activate(component: &Component, store: &Path, tag: &str) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(&ActiveTag {
-        tag: tag.to_owned(),
-    })
-    .map_err(|e| e.to_string())?;
-    let previous = std::fs::read(store.join(ACTIVE)).ok();
-    write_atomically(&store.join(ACTIVE), &bytes)?;
-    if active(component, store).is_none_or(|now| now.tag != tag) {
-        // Not usable after all: leave things as they were.
-        match previous {
-            Some(previous) => write_atomically(&store.join(ACTIVE), &previous)?,
-            None => std::fs::remove_file(store.join(ACTIVE)).map_err(|e| e.to_string())?,
-        }
+    if intact(component, store, tag).is_none() {
         return Err(format!("{tag} is not downloaded, or is damaged."));
     }
-    // Earlier downloads are not needed any more.
+    let previous = active(component, store)
+        .map(|active| active.tag)
+        .filter(|previous| previous != tag);
+    choose(
+        store,
+        &ActiveTag {
+            tag: tag.to_owned(),
+            previous: previous.clone(),
+        },
+    )?;
     if let Ok(entries) = std::fs::read_dir(store) {
         for entry in entries.flatten() {
-            let name = entry.file_name();
-            if entry.path().is_dir() && name.to_string_lossy() != tag {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.path().is_dir() && name != tag && Some(&name) != previous.as_ref() {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
         }
@@ -647,13 +661,99 @@ pub fn activate(component: &Component, store: &Path, tag: &str) -> Result<(), St
     Ok(())
 }
 
-/// Go back to the bundled copy: no download is active any more.
-pub fn revert(store: &Path) -> Result<(), String> {
-    match std::fs::remove_file(store.join(ACTIVE)) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.to_string()),
+/// Go back to the release in use before the last switch, when it is still
+/// there and intact; else nothing is in use any more.
+pub fn revert(component: &Component, store: &Path) -> Result<(), String> {
+    let previous = chosen(store)
+        .and_then(|chosen| chosen.previous)
+        .filter(|previous| intact(component, store, previous).is_some());
+    match previous {
+        Some(tag) => choose(
+            store,
+            &ActiveTag {
+                tag,
+                previous: None,
+            },
+        ),
+        None => match std::fs::remove_file(store.join(ACTIVE)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
     }
+}
+
+/// Take over a copy of the component installed some other way: an earlier
+/// launcher shipped the program beside itself. Which release it is comes
+/// from the `build-info.json` in one of `notice_dirs`, which must record
+/// this very program, or else from `known` (a release tag and its program's
+/// SHA-256) when the program is that one. The copy is placed in the store
+/// as a downloaded release would be and made the one in use; a newer one
+/// already in use stays. Notices found in `notice_dirs` are kept beside it.
+/// The original files are left where they are.
+pub fn adopt(
+    component: &Component,
+    store: &Path,
+    program: &Path,
+    notice_dirs: &[PathBuf],
+    known: Option<(&str, &str)>,
+) -> Result<String, String> {
+    let bytes = std::fs::read(program).map_err(|e| format!("{}: {e}", program.display()))?;
+    let executable_sha256 = sha256(&bytes);
+    let notice = |name: &str| {
+        notice_dirs
+            .iter()
+            .map(|dir| dir.join(name))
+            .find(|p| p.is_file())
+    };
+    let tag = match notice(BUILD_INFO) {
+        Some(path) => {
+            let info = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let release = serde_json::from_slice::<serde_json::Value>(
+                info.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&info),
+            )
+            .ok()
+            .and_then(|value| value["release"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+            check_build_info(&info, &release, &executable_sha256)?;
+            release
+        }
+        None => match known {
+            Some((tag, sha)) if sha == executable_sha256 => tag.to_owned(),
+            _ => return Err("Which release this copy is cannot be told.".into()),
+        },
+    };
+    if version(&tag).is_none() {
+        return Err(format!("{tag} is not a release."));
+    }
+    let current = in_use(component, store);
+    if let Some(current) = current.filter(|current| !is_newer(&tag, current)) {
+        return Ok(current);
+    }
+    std::fs::create_dir_all(store).map_err(|e| e.to_string())?;
+    let staging = store.join(format!("{tag}.partial"));
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    std::fs::write(staging.join(component.file), &bytes).map_err(|e| e.to_string())?;
+    for name in &component.notices {
+        if let Some(path) = notice(name) {
+            std::fs::copy(&path, staging.join(name)).map_err(|e| e.to_string())?;
+        }
+    }
+    let installed = Installed {
+        tag: tag.clone(),
+        executable_sha256,
+    };
+    std::fs::write(
+        staging.join(INSTALLED),
+        serde_json::to_vec_pretty(&installed).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let dir = tag_dir(store, &tag);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::rename(&staging, &dir).map_err(|e| e.to_string())?;
+    activate(component, store, &tag)?;
+    Ok(tag)
 }
 
 #[cfg(test)]

@@ -37,7 +37,10 @@
             />
           {:else}<IconDownload size={18} stroke={1.8} aria-hidden="true" />{/if}
           <span class="words">
-            {#if state.phase === "available"}
+            {#if state.phase === "available" && state.missing}
+              <span class="title">{source.name} needed to play</span>
+              <span class="more">{tag} is ready to download.</span>
+            {:else if state.phase === "available"}
               <span class="title">{source.name} {tag} is available</span>
             {:else if state.phase === "downloading"}
               <span class="title"
@@ -50,6 +53,9 @@
               <span class="title">Installing {source.name.toLowerCase()} {tag}…</span>
             {:else if state.phase === "waiting"}
               <span class="title">{source.name} {tag} waits</span>
+              <span class="more">{state.message}</span>
+            {:else if state.missing && !tag}
+              <span class="title">{source.name} is not installed</span>
               <span class="more">{state.message}</span>
             {:else}
               <span class="title">{source.name} {tag} did not install</span>
@@ -67,9 +73,16 @@
         {:else}
           <span class="buttons">
             <Button
-              label={state.phase === "available" ? "Update" : "Try Again"}
+              label={state.phase !== "available"
+                ? "Try Again"
+                : state.missing
+                  ? "Download"
+                  : "Update"}
               small
-              onclick={() => void components.update(game, source.id)}
+              onclick={() =>
+                void (state.latest
+                  ? components.update(game, source.id)
+                  : components.check(game, source.id, true))}
             />
             {#if state.latest?.url}
               <Button

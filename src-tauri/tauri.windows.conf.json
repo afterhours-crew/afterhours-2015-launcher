@@ -1,13 +1,5 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "mainBinaryName": "Afterhours2015Launcher",
-  "bundle": {
-    "targets": ["nsis"],
-    "resources": {
-      "binaries/games/nfs16/server/Afterhours2015Server.exe": "games/nfs16/server/Afterhours2015Server.exe",
-      "binaries/games/nfs16/server/LICENSE": "games/nfs16/server/LICENSE",
-      "binaries/games/nfs16/server/THIRD-PARTY-NOTICES.txt": "games/nfs16/server/THIRD-PARTY-NOTICES.txt",
-      "binaries/games/nfs16/server/build-info.json": "games/nfs16/server/build-info.json"
-    }
-  }
+  "bundle": { "targets": ["nsis"] }
 }

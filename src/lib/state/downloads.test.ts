@@ -152,7 +152,7 @@ describe("a game's components", () => {
         progress: null,
       },
     ]);
-    expect(rows({ versions: {} })[0]).toMatchObject({ value: "Not known", tone: "plain" });
+    expect(rows({ versions: {} })[0]).toMatchObject({ value: "Not installed", tone: "plain" });
   });
 
   it("show what the launcher update on offer brings for the game's server", () => {
@@ -172,6 +172,27 @@ describe("a game's components", () => {
     expect(row!.detail).toBe(
       "From example.org. It updates on its own, signed by its publisher, and with the launcher.",
     );
+  });
+
+  it("offer the first release of a component that is not installed", () => {
+    const release = { tag: "v0.5.1", title: "", notes: "", url: null, published_utc: null };
+    const [row] = rows({
+      versions: { server: null },
+      updates: { server: { ...IDLE, phase: "available", latest: release, missing: true } },
+    });
+    expect(row).toMatchObject({
+      value: "Not installed → v0.5.1",
+      tone: "update",
+      action: { kind: "component", game: "racer", component: "server" },
+    });
+    expect(row!.detail).toContain("Needed to play");
+    const [none] = rows({
+      versions: { server: null },
+      updates: {
+        server: { ...IDLE, phase: "error", missing: true, message: "No release of it yet." },
+      },
+    });
+    expect(none).toMatchObject({ value: "Not installed", tone: "warn", action: { kind: "check" } });
   });
 
   describe("with an update of their own", () => {

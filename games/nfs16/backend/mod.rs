@@ -238,6 +238,11 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             // in it once downloaded, and a preview's own server data.
             let home = app.path().app_local_data_dir()?;
             server::set_store(&home);
+            // What an earlier launcher shipped beside this one becomes the
+            // server in use, in the launcher's folder.
+            for problem in server::adopt_legacy(detect::launcher_dir().as_deref()) {
+                eprintln!("Afterhours: an earlier server copy was not taken over: {problem}");
+            }
             for problem in settings::move_preview_data(&home, &app.config().identifier) {
                 eprintln!("Afterhours: a preview's server data was not moved: {problem}");
             }

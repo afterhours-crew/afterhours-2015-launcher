@@ -6,6 +6,7 @@
   import { api, preflightFromResult } from "./api/tauri";
   import type { Preflight } from "./api/types";
   import Avatar from "./components/Avatar.svelte";
+  import Bar from "$lib/console/Bar.svelte";
   import Button from "$lib/console/Button.svelte";
   import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { highlight, navScope } from "$lib/console/focus";
@@ -20,20 +21,32 @@
   import { platform } from "./state/launch.svelte";
   import { firstRunChecks } from "./state/launchbar";
   import { library } from "$lib/state/library.svelte";
+  import { fraction, progressText } from "$lib/state/componentflow";
+  import { components } from "$lib/state/components.svelte";
   import { sampleMode } from "$lib/state/preview";
   import { sampleCheck } from "./state/preview";
   import { session } from "./state/session.svelte";
 
-  // Need for Speed's setup, full window: find the game, check its files,
-  // make the driver, then the game is added and its tile takes the icon of
-  // the game's own executable. The server is bundled with the launcher, so
-  // there is nothing to locate besides the game. Cancel goes back home and
-  // adds nothing.
+  // Need for Speed's setup, full window: get the server, find the game,
+  // check its files, make the driver, then the game is added and its tile
+  // takes the icon of the game's own executable. The launcher ships no
+  // server: the first step downloads the latest signed release into the
+  // launcher's folder (the game's component, src/lib/state/components), and
+  // passes by itself when a server is there already (one an earlier
+  // launcher shipped is taken over when the game starts). Cancel goes back
+  // home and adds nothing.
   let { onDone, onCancel }: { onDone: () => void; onCancel: () => void } = $props();
 
-  const TITLES = ["Find your game", "Check the files", "Make your driver", "Ready to play"];
+  const TITLES = [
+    "Get the server",
+    "Find your game",
+    "Check the files",
+    "Make your driver",
+    "Ready to play",
+  ];
+  const [SERVER, FIND, CHECK, DRIVER, READY] = [0, 1, 2, 3, 4];
   const STEPS = TITLES.length;
-  let step = $state(0);
+  let step = $state(SERVER);
   let gameDir = $state(session.settings.game_dir ?? "");
   let detected = $state<string[]>([]);
   let name = $state(session.settings.player_name ?? "Driver");
@@ -60,13 +73,39 @@
   let skippedGame = $state(false);
   $effect(() => {
     const folder = inFolder;
-    if (!folder || skippedGame || step !== 0) return;
+    if (!folder || skippedGame || step !== FIND) return;
     skippedGame = true;
     untrack(() => {
       gameDir = folder;
-      step = 1;
+      step = CHECK;
       void runCheck();
     });
+  });
+
+  // The server: there already, the step passes; else it is looked for and
+  // downloaded at once, and the step passes once it is in use.
+  let server = $derived(components.state(ID, "server"));
+  let fetching = $state(false);
+  async function getServer() {
+    if (fetching) return;
+    fetching = true;
+    try {
+      await components.check(ID, "server", true);
+      if (components.state(ID, "server").latest) await components.update(ID, "server");
+    } finally {
+      fetching = false;
+    }
+  }
+  let asked = false;
+  $effect(() => {
+    if (step !== SERVER || !session.loaded) return;
+    if (session.serverReady) {
+      untrack(() => (step = FIND));
+      return;
+    }
+    if (asked || !(inTauri || sampleMode)) return;
+    asked = true;
+    untrack(() => void getServer());
   });
 
   $effect(() => {
@@ -106,9 +145,9 @@
   }
 
   async function next() {
-    if (step === 0) {
+    if (step === FIND) {
       await session.save({ game_dir: gameDir || null });
-      step = 1;
+      step = CHECK;
       await runCheck();
       return;
     }
@@ -125,7 +164,7 @@
       }
       library.markAdded(ID);
       await gameIcon.load();
-      step = STEPS - 1;
+      step = READY;
     } catch (e) {
       saveError = String(e instanceof Error ? e.message : e);
     } finally {
@@ -133,14 +172,16 @@
     }
   }
 
-  let canGoBack = $derived(step > 0 && step < STEPS - 1 && !(step === 1 && inFolder !== null));
+  let canGoBack = $derived(step > FIND && step < READY && !(step === CHECK && inFolder !== null));
 
   let canNext = $derived(
-    step === 0
-      ? gameDir.trim().length > 0 && session.serverReady
-      : step === 1
-        ? preflight !== null
-        : name.trim().length > 0,
+    step === SERVER
+      ? session.serverReady
+      : step === FIND
+        ? gameDir.trim().length > 0 && session.serverReady
+        : step === CHECK
+          ? preflight !== null
+          : name.trim().length > 0,
   );
 
   let icon = $derived(gameIcon.url);
@@ -167,6 +208,7 @@
   }
 
   const LEADS = [
+    "Your own server runs the game's online world on this PC. It is downloaded once, checked against its publisher's signature, and kept in the launcher's folder.",
     "",
     "Making sure the game is the supported build. Nothing is changed by this check.",
     "This is you on your own server. You can change the picture later.",
@@ -214,14 +256,39 @@
       <section class="info ps-enter ps-compact" aria-labelledby="step-title">
         <h1 id="step-title">{TITLES[step]}</h1>
         <p class="lead">
-          {#if step === 0}
+          {#if step === FIND}
             {found ? `We found your ${NAME} install.` : `Point Afterhours at your ${NAME} install.`}
           {:else}
             {LEADS[step]}
           {/if}
         </p>
         <div class="body">
-          {#if step === 0}
+          {#if step === SERVER}
+            {#if server.phase === "downloading" || server.phase === "installing"}
+              <InfoRow
+                label={server.phase === "installing" ? "Installing" : "Downloading"}
+                value="Server {server.latest?.tag ?? ''}{progressText(server.progress)
+                  ? ` · ${progressText(server.progress)}`
+                  : ''}"
+              />
+              <div class="bar-row">
+                <Bar
+                  value={server.phase === "installing" ? 1 : fraction(server.progress)}
+                  label="Server download"
+                />
+              </div>
+            {:else if server.phase === "error" || server.phase === "waiting"}
+              <Notice kind="warn">{server.message}</Notice>
+              <Row label="Try Again" onclick={() => void getServer()} />
+            {:else if session.serverReady}
+              <InfoRow label="Server" value={session.serverInUse ?? "Ready"} />
+            {:else if !inTauri && !sampleMode}
+              <Notice>The server is downloaded in the launcher's own window.</Notice>
+            {:else}
+              <Notice>Looking for the latest server…</Notice>
+              <div class="bar"><div class="fill indeterminate"></div></div>
+            {/if}
+          {:else if step === FIND}
             {#if found}
               <InfoRow label="Found in the Usual Place" value={gameDir} mono stack />
               <Row
@@ -243,13 +310,7 @@
                 placeholder="F:\EA Games\Need for Speed"
               />
             {/if}
-            {#if session.loaded && inTauri && !session.serverReady}
-              <Notice kind="warn"
-                >The bundled server is missing: {session.info?.server.error ??
-                  "reinstall the launcher"}</Notice
-              >
-            {/if}
-          {:else if step === 1}
+          {:else if step === CHECK}
             {#if inFolder}
               <InfoRow label="Using the Game in This Folder" value={inFolder} mono stack />
             {/if}
@@ -273,7 +334,7 @@
                 </InfoRow>
               {/each}
             {/if}
-          {:else if step === 2}
+          {:else if step === DRIVER}
             <div class="picture">
               <Avatar {name} color={avatar} size={72} />
               <ColorPicker
@@ -302,9 +363,9 @@
           {/if}
         </div>
         <div class="buttons">
-          {#if step < 2}
+          {#if step < DRIVER}
             <Button label="Next" wide primary disabled={!canNext || checking} onclick={next} />
-          {:else if step === 2}
+          {:else if step === DRIVER}
             <Button
               label="Add the Game"
               wide
@@ -328,6 +389,9 @@
 </div>
 
 <style>
+  .bar-row {
+    padding: 4px 0 8px;
+  }
   .setup {
     position: relative;
     flex: 1 1 auto;

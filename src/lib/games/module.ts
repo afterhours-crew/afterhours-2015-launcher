@@ -68,10 +68,8 @@ export interface ComponentRelease {
 
 /** What a look for a component's updates found. */
 export interface ComponentCheck {
-  /** The version in use. */
-  in_use: string;
-  /** The version the launcher was built with. */
-  bundled: string;
+  /** The version in use; `null` while it is not installed. */
+  in_use: string | null;
   /** It has a key in games/games.json, so it can update on its own. */
   updatable: boolean;
   /** The latest release, when it is newer than the one in use. */
@@ -97,7 +95,7 @@ export interface GameComponent {
   ) => Promise<void>;
   /** Use the downloaded release `tag` from now on. */
   activate?: (tag: string) => Promise<void>;
-  /** Go back to the version the launcher was built with. */
+  /** Go back to the version in use before the last switch. */
   revert?: () => Promise<void>;
 }
 

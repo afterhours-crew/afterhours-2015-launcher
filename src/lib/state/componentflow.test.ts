@@ -74,6 +74,18 @@ describe("a component's own update", () => {
     expect(shown.at(-1)).toBe(end);
   });
 
+  it("installs the first release with no saves to copy, and says when it is missing", async () => {
+    const { steps, calls, shown } = update({ from: null });
+    const end = await runUpdate(steps);
+    expect(calls).toEqual(["download", "prepare", "activate", "settle"]);
+    expect(shown[0]).toMatchObject({ phase: "downloading", missing: true });
+    expect(end).toMatchObject({ phase: "done", missing: false });
+    const broken = update({ from: null, settle: async () => "It does not start." });
+    const failed = await runUpdate(broken.steps);
+    expect(failed.message).toContain("Nothing is installed.");
+    expect(failed.missing).toBe(true);
+  });
+
   it("waits with its download kept while a game runs, and does not download again", async () => {
     const closed: Gate = { allowed: false, reason: "in-game", message: "A game is running." };
     const first = update({ prepare: async () => closed });

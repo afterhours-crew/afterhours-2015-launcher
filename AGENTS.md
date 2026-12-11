@@ -2,9 +2,10 @@
 
 This repository is the graphical launcher for Afterhours 2015. The server,
 the command-line launcher and every safety rule about the game live in
-`afterhours-crew/afterhours-2015`; this app bundles that repository's
-`Afterhours.exe` at the exact release pinned in `games/nfs16/server-pin.json`, drives its
-command line and renders what it reports. Do not reimplement path checks,
+`afterhours-crew/afterhours-2015`; a game's setup in this app downloads that
+repository's signed server release (its types follow the release pinned in
+`games/nfs16/server-pin.json`), drives its command line and renders what it
+reports. Do not reimplement path checks,
 digests, process ownership or routing here. Read `docs/ROADMAP.md` for the
 plan and the updater rules.
 

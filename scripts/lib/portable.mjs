@@ -1,14 +1,14 @@
 // The no-install ZIP: what it contains and where each file comes from.
 // Pure, so the layout is tested; scripts/portable-zip.mjs copies and zips.
 //
-// The files sit as the installer places them: the launcher at the top and
-// each game's server in the game's own folder (games/<id>/server), so the
-// launcher finds its games' servers and, unzipped into a game folder, finds
-// that game there too. `portable.txt` marks the copy as not installed
+// The files sit as the installer places them: the launcher at the top. No
+// game's server ships with it: a game's setup downloads its server into the
+// launcher's folder. Unzipped into a game folder, it finds that game there.
+// `portable.txt` marks the copy as not installed
 // (src-tauri/src/info.rs): it then offers each update's download page
 // instead of installing it.
 import { join } from "node:path";
-import { placedPath, serverFile } from "./games.mjs";
+import { serverFile } from "./games.mjs";
 
 /** The launcher's name inside the ZIP. */
 export const LAUNCHER_NAME = "Afterhours2015Launcher.exe";
@@ -36,21 +36,12 @@ export function serverLayout({ id, server, sha256, from }) {
 
 /**
  * Every file in the ZIP: `to` inside the ZIP, `from` in the checkout.
- * `exe` is the release build of the launcher; `games` are the listed games
- * that bundle a server, each with its `pin`.
+ * `exe` is the release build of the launcher.
  */
-export function portableLayout({ root, exe, games }) {
+export function portableLayout({ root, exe }) {
   return [
     { from: exe, to: LAUNCHER_NAME },
     { from: join(root, "packaging", MARKER_NAME), to: MARKER_NAME },
     { from: join(root, "LICENSE"), to: "LICENSE" },
-    ...games.flatMap((game) =>
-      serverLayout({
-        id: game.id,
-        server: game.server,
-        sha256: game.pin.executable_sha256,
-        from: (name) => placedPath(root, game.id, name),
-      }),
-    ),
   ];
 }

@@ -9,9 +9,9 @@ itself from this repository's GitHub releases. Nothing about the game, the
 server or the safety rules lives here; this app is the Play button in front of
 them.
 
-**Preview stage.** The shell, the bundled server, the installer, the updater,
+**Preview stage.** The shell, the server download, the installer, the updater,
 the release workflows and the screens are in place. Each screen reads the
-bundled server through its JSON commands; what that server does not report
+game's server through its JSON commands; what that server does not report
 yet stays in view, marked "Coming in a future update" the same way on every
 screen (design/README.md).
 The pinned server, afterhours-2015 v0.4.1, reports every capability the
@@ -76,13 +76,15 @@ your Windows username. The native dialog uses the existing MIT-licensed `rfd`
    log that keeps arriving. On the Map, sample cars lap a block of a made-up
    map four times a second; `&nomapfeed` is a server without `map-feed`.
 
-   `pnpm sidecar` downloads the server release pinned in `games/nfs16/server-pin.json`,
-   checks its SHA-256 and stages `Afterhours2015Server-<target>.exe` in
-   `src-tauri/binaries/`.
-   Windows builds refuse to compile without it. To run another server build
-   while developing, set `AFTERHOURS_EXE` to it; release builds ignore that
-   variable. On Linux and macOS there is no bundled server, so development
-   builds always need `AFTERHOURS_EXE`.
+   The launcher ships no server: a game's setup downloads the latest signed
+   release of its server into the launcher's folder (`src-tauri/src/components.rs`),
+   and a server an earlier launcher shipped beside itself is taken over into
+   that folder on the first start. `pnpm sidecar` downloads the release
+   pinned in `games/nfs16/server-pin.json`, which the window's types and the
+   contract check (`pnpm contract`) are made from; no build needs it. To run
+   another server build while developing, set `AFTERHOURS_EXE` to it; release
+   builds ignore that variable. The published server is a Windows program, so
+   development builds on Linux and macOS always need `AFTERHOURS_EXE`.
 
    `AFTERHOURS_EXE` must name a single-executable `Afterhours` build: in an
    afterhours-2015 checkout, `cargo build -p nfs-afterhours-bundle` writes it
@@ -113,13 +115,12 @@ your Windows username. The native dialog uses the existing MIT-licensed `rfd`
 ### Without installing
 
 Each release also has `Afterhours_<version>_x64-portable.zip`:
-`Afterhours2015Launcher.exe`, the pinned `Afterhours2015Server.exe` beside it, the
-licences and `portable.txt`. Its marker tells the launcher it was not
+`Afterhours2015Launcher.exe`, the licence and `portable.txt`; a game's setup
+downloads its server. Its marker tells the launcher it was not
 installed (`src-tauri/src/info.rs`). That copy still checks for updates,
 but cannot install them: it offers Ask me and Off, and **Download** opens the
-new version's release page, after copying the saves when the bundled server
-changes. `node scripts/portable-zip.mjs --exe <launcher.exe> --out <folder>`
-builds it from a release build, on Windows, after `pnpm sidecar`. The
+new version's release page. `node scripts/portable-zip.mjs --exe <launcher.exe> --out <folder>`
+builds it from a release build, on Windows. The
 preview shows that copy with `?sample&noinstall`.
 
 ### A copy in the game folder
@@ -338,9 +339,9 @@ or its end clears them. The Layers panel switches each kind on or off.
 
 The updater (`tauri-plugin-updater`) checks this repository's
 `releases/latest/download/latest.json`. Its decisions are pure functions in
-`src/lib/state/updates.ts`: never install while any session runs, copy the
-saves before an update that changes the bundled server, never offer a
-downgrade, and stay quiet offline. The rules are in
+`src/lib/state/updates.ts`: never install while any session runs, never
+offer a downgrade, and stay quiet offline. A launcher update never changes a
+game's server, which updates on its own (docs/GAME-MODULES.md). The rules are in
 [docs/ROADMAP.md](docs/ROADMAP.md#updater-rules).
 
 World's traffic and rivals are the server's `settings --json`
@@ -466,8 +467,8 @@ the release pin. These checks do not establish game or physical-controller accep
 
 ## License
 
-[MPL-2.0](LICENSE). The bundled server is MPL-2.0 too; its license and
-third-party notices are installed beside it in `games/nfs16/server/`. Font:
+[MPL-2.0](LICENSE). The server a game's setup downloads is MPL-2.0 too; its
+license and third-party notices are kept beside it in the launcher's folder. Font:
 DM Sans (`@fontsource/dm-sans` 5.3.0) under the SIL Open Font License 1.1,
 vendored through fontsource. Icons: [Tabler Icons](https://tabler.io/icons)
 (`@tabler/icons-svelte` 3.49.0, MIT), compiled into the app, so they work

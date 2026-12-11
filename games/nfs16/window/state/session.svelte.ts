@@ -80,14 +80,14 @@ export class Session {
     return this.info?.server.path != null;
   }
 
-  /** Tag of the server this launcher bundles, from server-pin.json. */
+  /** Tag of the server release this launcher is built against (server-pin.json). */
   get serverTag(): string | null {
     return this.info?.server.pinned_tag ?? null;
   }
 
-  /** Tag of the server in use: a newer download's, else the bundled one. */
+  /** Tag of the server in use; `null` while none is installed. */
   get serverInUse(): string | null {
-    return this.info?.server.in_use_tag ?? this.serverTag;
+    return this.info ? this.info.server.in_use_tag : null;
   }
 
   /**

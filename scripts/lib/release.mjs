@@ -105,6 +105,9 @@ export function annotateManifest(manifest, { version, repository, games }) {
     linked[name] = { ...entry, url };
   }
   if (problems.length > 0) throw new Error(problems.join("\n"));
+  // Launchers before 0.6 offer an update only when it names the server it
+  // bundles; newer ones ship none and read it only as the server the
+  // release was built against.
   const server = (pin) => ({
     repository: pin.repository,
     tag: pin.tag,

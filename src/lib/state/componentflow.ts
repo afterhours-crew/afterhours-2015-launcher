@@ -26,6 +26,8 @@ export interface ComponentState {
   message: string | null;
   /** The release is downloaded and checked; only the switch is left. */
   downloaded: boolean;
+  /** Nothing is installed yet: the release on offer is the first. */
+  missing: boolean;
 }
 
 export const IDLE: ComponentState = {
@@ -34,6 +36,7 @@ export const IDLE: ComponentState = {
   progress: null,
   message: null,
   downloaded: false,
+  missing: false,
 };
 
 function text(e: unknown): string {
@@ -41,9 +44,9 @@ function text(e: unknown): string {
 }
 
 export interface UpdateSteps {
-  /** The release to install, and the version it replaces. */
+  /** The release to install, and the version it replaces (`null` for none). */
   release: ComponentRelease;
-  from: string;
+  from: string | null;
   /** Already downloaded and checked by an earlier try that had to wait. */
   downloaded: boolean;
   download: (onProgress: (downloaded: number, total: number | null) => void) => Promise<void>;
@@ -62,7 +65,7 @@ export interface UpdateSteps {
 export async function runUpdate(steps: UpdateSteps): Promise<ComponentState> {
   const { release } = steps;
   const at = (patch: Partial<ComponentState>): ComponentState => {
-    const state = { ...IDLE, latest: release, ...patch };
+    const state = { ...IDLE, latest: release, missing: steps.from === null, ...patch };
     steps.report(state);
     return state;
   };
@@ -94,7 +97,8 @@ export async function runUpdate(steps: UpdateSteps): Promise<ComponentState> {
   }
 
   try {
-    await steps.backup(steps.from, release.tag);
+    // Nothing was installed: there is nothing of its to copy saves for.
+    if (steps.from !== null) await steps.backup(steps.from, release.tag);
   } catch (e) {
     // What `prepare` stopped starts again; the download is kept.
     await steps.settle().catch(() => null);
@@ -118,14 +122,16 @@ export async function runUpdate(steps: UpdateSteps): Promise<ComponentState> {
   } catch (e) {
     problem = text(e);
   }
-  if (problem === null) return at({ phase: "done" });
+  if (problem === null) return at({ phase: "done", missing: false });
 
   // It does not work: back to the one that did.
-  let back = "The version from before is in use again.";
+  let back =
+    steps.from === null ? "Nothing is installed." : "The version from before is in use again.";
   try {
     await steps.revert();
     const still = await steps.settle();
-    if (still !== null) back = `Going back did not help either: ${still}`;
+    // With nothing before it, there is nothing that worked to go back to.
+    if (still !== null && steps.from !== null) back = `Going back did not help either: ${still}`;
   } catch (e) {
     back = `Going back failed: ${text(e)}`;
   }

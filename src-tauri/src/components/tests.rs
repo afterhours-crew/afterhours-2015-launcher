@@ -244,7 +244,6 @@ fn component(host: &Host, public_key: Option<&'static str>) -> Component {
         executable: "Racer.exe",
         file: "RacerServer.exe",
         notices: vec!["LICENSE", BUILD_INFO],
-        bundled_tag: "v0.5.0",
     }
 }
 
@@ -388,15 +387,12 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     let program = b"the v0.5.1 program".repeat(900);
     host.publish(&signer, "v0.5.1", &archive("v0.5.1", &program));
 
-    // Before anything: the bundled copy is in use.
-    assert_eq!(in_use(&component, &store), "v0.5.0");
+    // Before anything: nothing is installed, and any release is offered.
+    assert_eq!(in_use(&component, &store), None);
     assert_eq!(active(&component, &store), None);
 
     let found = check(&component, &store).await.unwrap();
-    assert_eq!(
-        (found.in_use.as_str(), found.bundled.as_str()),
-        ("v0.5.0", "v0.5.0")
-    );
+    assert_eq!(found.in_use, None);
     assert!(found.updatable);
     let latest = found.latest.unwrap();
     assert_eq!(latest.tag, "v0.5.1");
@@ -424,7 +420,7 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     assert!(seen.windows(2).all(|pair| pair[0].0 <= pair[1].0));
 
     // Downloaded is not yet used.
-    assert_eq!(in_use(&component, &store), "v0.5.0");
+    assert_eq!(in_use(&component, &store), None);
     let dir = store.join("v0.5.1");
     assert_eq!(std::fs::read(dir.join("RacerServer.exe")).unwrap(), program);
     assert_eq!(std::fs::read(dir.join("LICENSE")).unwrap(), b"MIT");
@@ -439,28 +435,21 @@ async fn a_signed_newer_release_is_found_downloaded_and_used_and_can_be_left_aga
     let now = active(&component, &store).unwrap();
     assert_eq!(now.tag, "v0.5.1");
     assert_eq!(now.path, dir.join("RacerServer.exe"));
-    assert_eq!(in_use(&component, &store), "v0.5.1");
+    assert_eq!(in_use(&component, &store).as_deref(), Some("v0.5.1"));
     // Nothing newer than what is in use now.
     assert_eq!(check(&component, &store).await.unwrap().latest, None);
-
-    // A launcher that bundles something newer wins by itself.
-    let newer_launcher = Component {
-        bundled_tag: "v0.6.0",
-        ..component.clone()
-    };
-    assert_eq!(active(&newer_launcher, &store), None);
-    assert_eq!(in_use(&newer_launcher, &store), "v0.6.0");
 
     // A program changed on disk is not used.
     std::fs::write(dir.join("RacerServer.exe"), b"something else").unwrap();
     assert_eq!(active(&component, &store), None);
-    assert_eq!(in_use(&component, &store), "v0.5.0");
+    assert_eq!(in_use(&component, &store), None);
     std::fs::write(dir.join("RacerServer.exe"), &program).unwrap();
     assert!(active(&component, &store).is_some());
 
-    revert(&store).unwrap();
-    assert_eq!(in_use(&component, &store), "v0.5.0");
-    revert(&store).unwrap();
+    // Nothing was in use before: going back leaves nothing in use.
+    revert(&component, &store).unwrap();
+    assert_eq!(in_use(&component, &store), None);
+    revert(&component, &store).unwrap();
     std::fs::remove_dir_all(store).unwrap();
 }
 
@@ -470,24 +459,112 @@ async fn a_newer_download_replaces_the_earlier_one() {
     let host = Host::start();
     let component = component(&host, Some(signer.public_key()));
     let store = scratch("replace");
-    for tag in ["v0.5.1", "v0.5.2"] {
+    for tag in ["v0.5.1", "v0.5.2", "v0.5.3"] {
         host.publish(&signer, tag, &archive(tag, tag.as_bytes()));
         download(&component, tag, &store, |_, _| {}).await.unwrap();
         activate(&component, &store, tag).unwrap();
-        assert_eq!(in_use(&component, &store), tag);
+        assert_eq!(in_use(&component, &store).as_deref(), Some(tag));
     }
+    // The one in use before is kept to go back to; older ones go.
     assert!(
         !store.join("v0.5.1").exists(),
-        "the earlier download is removed"
+        "the oldest download is removed"
     );
+    assert!(store.join("v0.5.2").is_dir());
     // An older or equal release is never downloaded over a newer one.
-    host.publish(&signer, "v0.5.1", &archive("v0.5.1", b"v0.5.1"));
-    let refused = download(&component, "v0.5.1", &store, |_, _| {}).await;
+    host.publish(&signer, "v0.5.2", &archive("v0.5.2", b"v0.5.2"));
+    let refused = download(&component, "v0.5.2", &store, |_, _| {}).await;
     assert!(refused.unwrap_err().contains("not newer"));
     // Activating what is not there changes nothing.
-    assert!(activate(&component, &store, "v0.5.3").is_err());
-    assert_eq!(in_use(&component, &store), "v0.5.2");
+    assert!(activate(&component, &store, "v0.5.4").is_err());
+    assert_eq!(in_use(&component, &store).as_deref(), Some("v0.5.3"));
+    // Going back: to the one before, once; then nothing is in use.
+    revert(&component, &store).unwrap();
+    assert_eq!(in_use(&component, &store).as_deref(), Some("v0.5.2"));
+    revert(&component, &store).unwrap();
+    assert_eq!(in_use(&component, &store), None);
     std::fs::remove_dir_all(store).unwrap();
+}
+
+#[test]
+fn a_copy_an_earlier_launcher_shipped_is_taken_over() {
+    let host_less = Component {
+        game: "racer",
+        id: "server",
+        releases: "https://example.org/racer/releases/latest",
+        public_key: None,
+        asset: ASSET,
+        executable: "Racer.exe",
+        file: "RacerServer.exe",
+        notices: vec!["LICENSE", BUILD_INFO],
+    };
+    let root = scratch("adopt");
+    let old = root.join("launcher");
+    let notices = old.join("racer-server");
+    std::fs::create_dir_all(&notices).unwrap();
+    let program = b"the v0.5.0 program".to_vec();
+    std::fs::write(old.join("Racer.exe"), &program).unwrap();
+    std::fs::write(notices.join("LICENSE"), b"MIT").unwrap();
+    let info = |tag: &str, bytes: &[u8]| {
+        serde_json::to_vec(&serde_json::json!({
+            "release": tag, "executable_sha256": sha256(bytes), "dirty_source": false,
+        }))
+        .unwrap()
+    };
+    std::fs::write(notices.join(BUILD_INFO), info("v0.5.0", &program)).unwrap();
+    let store = root.join("store");
+    let dirs = [old.clone(), notices.clone()];
+
+    // Its own build record says which release it is.
+    let tag = adopt(&host_less, &store, &old.join("Racer.exe"), &dirs, None).unwrap();
+    assert_eq!(tag, "v0.5.0");
+    let now = active(&host_less, &store).unwrap();
+    assert_eq!(std::fs::read(&now.path).unwrap(), program);
+    assert_eq!(std::fs::read(store.join("v0.5.0/LICENSE")).unwrap(), b"MIT");
+    assert!(old.join("Racer.exe").is_file(), "the original is left");
+    // Again: nothing changes.
+    assert_eq!(
+        adopt(&host_less, &store, &old.join("Racer.exe"), &dirs, None).unwrap(),
+        "v0.5.0"
+    );
+
+    // A newer release in use stays.
+    let newer = b"the v0.6.0 program".to_vec();
+    std::fs::write(old.join("Newer.exe"), &newer).unwrap();
+    let only = [old.clone()];
+    adopt(
+        &host_less,
+        &store,
+        &old.join("Newer.exe"),
+        &only,
+        Some(("v0.6.0", &sha256(&newer))),
+    )
+    .unwrap();
+    assert_eq!(in_use(&host_less, &store).as_deref(), Some("v0.6.0"));
+    assert_eq!(
+        adopt(&host_less, &store, &old.join("Racer.exe"), &dirs, None).unwrap(),
+        "v0.6.0"
+    );
+    assert_eq!(in_use(&host_less, &store).as_deref(), Some("v0.6.0"));
+
+    // Without a record, only the known release's very program is taken.
+    let fresh = root.join("fresh");
+    assert!(adopt(&host_less, &fresh, &old.join("Racer.exe"), &only, None).is_err());
+    assert!(
+        adopt(
+            &host_less,
+            &fresh,
+            &old.join("Racer.exe"),
+            &only,
+            Some(("v0.5.0", &"0".repeat(64)))
+        )
+        .is_err()
+    );
+    // A record of another program is refused.
+    std::fs::write(notices.join(BUILD_INFO), info("v0.5.0", b"another")).unwrap();
+    assert!(adopt(&host_less, &fresh, &old.join("Racer.exe"), &dirs, None).is_err());
+    assert_eq!(in_use(&host_less, &fresh), None);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -633,7 +710,7 @@ async fn a_release_that_fails_any_check_changes_nothing() {
             "{name}: nothing is unpacked"
         );
         assert!(activate(&component, &store, "v0.5.1").is_err(), "{name}");
-        assert_eq!(in_use(&component, &store), "v0.5.0", "{name}");
+        assert_eq!(in_use(&component, &store), None, "{name}");
         let left: Vec<_> = std::fs::read_dir(&store)
             .map(|dir| dir.flatten().map(|e| e.file_name()).collect())
             .unwrap_or_default();
@@ -675,6 +752,21 @@ async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
         assert_eq!(found.url.is_some(), kept, "{page}");
     }
 
+    // With nothing installed, any release is offered.
+    latest(serde_json::json!({"tag_name": "v0.4.0"}));
+    let first = check(&component, &store).await.unwrap().latest.unwrap();
+    assert_eq!(first.tag, "v0.4.0");
+    // Once v0.5.0 is in use, only newer ones are.
+    let program = store.with_extension("program");
+    std::fs::write(&program, b"v0.5.0").unwrap();
+    adopt(
+        &component,
+        &store,
+        &program,
+        &[],
+        Some(("v0.5.0", &sha256(b"v0.5.0"))),
+    )
+    .unwrap();
     for patch in [
         serde_json::json!({"draft": true}),
         serde_json::json!({"prerelease": true}),
@@ -693,4 +785,6 @@ async fn drafts_prereleases_older_releases_and_a_silent_host_offer_nothing() {
     assert!(check(&component, &store).await.is_err());
     host.files.lock().unwrap().clear();
     assert!(check(&component, &store).await.unwrap_err().contains("404"));
+    let _ = std::fs::remove_file(program);
+    let _ = std::fs::remove_dir_all(store);
 }

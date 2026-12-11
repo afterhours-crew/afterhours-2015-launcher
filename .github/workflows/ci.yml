@@ -77,10 +77,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # build.rs refuses a Windows build without the pinned, verified server.
-      - name: Bundled server
-        if: runner.os == 'Windows'
-        run: pnpm sidecar
       # The Tauri context macro embeds the built frontend, so build it first.
       - run: pnpm build
       - run: cargo fmt --check
@@ -126,7 +122,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm sidecar
       # No updater artifacts: those need the signing key, which only the
       # release workflow has. Neither is Authenticode-signed.
       - name: Build the NSIS installer

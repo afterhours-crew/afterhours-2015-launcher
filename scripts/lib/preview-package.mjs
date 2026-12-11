@@ -26,17 +26,15 @@ export function validatePreviewServer(info, bytes, repository) {
 }
 
 /**
- * The bundle configuration that takes game `id`'s server files from
- * `input` (the candidate, under the names the game gives them) in place of
- * the pinned ones.
+ * The bundle configuration that ships game `id`'s candidate server from
+ * `input` (under the names the game gives them) in the game's folder beside
+ * the launcher. The launcher itself ships no server; on its first start it
+ * takes this one over into its own folder, as it would one an earlier
+ * launcher shipped (games/nfs16/backend/server.rs).
  */
 export function previewBundleConfig(input, id, server) {
-  // Merge-patch removes the production paths of this game. Its release pin
-  // and verified server remain intact; this explicit preview names its own
-  // files.
   const resources = {};
   for (const name of [server.file, ...server.notices]) {
-    resources[`binaries/${serverFile(id, name)}`] = null;
     resources[`${input}/${name}`] = serverFile(id, name);
   }
   return { bundle: { resources } };

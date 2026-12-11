@@ -179,7 +179,7 @@ export interface ServerInfo {
   repository: string;
   pinned_tag: string;
   /** The version in use: a newer download's, else the pinned one. */
-  in_use_tag: string;
+  in_use_tag: string | null;
   pinned_sha256: string;
   override_allowed: boolean;
   path: string | null;

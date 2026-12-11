@@ -214,14 +214,14 @@ pub fn component_activate(state: State<'_, super::AppState>, tag: String) -> Res
     crate::components::activate(&server::component(), server_store()?, &tag)
 }
 
-/// Go back to the server the launcher was built with. Refused while a
+/// Go back to the server in use before the last switch. Refused while a
 /// session runs.
 #[tauri::command]
 pub fn component_revert(state: State<'_, super::AppState>) -> Result<(), String> {
     if state.window_session_runs() {
         return Err("A session is running. The server is replaced once it has stopped.".into());
     }
-    crate::components::revert(server_store()?)
+    crate::components::revert(&server::component(), server_store()?)
 }
 
 #[cfg(test)]

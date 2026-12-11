@@ -224,22 +224,15 @@ describe("what is derived from the list", () => {
     expect(capability([racer]).windows).toEqual(["main"]);
   });
 
-  it("ships each game's server files from where they are placed to the game's folder", () => {
+  it("ships no game's server, and drops what earlier versions shipped", () => {
     const current = {
       mainBinaryName: "Launcher",
       bundle: { targets: ["nsis"], externalBin: ["binaries/Old"], resources: { old: "old" } },
     };
     expect(windowsConf(current, [racer, kart])).toEqual({
       mainBinaryName: "Launcher",
-      bundle: {
-        targets: ["nsis"],
-        resources: {
-          "binaries/games/racer/server/RacerServer.exe": "games/racer/server/RacerServer.exe",
-          "binaries/games/racer/server/LICENSE": "games/racer/server/LICENSE",
-        },
-      },
+      bundle: { targets: ["nsis"] },
     });
-    expect(windowsConf(current, []).bundle.resources).toEqual({});
   });
 });
 
@@ -275,7 +268,7 @@ describe("this checkout", () => {
       for (const text of Object.values(files)) {
         for (const game of readGames(root)) expect(text).not.toContain(game.id);
       }
-      expect(JSON.parse(files[DERIVED.windows]).bundle.resources).toEqual({});
+      expect(JSON.parse(files[DERIVED.windows]).bundle.resources).toBeUndefined();
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }

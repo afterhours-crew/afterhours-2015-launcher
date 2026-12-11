@@ -317,20 +317,14 @@ export function capability(games) {
 }
 
 /**
- * src-tauri/tauri.windows.conf.json with each game's server files as
- * resources: from where `pnpm sidecar` places them to the game's folder
- * beside the launcher. The rest of the file is kept.
+ * src-tauri/tauri.windows.conf.json: the Windows build's settings, with no
+ * game's server among its files. The rest of the file is kept.
  */
-export function windowsConf(current, games) {
-  const resources = {};
-  for (const { id, server } of games) {
-    if (!server) continue;
-    for (const name of [server.file, ...server.notices]) {
-      resources[`binaries/${serverFile(id, name)}`] = serverFile(id, name);
-    }
-  }
+export function windowsConf(current, _games) {
+  // No game's server ships with the launcher any more: a game's setup
+  // downloads it. What earlier versions shipped is left out.
   const { externalBin: _beside, resources: _old, ...bundle } = current.bundle ?? {};
-  return { ...current, bundle: { ...bundle, resources } };
+  return { ...current, bundle };
 }
 
 /** The derived files, by path from the repository root, for `games`. */

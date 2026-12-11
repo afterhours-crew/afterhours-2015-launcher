@@ -1,10 +1,11 @@
 # Contributing
 
 The launcher is a Tauri 2 desktop app: Rust in `src-tauri/`, Svelte 5 with
-Vite and TypeScript in `src/`. It runs sessions through the bundled `Afterhours2015Server.exe`
+Vite and TypeScript in `src/`. It runs sessions through `Afterhours2015Server.exe`,
 published by the [afterhours-2015](https://github.com/afterhours-crew/afterhours-2015)
-repository, bundled at the release pinned in `games/nfs16/server-pin.json`, and never
-touches the game or server itself.
+repository and downloaded by a game's setup (its types follow the release
+pinned in `games/nfs16/server-pin.json`), and never touches the game or server
+itself.
 
 ## Setup
 
@@ -66,8 +67,8 @@ MPL-2.0 for this repository. Dependencies: Tauri and its plugins (dialog,
 opener, process, updater, window-state; MIT or Apache-2.0), `sha2` (MIT or Apache-2.0),
 Svelte and Vite (MIT), `@tabler/icons-svelte` (MIT), the DM Sans font through
 fontsource (SIL OFL 1.1), and for tooling only `json-schema-to-typescript`,
-`ajv` and `fflate` (MIT). The bundled server is MPL-2.0 and ships with
-its own `LICENSE` and `THIRD-PARTY-NOTICES.txt`. Review a new dependency's
+`ajv` and `fflate` (MIT). The server a game's setup downloads is MPL-2.0 and
+comes with its own `LICENSE` and `THIRD-PARTY-NOTICES.txt`. Review a new dependency's
 license before adding it.
 
 Discord presence uses `discord-presence` 3.2.0 and Tokio 1.53.3 (MIT).
