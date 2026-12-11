@@ -1,26 +1,33 @@
-# Afterhours 2015 launcher
+# Afterhours Launcher
 
-The graphical launcher for [Afterhours 2015](https://github.com/afterhours-crew/afterhours-2015),
-the community server for Need for Speed (2015). It is a Tauri 2 desktop app
-with a Svelte frontend. It installs with its own copy of the server, the
-single `Afterhours.exe` from an exact afterhours-2015 release, packaged as
-`Afterhours2015Server.exe` without changing its bytes. The launcher updates
-itself from this repository's GitHub releases. Nothing about the game, the
-server or the safety rules lives here; this app is the Play button in front of
-them.
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/cNsahbpun8)
+[![Patreon](https://img.shields.io/badge/Patreon-support%20the%20project-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/cw/AfterhoursCrew)
 
-**Preview stage.** The shell, the server download, the installer, the updater,
-the release workflows and the screens are in place. Each screen reads the
-game's server through its JSON commands; what that server does not report
-yet stays in view, marked "Coming in a future update" the same way on every
-screen (design/README.md).
-The pinned server, afterhours-2015 v0.4.1, reports every capability the
-screens use (`profile`, `sessions`, `events`, `play`, `car-images`,
-`world-settings`) except `map-images`, which the Map screen needs, and
-`map-feed`, the live positions for its markers; the next server release
-brings both. Cops and driver edits wait for server work.
-Releases are published on this repository's Releases page. See
-[docs/ROADMAP.md](docs/ROADMAP.md).
+A launcher for recomped and preserved games and the custom servers that bring
+them back, with one experience for players across all of them: a
+console-style home, a hub for each game, mods, downloads and settings that
+work the same way for every game.
+
+Each game is a module of its own (docs/GAME-MODULES.md). The launcher
+installs what a game needs, such as its server, from the game's own signed
+releases, keeps it up to date, and lets players see and manage it in one
+place. The first game is Need for Speed (2015), with the
+[Afterhours 2015](https://github.com/afterhours-crew/afterhours-2015)
+community server; more are coming.
+
+**Want your game in the launcher?** Get in touch on
+[Discord](https://discord.gg/cNsahbpun8).
+
+It is a Tauri 2 desktop app with a Svelte frontend, and updates itself from
+this repository's GitHub releases. Nothing about a game, its server or its
+safety rules lives here; this app is the Play button in front of them.
+
+**Preview stage.** The shell, the component downloads, the installer, the
+updater, the release workflows and Need for Speed's screens are in place.
+Each screen reads the game's server through its JSON commands; what a server
+does not report yet stays in view, marked "Coming in a future update" the
+same way on every screen (design/README.md). Releases are published on this
+repository's Releases page. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Isolated prologue installer preview
 
@@ -366,9 +373,9 @@ The types for the server's JSON are generated from the JSON Schemas in
 `games/nfs16/schemas/` (`pnpm types`), and CI runs the pinned executable's JSON commands
 against those schemas (`pnpm contract`).
 
-**Support the project** (Settings → Support the project; `src/lib/state/support.ts`).
-One link for now, Patreon (monthly), with Open, which goes to the system
-browser through the opener plugin (its host is in
+**Community & Support** (Settings → Community & Support; `src/lib/state/support.ts`).
+The Discord, then Patreon (monthly), each opening in the system browser
+through the opener plugin (their hosts are in
 `src-tauri/capabilities/default.json`). The Garage's side panel ends with the
 same link now and then: not in the first three opens, then at most once a
 fortnight, with a Hide for now button; `settings.json` counts the opens

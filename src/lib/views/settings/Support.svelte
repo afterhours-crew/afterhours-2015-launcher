@@ -1,12 +1,14 @@
 <script lang="ts">
+  import IconBrandDiscord from "@tabler/icons-svelte/icons/brand-discord";
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
   import { openUrl } from "$lib/api/tauri";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
-  import { supportHost, supportLinks } from "$lib/state/support";
+  import { DISCORD, supportHost, supportLinks } from "$lib/state/support";
 
-  // Support the project: the permanent home of the Patreon link. One line of
-  // context, then a row per link, which opens in the system browser.
+  // Community & Support: the Discord, where players and the people behind
+  // the games talk, then the permanent home of the Patreon link. Each row
+  // opens in the system browser.
   let links = $derived(supportLinks());
   let note = $state<string | null>(null);
 
@@ -20,7 +22,18 @@
   }
 </script>
 
-<Notice>Afterhours is free and stays free. If it keeps your garage open, you can chip in.</Notice>
+<div class="ps-section">Community</div>
+<Row
+  label={DISCORD.label}
+  description="{DISCORD.about} · {supportHost(DISCORD.url)}"
+  chevron
+  onclick={() => open(DISCORD.url)}
+>
+  {#snippet icon()}<IconBrandDiscord size={22} stroke={1.6} />{/snippet}
+</Row>
+
+<div class="ps-section">Support</div>
+<Notice>Afterhours is free and stays free. If it keeps your games running, you can chip in.</Notice>
 {#each links as link (link.key)}
   <Row
     label={link.label}

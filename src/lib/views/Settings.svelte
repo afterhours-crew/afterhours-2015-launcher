@@ -20,7 +20,7 @@
     { id: "updates", label: "Updates" },
     { id: "components", label: "Components" },
     { id: "about", label: "About This Build" },
-    { id: "support", label: "Support the Project" },
+    { id: "support", label: "Community & Support" },
   ];
   const routed = router.route.section;
   let page: Page = $state(

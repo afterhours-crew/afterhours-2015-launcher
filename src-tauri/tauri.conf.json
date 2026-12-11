@@ -38,7 +38,8 @@
     "createUpdaterArtifacts": true,
     "publisher": "Afterhours Crew",
     "homepage": "https://github.com/afterhours-crew/afterhours-2015-launcher",
-    "shortDescription": "Launcher for the Afterhours 2015 local server",
+    "shortDescription": "A launcher for recomped games and their custom servers",
+    "longDescription": "Afterhours Launcher: one home for recomped and preserved games and the custom servers that bring them back. It installs and updates each game's server, and keeps mods, downloads and settings in one place.",
     "copyright": "Afterhours Crew. MPL-2.0.",
     "icon": [
       "icons/32x32.png",
