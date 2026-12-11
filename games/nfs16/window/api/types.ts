@@ -228,7 +228,7 @@ export interface ModsReport {
   library: ModLibrary | null;
 }
 
-export type ModPackState = "ready" | "incomplete" | "other-install" | "not-built";
+export type ModPackState = "ready" | "incomplete" | "other-install" | "outdated" | "not-built";
 
 export interface ModPack {
   name: string;

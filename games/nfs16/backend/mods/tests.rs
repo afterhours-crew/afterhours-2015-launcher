@@ -192,15 +192,68 @@ fn mods_json(entries: &[(&str, &str)]) -> String {
     format!("\u{feff}{}", serde_json::Value::Array(items))
 }
 
-/// A game folder with `Data`, and a pack built from it with `mods`.
+/// A DbObject root object as Frosty's `layout.toc` holds one: a list of
+/// superbundles, then the game version it is for (`head`).
+fn layout_body(head: i32) -> Vec<u8> {
+    let mut members = vec![1u8];
+    members.extend(b"superBundles\0");
+    members.extend([1, 0]); // an empty list: its size, then its end
+    members.push(7);
+    members.extend(b"name\0");
+    members.extend([3]);
+    members.extend(b"Win");
+    members.push(8);
+    members.extend(b"head\0");
+    members.extend(head.to_le_bytes());
+    members.push(0);
+    let mut out = vec![0x82, u8::try_from(members.len()).unwrap()];
+    out.extend(members);
+    out
+}
+
+/// `layout_body` behind the clear header the game's files carry.
+fn layout(head: i32) -> Vec<u8> {
+    let mut out = vec![0u8; 0x22C];
+    out[..4].copy_from_slice(&[0x00, 0xD1, 0xCE, 0x03]);
+    out.extend(layout_body(head));
+    out
+}
+
+/// A game folder at version 1234 with `Data`, and a pack built from it with
+/// `mods`: its layout for that version and, written last, its list of mods.
 fn game_with_pack(dir: &Path, pack: &str, mods: &[(&str, &str)]) -> PathBuf {
     let game = dir.join("game");
     write(&game.join("Data/layout.toc"), b"toc");
+    write(&game.join("Update/Patch/Data/layout.toc"), layout(1234));
     let root = game.join("ModData").join(pack);
-    write(&root.join("Update/Patch/Data/layout.toc"), b"modded toc");
+    write(&root.join("Update/Patch/Data/layout.toc"), layout(1234));
     write(&root.join("Update/Patch/Data/mods.json"), mods_json(mods));
     link_dir(&game.join("Data"), &root.join("Data"));
     game
+}
+
+#[test]
+fn reads_the_game_version_a_layout_is_for() {
+    assert_eq!(layout_head(&layout(1234)), Some(1234));
+    assert_eq!(layout_head(&layout_body(77)), Some(77), "no header");
+    // XORed with the header's key, masked as the game's files are.
+    let key: Vec<u8> = (0..260u32).map(|i| (i * 37 % 251) as u8).collect();
+    let mut keyed = vec![0u8; 0x22C];
+    keyed[..4].copy_from_slice(&[0x00, 0xD1, 0xCE, 0x01]);
+    keyed[0x128..0x128 + 260].copy_from_slice(&key);
+    for (i, byte) in layout_body(5150).iter().enumerate() {
+        keyed.push(byte ^ key[i % 257] ^ 0x7B);
+    }
+    assert_eq!(layout_head(&keyed), Some(5150));
+    // Anything else tells nothing.
+    for bad in [
+        &b""[..],
+        b"not a layout",
+        &layout(1)[..0x230],
+        &[0x82, 2, 0, 0][..],
+    ] {
+        assert_eq!(layout_head(bad), None, "{bad:?}");
+    }
 }
 
 #[test]
@@ -371,7 +424,7 @@ fn lists_a_built_pack_and_its_mods() {
     assert_eq!(pack.state, PackState::Ready);
     assert!(pack.built_utc.as_deref().unwrap().ends_with('Z'));
     // Its own files only: the link to the game's Data is not counted.
-    let own = "modded toc".len()
+    let own = layout(1234).len()
         + mods_json(&[("Neon Nights", "neon.fbmod"), ("Bad", "../escape.fbmod")]).len();
     assert_eq!(pack.size_bytes, Some(own as u64));
     // A name listed with a folder keeps only the file name.
@@ -390,6 +443,23 @@ fn tells_incomplete_and_foreign_packs_apart() {
     let dir = Dir::new("states");
     let game = game_with_pack(&dir.0, "Half", &[]);
     std::fs::remove_file(game.join("ModData/Half/Update/Patch/Data/layout.toc")).unwrap();
+    // Being rebuilt: Frosty deletes the list of mods first and keeps the layout.
+    let rebuilding = dir.0.join("game/ModData/Rebuilding");
+    write(
+        &rebuilding.join("Update/Patch/Data/layout.toc"),
+        layout(1234),
+    );
+    link_dir(&game.join("Data"), &rebuilding.join("Data"));
+    // Built before the game was updated, and one whose layout cannot be read.
+    for (name, bytes) in [
+        ("Older", layout(1200)),
+        ("Unreadable", b"not a layout".to_vec()),
+    ] {
+        let pack = dir.0.join("game/ModData").join(name);
+        write(&pack.join("Update/Patch/Data/layout.toc"), bytes);
+        write(&pack.join("Update/Patch/Data/mods.json"), mods_json(&[]));
+        link_dir(&game.join("Data"), &pack.join("Data"));
+    }
     // Built for a copy of the game on another drive.
     let elsewhere = dir.0.join("other-copy/Data");
     std::fs::create_dir_all(&elsewhere).unwrap();
@@ -411,6 +481,9 @@ fn tells_incomplete_and_foreign_packs_apart() {
             .clone()
     };
     assert_eq!(state("Half"), PackState::Incomplete);
+    assert_eq!(state("Rebuilding"), PackState::Incomplete);
+    assert_eq!(state("Older"), PackState::Outdated);
+    assert_eq!(state("Unreadable"), PackState::Outdated);
     assert_eq!(state("Editor"), PackState::OtherInstall);
     assert_eq!(state("Gone"), PackState::OtherInstall);
     // No list: no mods, and no built time.
