@@ -1,4 +1,4 @@
-# Status: DRAFT (not approved)
+# Status: APPROVED 2026-12-11 475f318fbb8d0632
 
 Feature: A game's components, installed and kept up to date by the launcher
 
