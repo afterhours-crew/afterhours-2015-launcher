@@ -1,3 +1,5 @@
+import { DiagnosticOperation } from "./operation";
+import { record } from "$lib/state/diagnostics";
 // Carries out the update rules in updates.ts: background checks, the Ask
 // banner, automatic installs, waiting for sessions to end, and the save
 // backup before a server change. Every check is bounded and fails quietly
@@ -149,6 +151,10 @@ export class Updater {
         return;
       }
       const games = this.bundled;
+      void record("update.available", {
+        fromVersion: found.currentVersion,
+        toVersion: found.version,
+      });
       this.candidate = {
         version: found.version,
         notes: found.notes,
@@ -179,6 +185,7 @@ export class Updater {
       await this.decide(manual);
     } catch (e) {
       // Offline, or the endpoint is unreachable: quiet unless asked.
+      void record("update.failed", { stage: "check" });
       this.phase = manual ? "error" : "idle";
       if (manual) this.message = `Could not check for updates: ${text(e)}`;
     }
@@ -257,16 +264,22 @@ export class Updater {
     this.step = "banner";
     const found = this.found;
     const changes = this.offer.changes;
+    const operation = new DiagnosticOperation("update", undefined, {
+      fromVersion: found.currentVersion,
+      toVersion: found.version,
+    });
     try {
       if (!this.downloaded) {
         this.phase = "downloading";
         this.progress = { downloaded: 0, total: null };
         await found.download((downloaded, total) => (this.progress = { downloaded, total }));
+        await operation.event("update.verified", { toVersion: found.version });
         this.downloaded = true;
       }
       this.phase = "installing";
       this.gate = await this.readGate();
       if (!this.gate.allowed) {
+        void operation.event("update.deferred", { reason: this.gate.reason }, "cancelled");
         this.waitForSession();
         return;
       }
@@ -274,12 +287,20 @@ export class Updater {
         await this.backUp(changes);
       } catch (e) {
         this.phase = "error";
+        void operation.event("update.failed", { stage: "backup" }, "failed");
         this.message = `Your saves could not be copied, so the update did not install: ${text(e)}`;
         return;
       }
+      await operation.event("update.installing", { toVersion: found.version }, "handoff");
       await found.install();
+      await operation.event("update.installed", { toVersion: found.version }, "finished");
     } catch (e) {
       this.phase = "error";
+      void operation.event(
+        "update.failed",
+        { stage: this.downloaded ? "install" : "download", toVersion: found.version },
+        "failed",
+      );
       this.message = this.downloaded
         ? `The update did not install: ${text(e)}`
         : `The update could not be downloaded: ${text(e)}`;

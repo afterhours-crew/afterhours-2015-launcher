@@ -4,6 +4,8 @@ The launcher is a shell plus one module per game. A game owns everything
 about itself: its screens, its hub, its settings, its backend code and its
 server. The shell knows no game by name.
 
+Game modules record launches and failures through the shared [diagnostics contract](DIAGNOSTICS.md).
+
 ## The one entry point
 
 `games/games.json` lists the games this launcher is built with, and for

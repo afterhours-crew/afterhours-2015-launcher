@@ -86,6 +86,10 @@ impl Startup {
         let startup = self.clone();
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
+            if let Some(loc) = info.location() {
+                let file = loc.file().rsplit(['/', '\\']).next().unwrap_or("unknown");
+                crate::diagnostics::panic_location(format!("{file}:{}", loc.line()));
+            }
             if !startup.ready.load(Ordering::Acquire)
                 && !startup.reported.swap(true, Ordering::AcqRel)
             {

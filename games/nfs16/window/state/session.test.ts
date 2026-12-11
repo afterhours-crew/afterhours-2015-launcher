@@ -45,19 +45,19 @@ describe("starting a session", () => {
 
   it("asks for the session API when the server reports it", async () => {
     await sessionWith(["profile", "events", "map-feed", "api"]).start("serve");
-    expect(startSession).toHaveBeenCalledWith("serve", true, true);
+    expect(startSession).toHaveBeenCalledWith("serve", true, true, undefined);
   });
 
   it("asks for the event stream when the server reports events", async () => {
     await sessionWith(["profile", "events", "map-feed"]).start("start");
-    expect(startSession).toHaveBeenCalledWith("start", true, false);
+    expect(startSession).toHaveBeenCalledWith("start", true, false, expect.any(String));
   });
 
   it("keeps the human lines for servers without events", async () => {
     await sessionWith(["profile"]).start("serve");
-    expect(startSession).toHaveBeenCalledWith("serve", false, false);
+    expect(startSession).toHaveBeenCalledWith("serve", false, false, undefined);
     await sessionWith(null).start("setup");
-    expect(startSession).toHaveBeenLastCalledWith("setup", false, false);
+    expect(startSession).toHaveBeenLastCalledWith("setup", false, false, undefined);
   });
 
   it("clears the last session's markers", async () => {

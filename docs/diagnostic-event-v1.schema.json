@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Launcher diagnostic event, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run", "build", "utc", "at_ms", "event"],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "run": {
+      "type": "string",
+      "pattern": "^[0-9]+-[0-9]+$"
+    },
+    "build": {
+      "type": "string"
+    },
+    "utc": {
+      "type": "string"
+    },
+    "at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "event": {
+      "type": "string",
+      "pattern": "^[a-z]+(\\.[a-z]+)+$",
+      "maxLength": 48
+    },
+    "game": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "operation": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "attempt": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "session": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "stage": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "server": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "serverVersion": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "requestedProfile": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "effectiveProfile": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "fromVersion": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "toVersion": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "screen": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "location": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "phase": {
+      "enum": [
+        "requested",
+        "accepted",
+        "observed",
+        "handoff",
+        "finished",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ]
+    },
+    "elapsedMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "retries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "exitCode": {
+      "type": "integer"
+    },
+    "profileKnown": {
+      "type": "boolean"
+    },
+    "originRun": {
+      "type": "string",
+      "maxLength": 256
+    }
+  },
+  "dependencies": {
+    "phase": ["operation", "attempt"]
+  }
+}

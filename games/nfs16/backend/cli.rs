@@ -540,6 +540,7 @@ pub fn stop(settings: &Settings) -> Result<CliResult, String> {
 #[tauri::command]
 pub async fn stop_session(
     app: AppHandle,
+    attempt: Option<String>,
     state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = settings_of(&state);
@@ -547,11 +548,11 @@ pub async fn stop_session(
     // another PC's server is stopped, not that server.
     let endpoint = state.endpoint().or_else(|| state.server_endpoint());
     let (key, name) = super::servers::in_use_label(&state);
+    let route_key = key.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        match endpoint.and_then(|e| e.command("/v1/stop").ok()) {
-            Some(result) => Ok(result),
-            None => stop(&settings),
-        }
+        session_command(endpoint, "/v1/stop", attempt, &route_key, || {
+            stop(&settings)
+        })
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -559,6 +560,59 @@ pub async fn stop_session(
         super::connlog::record(&app, &key, &format!("Stop sent to {name}"), String::new());
     }
     Ok(result)
+}
+
+/// Record the route without serializing an endpoint (it holds an API token).
+fn session_command(
+    endpoint: Option<super::connection::Endpoint>,
+    path: &str,
+    attempt: Option<String>,
+    server: &str,
+    cli: impl FnOnce() -> Result<CliResult, String>,
+) -> Result<CliResult, String> {
+    use crate::diagnostics::{Fields, record};
+    let fields = Fields {
+        game: Some(super::ID.into()),
+        attempt,
+        server: Some(server.into()),
+        stage: path.rsplit('/').next().map(str::to_owned),
+        ..Default::default()
+    };
+    let (route, result) = match endpoint.map(|e| e.command(path)) {
+        Some(Ok(reply)) => ("route.api", Ok(reply)),
+        Some(Err(e)) => {
+            let reason = if e.to_lowercase().contains("timed out") {
+                "API timeout"
+            } else if e.starts_with("Could not reach") {
+                "API unreachable"
+            } else {
+                "Invalid API response"
+            };
+            record(
+                "route.fallback",
+                Fields {
+                    reason: Some(reason.into()),
+                    ..fields.clone()
+                },
+            );
+            ("route.cli", cli())
+        }
+        None => ("route.cli", cli()),
+    };
+    let (reason, exit_code) = match &result {
+        Ok(CliResult::Ok { .. }) => ("accepted", None),
+        Ok(CliResult::Error { exit, .. }) => ("refused", Some(*exit)),
+        Err(_) => ("command failed", None),
+    };
+    record(
+        route,
+        Fields {
+            reason: Some(reason.into()),
+            exit_code,
+            ..fields
+        },
+    );
+    result
 }
 
 /// `play --json`: ask the running `serve` session to start the game. The
@@ -569,6 +623,7 @@ pub async fn stop_session(
 #[tauri::command]
 pub async fn play_game(
     app: AppHandle,
+    attempt: Option<String>,
     state: State<'_, super::AppState>,
 ) -> Result<CliResult, String> {
     let settings = settings_of(&state);
@@ -577,33 +632,42 @@ pub async fn play_game(
     // --remote` relays it to that server (afterhours-2015 #172), and the
     // window follows that local session until the game closes.
     if let Some(remote) = &settings.server {
+        crate::diagnostics::record(
+            "route.relay",
+            crate::diagnostics::Fields {
+                attempt: attempt.clone(),
+                game: Some(super::ID.into()),
+                server: Some(key.clone()),
+                ..Default::default()
+            },
+        );
         let extra = vec![
             "--remote".to_owned(),
             remote.url.clone(),
             "--token".to_owned(),
             remote.token.clone(),
         ];
-        launch(&app, &state, "start", Stream::Api, extra)?;
+        let profile = launch(&app, &state, "start", Stream::Api, extra, attempt)?;
         super::servers::note_played(&app, &state);
         super::connlog::record(
             &app,
             &key,
-            &format!("Play: the game starts on this PC, relayed to {name}"),
+            &format!("Requested game start on this PC through {name}"),
             String::new(),
         );
         return Ok(CliResult::Ok {
-            value: serde_json::json!({"version": 1, "remote": remote.url}),
+            value: serde_json::json!({"version": 1, "remote": remote.url, "effectiveProfile": profile}),
         });
     }
     let server = server::current()?;
     let endpoint = state.server_endpoint();
     let mut args = global_args(&settings);
     args.push("play".into());
+    let route_key = key.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        match endpoint.and_then(|e| e.command("/v1/play").ok()) {
-            Some(result) => Ok(result),
-            None => run_json(&server.path, &args, STATUS_TIMEOUT),
-        }
+        session_command(endpoint, "/v1/play", attempt, &route_key, || {
+            run_json(&server.path, &args, STATUS_TIMEOUT)
+        })
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -612,7 +676,7 @@ pub async fn play_game(
         super::connlog::record(
             &app,
             &key,
-            "Play: the game starts on this PC's server",
+            "Play request accepted by this PC's server",
             String::new(),
         );
         // The game plays the pack this window's serve session started with.
@@ -755,7 +819,7 @@ pub async fn connect_session(
     .map_err(|e| e.to_string())??;
     match found {
         Some(endpoint) => {
-            super::connection::follow(&app, endpoint);
+            super::connection::follow(&app, endpoint, None);
             Ok(true)
         }
         None => Ok(false),
@@ -849,12 +913,13 @@ pub async fn world_settings(
 /// event stream, `api` for the session API, which it then prefers.
 #[tauri::command]
 pub fn start_session(
+    attempt: Option<String>,
     app: AppHandle,
     state: State<'_, super::AppState>,
     action: String,
     events: bool,
     api: bool,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     if !["setup", "serve", "start"].contains(&action.as_str()) {
         return Err(format!("Unknown action {action}."));
     }
@@ -865,6 +930,7 @@ pub fn start_session(
         &action,
         Stream::offered(events, api),
         Vec::new(),
+        attempt,
     )
 }
 
@@ -876,7 +942,8 @@ fn launch(
     action: &str,
     stream: Stream,
     extra: Vec<String>,
-) -> Result<(), String> {
+    attempt: Option<String>,
+) -> Result<Option<String>, String> {
     let app = app.clone();
     let action = action.to_owned();
     let settings = settings_of(state);
@@ -922,8 +989,24 @@ fn launch(
         })
         .spawn()
         .map_err(|e| format!("Could not start the server: {e}"))?;
+    let profile = mods.get(1).filter(|_| mod_packs).cloned();
+    crate::diagnostics::record(
+        "server.spawned",
+        crate::diagnostics::Fields {
+            attempt: attempt.clone(),
+            game: Some(super::ID.into()),
+            stage: Some(action.clone()),
+            pid: Some(child.id()),
+            server: Some(super::servers::in_use_label(state).0),
+            effective_profile: profile.clone(),
+            profile_known: Some(true),
+            ..Default::default()
+        },
+    );
+    let child_id = child.id();
     let stdout = child.stdout.take().ok_or("no stdout")?;
     {
+        let origin = attempt.clone();
         let app = app.clone();
         std::thread::spawn(move || {
             pump_stdout(stdout, stream != Stream::Lines, |forward| {
@@ -936,7 +1019,10 @@ fn launch(
                                 text: message.clone(),
                             },
                         );
-                        app.emit("session-refused", &message)
+                        app.emit(
+                            "session-refused",
+                            serde_json::json!({"message": message, "attempt": origin}),
+                        )
                     }
                     Forward::MapFeed(record) => app.emit("map-feed", &record),
                     Forward::Skip => Ok(()),
@@ -961,7 +1047,8 @@ fn launch(
             // The API's event stream brings every status once it is up. A
             // shared session serves its API on this PC's network address.
             let endpoint = super::connection::Endpoint::local(local, settings.share_address);
-            std::thread::spawn(move || super::connection::await_api(&app, endpoint, &stop));
+            let origin = attempt.clone();
+            std::thread::spawn(move || super::connection::await_api(&app, endpoint, &stop, origin));
         } else {
             std::thread::spawn(move || {
                 while !stop.load(Ordering::SeqCst) {
@@ -996,12 +1083,25 @@ fn launch(
             let Some(running) = guard.as_mut() else {
                 break;
             };
+            if running.child.id() != child_id {
+                break;
+            }
             match running.child.try_wait() {
                 Ok(Some(status)) => {
+                    crate::diagnostics::record(
+                        "server.childexit",
+                        crate::diagnostics::Fields {
+                            attempt: attempt.clone(),
+                            game: Some(super::ID.into()),
+                            exit_code: status.code(),
+                            stage: Some(running.action.clone()),
+                            ..Default::default()
+                        },
+                    );
                     running.stop_polling.store(true, Ordering::SeqCst);
                     let _ = state_app.emit(
                         "session-exit",
-                        serde_json::json!({"action": running.action, "code": status.code()}),
+                        serde_json::json!({"action": running.action, "code": status.code(), "attempt": attempt}),
                     );
                     // One final status so the window shows the end state.
                     let settings = state.settings();
@@ -1016,7 +1116,7 @@ fn launch(
             }
         }
     });
-    Ok(())
+    Ok(profile)
 }
 
 #[cfg(test)]

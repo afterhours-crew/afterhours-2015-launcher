@@ -436,7 +436,7 @@ pub enum WindowEvent {
     MapFeed(serde_json::Value),
     /// Why the session was refused or failed: a console line and a
     /// `session-refused` event (cli.rs, Forward::Refused).
-    Refused(String),
+    Refused(String, Option<String>),
 }
 
 /// Turn one streamed event record into window events. A status arrives as
@@ -462,7 +462,13 @@ pub fn window_events(kind: &str, data: &str, last_status: &mut Option<String>) -
     match cli::parse_event(data) {
         Forward::Output(line) => out.push(WindowEvent::Output(line)),
         Forward::MapFeed(value) => out.push(WindowEvent::MapFeed(value)),
-        Forward::Refused(message) => out.push(WindowEvent::Refused(message)),
+        Forward::Refused(message) => {
+            let session = last_status
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                .and_then(|s| s["id"].as_str().map(str::to_owned));
+            out.push(WindowEvent::Refused(message, session));
+        }
         Forward::Skip => {}
     }
     out
@@ -505,19 +511,22 @@ impl Drop for Live {
     }
 }
 
-fn send(app: &AppHandle, event: WindowEvent) {
+fn send(app: &AppHandle, event: WindowEvent, attempt: Option<&str>) {
     let _ = match event {
         WindowEvent::Output(line) => app.emit("session-output", &line),
         WindowEvent::Status(result) => app.emit("session-status", &result),
         WindowEvent::MapFeed(record) => app.emit("map-feed", &record),
-        WindowEvent::Refused(message) => {
+        WindowEvent::Refused(message, session) => {
             let _ = app.emit(
                 "session-output",
                 &OutputLine::Text {
                     text: message.clone(),
                 },
             );
-            app.emit("session-refused", &message)
+            app.emit(
+                "session-refused",
+                serde_json::json!({ "message": message, "session": session, "attempt": attempt }),
+            )
         }
     };
 }
@@ -540,7 +549,7 @@ pub fn answers(endpoint: &Endpoint) -> bool {
 
 /// Follow a session through its API on a thread, replacing any earlier
 /// connection, until the session ends.
-pub fn follow(app: &AppHandle, endpoint: Endpoint) {
+pub fn follow(app: &AppHandle, endpoint: Endpoint, attempt: Option<String>) {
     let stop = Arc::new(AtomicBool::new(false));
     if let Some(state) = app.try_state::<super::AppState>()
         && let Ok(mut current) = state.connection.lock()
@@ -558,9 +567,22 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
             .map(|state| super::servers::label_for(&state, &endpoint))
             .unwrap_or_else(|| (super::servers::THIS_PC.to_owned(), "server".to_owned()));
         let mut opened = 0u32;
+        let mut retries = 0u32;
         loop {
             if let Ok(reader) = endpoint.open_events() {
                 opened += 1;
+                if retries > 0 {
+                    crate::diagnostics::record(
+                        "stream.reconnected",
+                        crate::diagnostics::Fields {
+                            game: Some(super::ID.into()),
+                            server: Some(key.clone()),
+                            retries: Some(retries),
+                            ..Default::default()
+                        },
+                    );
+                    retries = 0;
+                }
                 super::connlog::record(
                     &app,
                     &key,
@@ -571,11 +593,25 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
                     },
                     endpoint.address.to_string(),
                 );
-                read_stream(reader, &mut last_status, |event| send(&app, event));
+                read_stream(reader, &mut last_status, |event| {
+                    send(&app, event, attempt.as_deref())
+                });
             }
             // The stream ends with the session; one that broke is reopened.
             if stop.load(Ordering::SeqCst) || has_ended(&last_status) || !answers(&endpoint) {
                 break;
+            }
+            retries = retries.saturating_add(1);
+            if retries.is_power_of_two() {
+                crate::diagnostics::record(
+                    "stream.retry",
+                    crate::diagnostics::Fields {
+                        game: Some(super::ID.into()),
+                        server: Some(key.clone()),
+                        retries: Some(retries),
+                        ..Default::default()
+                    },
+                );
             }
             std::thread::sleep(Duration::from_millis(500));
         }
@@ -613,11 +649,11 @@ pub fn follow(app: &AppHandle, endpoint: Endpoint) {
 /// After starting a session with `--api`: wait for its API, then follow
 /// it. Gives up when the session's command exits (`stop`) or after
 /// [`API_WAIT`].
-pub fn await_api(app: &AppHandle, endpoint: Endpoint, stop: &AtomicBool) {
+pub fn await_api(app: &AppHandle, endpoint: Endpoint, stop: &AtomicBool, attempt: Option<String>) {
     let deadline = Instant::now() + API_WAIT;
     while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
         if answers(&endpoint) {
-            follow(app, endpoint);
+            follow(app, endpoint, attempt);
             return;
         }
         std::thread::sleep(Duration::from_millis(250));
@@ -1079,7 +1115,7 @@ mod tests {
                 WindowEvent::Output(_) => "output",
                 WindowEvent::Status(_) => "status",
                 WindowEvent::MapFeed(_) => "map-feed",
-                WindowEvent::Refused(_) => "refused",
+                WindowEvent::Refused(..) => "refused",
             })
             .collect();
         assert_eq!(kinds, ["output", "status", "map-feed", "output", "status"]);

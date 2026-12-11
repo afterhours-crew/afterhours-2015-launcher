@@ -83,11 +83,16 @@ struct Document {
 impl Document {
     fn parse(bytes: &[u8]) -> Document {
         let Ok(Value::Object(mut top)) = serde_json::from_slice::<Value>(bytes) else {
+            crate::diagnostics::stage("settings.defaults", "invalid document");
             return Document::default();
         };
         let games = match top.remove(GAMES_KEY) {
             Some(Value::Object(games)) => games.into_iter().collect(),
-            _ => BTreeMap::new(),
+            None => BTreeMap::new(),
+            Some(_) => {
+                crate::diagnostics::stage("settings.defaults", "invalid games section");
+                BTreeMap::new()
+            }
         };
         let mut own = Map::new();
         for key in LAUNCHER_KEYS {
@@ -96,7 +101,7 @@ impl Document {
             }
         }
         Document {
-            launcher: serde_json::from_value(Value::Object(own)).unwrap_or_default(),
+            launcher: decode(Value::Object(own), "launcher"),
             games,
             legacy: top,
             legacy_owner: None,
@@ -130,12 +135,27 @@ pub struct Store {
     document: Mutex<Document>,
 }
 
+fn decode<T: DeserializeOwned + Default>(value: Value, section: &str) -> T {
+    serde_json::from_value(value).unwrap_or_else(|_| {
+        crate::diagnostics::stage("settings.defaults", section);
+        T::default()
+    })
+}
+
 impl Store {
     /// Read `path`; a missing or unreadable file yields defaults.
     pub fn open(path: PathBuf, identifier: &str) -> Store {
         let document = std::fs::read(&path)
             .map(|bytes| Document::parse(&bytes))
-            .unwrap_or_default();
+            .unwrap_or_else(|err| {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    crate::diagnostics::stage(
+                        "settings.defaults",
+                        &format!("read failed: {:?}", err.kind()),
+                    );
+                }
+                Document::default()
+            });
         Store {
             path,
             preview: identifier == PREVIEW_IDENTIFIER,
@@ -168,7 +188,8 @@ impl Store {
             .map_err(|_| "settings state poisoned")?;
         let mut next = document.clone();
         next.launcher = settings.clone();
-        write(&self.path, &next.to_value()?)?;
+        write(&self.path, &next.to_value()?)
+            .inspect_err(|_| crate::diagnostics::stage("settings.writefailed", "save"))?;
         *document = next;
         Ok(settings)
     }
@@ -182,12 +203,11 @@ impl Store {
             return T::default();
         };
         if let Some(slice) = document.games.get(id) {
-            return serde_json::from_value(slice.clone()).unwrap_or_default();
+            return decode(slice.clone(), id);
         }
         if legacy && !document.legacy.is_empty() && document.legacy_owner.is_none() {
             document.legacy_owner = Some(id.to_owned());
-            return serde_json::from_value(Value::Object(document.legacy.clone()))
-                .unwrap_or_default();
+            return decode(Value::Object(document.legacy.clone()), id);
         }
         T::default()
     }
@@ -206,7 +226,8 @@ impl Store {
             next.legacy.clear();
             next.legacy_owner = None;
         }
-        write(&self.path, &next.to_value()?)?;
+        write(&self.path, &next.to_value()?)
+            .inspect_err(|_| crate::diagnostics::stage("settings.writefailed", "save"))?;
         *document = next;
         Ok(())
     }

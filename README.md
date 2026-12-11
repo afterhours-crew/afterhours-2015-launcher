@@ -51,6 +51,14 @@ survives a restart. Uninstalling the preview does not reset saved progress.
 Package only the matching executables, licenses, build identity and test
 instructions; never preseed an account or include extracted game content.
 
+## Launcher diagnostics
+
+Open **Logs → Sessions → Copy last failed launch** for one Play attempt, including the requested pack, the session pack when known, the server response, and any game process the server observed. **Copy launcher diagnostics** includes recent launches, update stages and errors across runs.
+
+The launcher keeps these records locally in its `diagnostics` folder. Each run keeps two 256 KiB log segments; older closed runs are trimmed on startup. An unlocked active marker on the next start means the previous run ended without a clean exit. On Windows, a WebView crash record identifies a dump reported by WebView2; its contents stay out of the report. Command lines, pairing tokens, save contents and raw server responses are excluded.
+
+The same copy controls are available under **Settings → Community & Support**. The [diagnostics specification](docs/DIAGNOSTICS.md) defines the event format, operation lifecycle and adapter requirements.
+
 ## Playing a Frosty pack in Need for Speed (2015)
 
 In Frosty Mod Manager, create a pack, add the mod files and apply them in the author's load order. Click **Launch** once to build the pack. In Afterhours, open **Mods**, select the pack and turn on **Use this pack**. If the local server is already hosting, choose **Restart server and play** to start a session with the new selection.
