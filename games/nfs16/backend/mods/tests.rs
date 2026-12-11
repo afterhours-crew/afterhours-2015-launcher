@@ -689,15 +689,12 @@ fn the_play_log_names_the_pack_and_every_mod_with_its_version() {
         ],
     };
     let (message, detail) = play_log(&pack, None);
-    assert_eq!(
-        message,
-        "Mods: the game starts with the Night Drive pack (2 mods)"
-    );
+    assert_eq!(message, "Mods: Night Drive (2 mods)");
     assert_eq!(
         detail,
         "Neon (as built) 2.0 (neon.fbmod) · hud.fbmod (hud.fbmod) · built 2026-12-09T21:14:00Z · C:/Games/NFS/ModData/Night Drive"
     );
-    // The mod file's own title and version win when the folder is known.
+    // Keep the version recorded in the build when the library file is newer.
     let mut file = empty("NEON.fbmod".into(), ModKind::Mod, 1);
     file.title = Some("Neon Nights".into());
     file.version = Some("2.1".into());
@@ -707,7 +704,7 @@ fn the_play_log_names_the_pack_and_every_mod_with_its_version() {
     };
     let (_, detail) = play_log(&pack, Some(&library));
     assert!(
-        detail.starts_with("Neon Nights 2.1 (neon.fbmod) · "),
+        detail.starts_with("Neon Nights 2.0 (neon.fbmod) · "),
         "{detail}"
     );
     // One mod reads "1 mod".
@@ -742,4 +739,47 @@ fn a_pack_says_whether_it_has_a_mod_list_and_keeps_listed_file_names() {
     let list = |name: &str| r.packs.iter().find(|p| p.name == name).unwrap().list;
     assert_eq!(list("Editor"), ListState::Missing);
     assert_eq!(list("Broken"), ListState::Unreadable);
+}
+
+#[test]
+fn snake_case_manifest_matches_frostys_pack_settings() {
+    let dir = Dir::new("snake-case");
+    let game = game_with_pack(&dir.0, "Built", &[]);
+    let manifest = game.join("ModData/Built/Update/Patch/Data/mods.json");
+    write(&manifest, br#"[{"file_name":"unite.fbmod","name":"UNITE","version":"2.0","category":"Visuals","link":"https://example.com"},{"file_name":"handling.fbmod"}]"#);
+    let config_file = dir.0.join("manager_config.json");
+    write(
+        &config_file,
+        config(
+            &game,
+            r#"{"Built":"unite.fbmod:True|handling.fbmod:True"}"#,
+            None,
+        ),
+    );
+    let sources = Sources {
+        manager_config: Some(config_file),
+        ..Default::default()
+    };
+    let pack = &report(&game, &sources).packs[0];
+    assert_eq!(pack.changed_since_built, Some(false));
+    assert_eq!(pack.mods.len(), 2);
+    assert!(pack.mods.iter().all(|m| m.built && m.enabled == Some(true)));
+    let first = &pack.mods[0];
+    assert_eq!(first.name.as_deref(), Some("UNITE"));
+    assert_eq!(first.version.as_deref(), Some("2.0"));
+    assert_eq!(first.category.as_deref(), Some("Visuals"));
+    assert_eq!(first.link.as_deref(), Some("https://example.com"));
+    write(
+        &manifest,
+        br#"[{"file_name":"unite.fbmod"},{"unknown":"handling.fbmod"}]"#,
+    );
+    let pack = &report(&game, &sources).packs[0];
+    assert_eq!(pack.list, ListState::Unreadable);
+    assert_eq!(pack.changed_since_built, None);
+    assert!(play_log(pack, None).0.contains("mod count unavailable"));
+    write(&manifest, "[]");
+    let pack = &report(&game, &sources).packs[0];
+    assert_eq!(pack.list, ListState::Recorded);
+    assert_eq!(pack.changed_since_built, Some(true));
+    assert!(play_log(pack, None).0.ends_with("(0 mods)"));
 }

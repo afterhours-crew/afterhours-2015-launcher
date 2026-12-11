@@ -11,8 +11,10 @@
   import Tabs from "$lib/console/Tabs.svelte";
   import { featureReady } from "../state/capabilities";
   import { formatBytes, formatSaved } from "$lib/state/format";
+  import { launch } from "../state/launch.svelte";
   import { isLive } from "../state/launchbar";
   import {
+    builtModCount,
     firstChoice,
     modChoices,
     modRows,
@@ -30,12 +32,11 @@
   import { sampleMode } from "$lib/state/preview";
   import { loadSample } from "../state/preview";
   import { session } from "../state/session.svelte";
-  import { UPCOMING } from "$lib/state/upcoming";
   import ModPanel from "./mods/ModPanel.svelte";
 
   // A game's Mods: the packs Frosty Mod Manager built into the game's
   // ModData, one tab each, the pack the game plays with ticked. A pack's tab
-  // starts with its switch ("Play With This Pack": one pack at a time, or
+  // starts with its switch ("Use this pack": one pack at a time, or
   // none), then its mods as a grid of tiles in load order. Cross (or a
   // click) on a tile opens its details in a panel from the right edge. With Frosty's mods folder known, tiles show
   // each mod's own icon and the panel its author, description, page and
@@ -158,7 +159,7 @@
       items={choices.map((c) => ({
         id: c.value,
         label: c.label,
-        tick: canPlay && picked && c.value === `pack:${picked}` ? "the game plays with it" : null,
+        tick: canPlay && picked && c.value === `pack:${picked}` ? "selected for launch" : null,
       }))}
       value={choice ?? choices[0]!.value}
       label="Mod packs"
@@ -170,38 +171,37 @@
   {/if}
 
   {#if !canPlay}
-    <Notice
-      >Afterhours starts the game without mods for now. Playing with a pack picked here: {UPCOMING.toLowerCase()}.</Notice
-    >
+    <Notice>This server version cannot launch mod packs.</Notice>
   {:else if blocked && pack?.name !== picked}
     <Notice kind="warn">{blocked}</Notice>
     {#if !pickedPack}
-      <Row
-        label="Play Without Mods"
-        description="Forgets the pack that is gone."
-        onclick={() => void session.save({ mod_pack: null })}
-      />
+      <Row label="Play Without Mods" onclick={() => void session.save({ mod_pack: null })} />
     {/if}
   {/if}
 
-  {#if choices.length === 0}
-    <Notice
-      >No mod packs in this game folder yet. To make one: in Frosty Mod Manager, choose Need for
-      Speed and this game folder, switch on the mods you want, and press Launch once. The pack then
-      shows here.</Notice
-    >
+  {#if report.packs.length === 0}
+    <Notice>Launch a pack in Frosty Mod Manager to add it here.</Notice>
   {:else}
     {#if problem}<Notice kind="warn">{problem}</Notice>{/if}
     {#if pack && canPlay}
       <SwitchRow
-        label="Play With This Pack"
+        label="Use this pack"
         description={playNote(pack, picked)}
         checked={picked === pack.name}
         disabled={!canPlayPack(pack) && picked !== pack.name}
         onchange={(on) => void session.save({ mod_pack: on ? pack.name : null })}
       />
       {#if running}
-        <Notice>A session is running: a change here applies from the next session.</Notice>
+        <Notice
+          >The running server keeps its current pack. Restart the server to change packs.</Notice
+        >
+        {#if !launch.inUse && !launch.model.play.disabled && (launch.model.play.action === "play" || launch.model.play.action === "restart") && (picked === pack.name || !picked)}
+          <Row
+            label="Restart server and play"
+            description={picked ? `Start with ${picked}.` : "Start without mods."}
+            onclick={() => launch.run("restart")}
+          />
+        {/if}
       {/if}
     {/if}
   {/if}
@@ -209,17 +209,25 @@
   {#if !report.library}
     <Row
       label="Choose Frosty Mod Manager Folder"
-      description="The folder Frosty Mod Manager runs from. Its mod files hold each mod's picture, author and description, which then show here. Only read."
-      value="Adds pictures and details"
+      description="Choose the folder containing Frosty Mod Manager to see authors, descriptions and pictures."
       chevron
       onclick={pickFrosty}
     />
   {/if}
 
   {#if choices.length > 0}
-    <div class="ps-section">{pack ? "Mods in this pack" : "Every mod file in Frosty's folder"}</div>
+    <div class="ps-section">
+      {pack
+        ? pack.list === "recorded"
+          ? `Pack contents · ${builtModCount(pack)}`
+          : "Frosty configuration"
+        : "Mod library"}
+    </div>
     <!-- Part of the page's own list, not a group of its own, so Down from
          the switch lands on the mods and Down from them reaches the rows. -->
+    {#if pack && pack.list !== "recorded" && pack.state !== "not-built" && rows.length > 0}<Notice
+        >{emptyPackNote(pack)}</Notice
+      >{/if}
     <div class="tiles" role="group" aria-label="Mods">
       {#each rows as row (row.key)}
         <PictureRow
@@ -256,17 +264,15 @@
   {#if report.library}
     <Row
       label="Frosty Mod Manager Folder"
-      description={session.settings.frosty_dir
-        ? `${session.settings.frosty_dir} · its Mods\\NFS16 has the mod files. Only read.`
-        : "Found by itself. Pick another folder if Frosty Mod Manager runs from somewhere else. Only read."}
+      description={session.settings.frosty_dir ?? "Using Frosty’s configured mod folder."}
       value="Change"
       chevron
       onclick={pickFrosty}
     />
     {#if session.settings.frosty_dir}
       <Row
-        label="Forget Frosty Mod Manager Folder"
-        description="Mods then show what the packs recorded."
+        label="Reset folder selection"
+        description="Use the folder from Frosty’s settings."
         onclick={forgetFrosty}
       />
     {/if}
@@ -277,8 +283,8 @@
       Mod Manager runs from.</Notice
     >
     <Row
-      label="Forget Frosty Mod Manager Folder"
-      description="Mods then show what the packs recorded."
+      label="Reset folder selection"
+      description="Use the folder from Frosty’s settings."
       onclick={forgetFrosty}
     />
   {/if}

@@ -42,16 +42,16 @@ export function packStateLabel(state: ModPackState): string {
 export function packProblem(pack: ModPack): string | null {
   switch (pack.state) {
     case "incomplete":
-      return "Frosty Mod Manager did not finish building this pack. Launch it once from Frosty Mod Manager to build it again.";
+      return "Build incomplete. Launch this pack in Frosty to finish it.";
     case "other-install":
-      return "This pack's Data folder leads to another copy of the game, or to one that is gone. Launch it from Frosty Mod Manager with this game folder to build it here.";
+      return "This pack points to another game folder or a missing folder. Rebuild it in Frosty for this installation.";
     case "outdated":
-      return "This pack was built for an earlier version of the game, which has been updated since. Launch it once from Frosty Mod Manager to build it again.";
+      return "Game version mismatch. Rebuild this pack in Frosty.";
     case "not-built":
-      return "Frosty Mod Manager has this pack, but it was never built in this game folder. Launch it once from Frosty Mod Manager to build it.";
+      return "Launch this pack once in Frosty to build it.";
     case "ready":
       return pack.changed_since_built
-        ? "Mods were switched on or off in Frosty Mod Manager after this pack was built. Launch it once from Frosty Mod Manager to build it again."
+        ? "Play uses the last build. Launch this pack in Frosty to apply your new mod selection or load order."
         : null;
   }
 }
@@ -97,7 +97,9 @@ function fileNamed(report: ModsReport, file: string): ModFile | null {
   return report.library?.mods.find((m) => m.file.toLowerCase() === lower) ?? null;
 }
 
-function entryStatus(entry: PackMod): Pick<ModRow, "status" | "tone"> {
+function entryStatus(entry: PackMod, pack: ModPack): Pick<ModRow, "status" | "tone"> {
+  if (pack.list !== "recorded")
+    return { status: entry.enabled ? "Enabled in Frosty" : "Disabled in Frosty", tone: "soft" };
   if (entry.built && entry.enabled === false) {
     return { status: "Switched off after this build", tone: "warn" };
   }
@@ -131,7 +133,7 @@ export function modRows(report: ModsReport, choice: ModChoice | null): ModRow[] 
         status: unusable
           ? kindLabel(details.kind)
           : packs.length === 0
-            ? "In no pack"
+            ? "No recorded pack"
             : packs.length === 1
               ? `In ${packs[0]}`
               : `In ${plural(packs.length, "pack")}`,
@@ -147,11 +149,11 @@ export function modRows(report: ModsReport, choice: ModChoice | null): ModRow[] 
       key: `${pack.name}:${entry.file}`,
       file: entry.file,
       title: details?.title ?? entry.name ?? entry.file,
-      version: details?.version ?? entry.version,
+      version: entry.version ?? details?.version ?? null,
       category: details?.category ?? entry.category,
       details,
       entry,
-      ...entryStatus(entry),
+      ...entryStatus(entry, pack),
     };
   });
 }
@@ -204,8 +206,9 @@ export function canPlayPack(pack: ModPack): boolean {
 
 /** What the play switch on a pack's tab says under its label. */
 export function playNote(pack: ModPack, picked: string | null): string {
-  const other = picked && picked !== pack.name ? ` This replaces "${picked}".` : "";
-  return `The game starts with this pack's mods, as Frosty Mod Manager built them.${other} Off: the game starts without mods. To change what is in a pack, use Frosty Mod Manager.`;
+  if (picked === pack.name) return "Turn off to play without mods.";
+  if (picked) return `Replaces ${picked} when selected.`;
+  return "No pack selected.";
 }
 
 /**
@@ -216,15 +219,11 @@ export function playNote(pack: ModPack, picked: string | null): string {
 export function playProblem(report: ModsReport, picked: string | null): string | null {
   if (!picked) return null;
   const pack = report.packs.find((p) => p.name === picked);
-  if (!pack || pack.state === "not-built") {
-    return `The pack "${picked}" is not in this game's ModData folder, so the game will not start with it. Switch on another pack, or play without mods.`;
+  if (!pack) {
+    return `Cannot find "${picked}". Choose another pack or play without mods.`;
   }
-  if (pack.state !== "ready") {
-    return `The pack "${picked}" cannot be played: ${packProblem(pack)}`;
-  }
-  return pack.changed_since_built
-    ? `"${picked}" plays the mods it was built with, not the ones switched on in Frosty Mod Manager since. Launch it once from Frosty Mod Manager to build it again.`
-    : null;
+  const problem = packProblem(pack);
+  return problem ? `"${picked}" — ${problem}` : null;
 }
 
 /** At most this many mod pictures in the hub's stack; the rest are "+N". */
@@ -239,7 +238,7 @@ export function activeMods(
   report: ModsReport,
   picked: string | null,
 ): { pack: ModPack | null; mods: ModRow[]; more: number } | null {
-  if (report.packs.length === 0) return null;
+  if (report.packs.length === 0 && !picked) return null;
   const pack = report.packs.find((p) => p.name === picked && p.state === "ready") ?? null;
   const mods = pack ? modRows(report, `pack:${pack.name}`).filter((r) => r.entry?.built) : [];
   return {
@@ -251,13 +250,14 @@ export function activeMods(
 
 /** Why a pack shows no mods: no list, an unreadable one, or none built in. */
 export function emptyPackNote(pack: ModPack): string {
-  if (pack.list === "unreadable") {
-    return "This pack's mod list could not be read. Launch the pack once from Frosty Mod Manager to write it again.";
-  }
-  if (pack.list === "missing") {
-    return pack.name.toLowerCase() === "editor"
-      ? "Frosty Editor made this pack with its test launch, which records no mod list. Packs from Frosty Mod Manager show their mods here."
-      : "Frosty Mod Manager records a pack's mods when it finishes building it, and this pack has no list: it may not have finished. Launch it once from Frosty Mod Manager.";
-  }
-  return "This pack was built with no mods switched on.";
+  if (pack.state === "not-built") return "No mods configured in Frosty.";
+  if (pack.list === "unreadable") return "Cannot read this pack’s mod list.";
+  if (pack.list === "missing") return "No mod list found in this pack.";
+  return "Built with no mods.";
+}
+
+export function builtModCount(pack: ModPack): string {
+  return pack.list === "recorded"
+    ? plural(pack.mods.filter((mod) => mod.built).length, "mod")
+    : "Mod count unavailable";
 }

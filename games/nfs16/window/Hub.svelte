@@ -16,7 +16,7 @@
   import UpdateStrip from "$lib/components/UpdateStrip.svelte";
   import { FACTS, NAME } from "./about";
   import { lastSession } from "./state/garage";
-  import { activeMods } from "./state/mods";
+  import { activeMods, builtModCount } from "./state/mods";
   import { fetchMods } from "./state/modsload";
   import { launch } from "./state/launch.svelte";
   import { driverCard } from "./state/profile";
@@ -63,8 +63,10 @@
       () => (mods = null),
     );
   });
-  let active = $derived(mods ? activeMods(mods, session.settings.mod_pack) : null);
-  let modCount = $derived(active?.pack ? active.pack.mods.filter((m) => m.built).length : 0);
+  let picked = $derived(
+    featureReady(session.info?.server, "mod-play") ? session.settings.mod_pack : null,
+  );
+  let active = $derived(mods ? activeMods(mods, picked) : null);
 
   let serverState = $derived(model.stateLine.split(" · ")[0] ?? model.stateLine);
   let live = $derived(model.play.action === "stop");
@@ -185,11 +187,9 @@
     </button>
     {#if active}
       <button type="button" class="card" data-nav onclick={open("mods")}>
-        <span class="label"
-          ><IconPuzzle size={15} aria-hidden="true" />{active.pack ? "Active mods" : "Mods"}</span
-        >
+        <span class="label"><IconPuzzle size={15} aria-hidden="true" />Pack for next session</span>
         {#if active.pack}
-          <span class="main stack" aria-label="{modCount} mods active">
+          <span class="main stack" aria-hidden="true">
             {#each active.mods as mod, i (mod.key)}<span
                 class="dot"
                 style="z-index: {active.mods.length - i + 1}"
@@ -197,12 +197,10 @@
               >{/each}
             {#if active.more > 0}<span class="dot more">+{active.more}</span>{/if}
           </span>
-          <span class="sub">{modCount} active · {active.pack.name} pack</span>
+          <span class="sub">{active.pack.name} · {builtModCount(active.pack)}</span>
         {:else}
-          <span class="value">No mods active</span>
-          <span class="sub"
-            >{mods?.packs.length} {mods?.packs.length === 1 ? "pack" : "packs"} built</span
-          >
+          <span class="value">{picked ?? "No pack selected"}</span>
+          {#if picked}<span class="sub">Pack unavailable</span>{/if}
         {/if}
       </button>
     {/if}

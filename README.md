@@ -51,6 +51,10 @@ survives a restart. Uninstalling the preview does not reset saved progress.
 Package only the matching executables, licenses, build identity and test
 instructions; never preseed an account or include extracted game content.
 
+## Playing a Frosty pack in Need for Speed (2015)
+
+In Frosty Mod Manager, create a pack, add the mod files and apply them in the author's load order. Click **Launch** once to build the pack. In Afterhours, open **Mods**, select the pack and turn on **Use this pack**. If the local server is already hosting, choose **Restart server and play** to start a session with the new selection.
+
 ## Run it
 
 If the Windows launcher fails before its main window opens, it shows a native
