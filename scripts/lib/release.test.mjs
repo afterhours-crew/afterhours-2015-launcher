@@ -46,7 +46,7 @@ describe("latest.json", () => {
     executable_sha256: "e".repeat(64),
   };
   const games = [{ id: "racer", pin }];
-  const repository = "afterhours-crew/afterhours-2015-launcher";
+  const repository = "afterhours-crew/afterhours-launcher";
   const url = `https://github.com/${repository}/releases/download/v0.2.0/Afterhours_0.2.0_x64-setup.exe`;
   const manifest = (overrides = {}) => ({
     version: "0.2.0",
