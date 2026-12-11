@@ -23,7 +23,7 @@ export const CHECK_TIMEOUT_MS = 15_000;
 /** How often a waiting automatic update asks again whether a session ended. */
 export const WAIT_RETRY_MS = 60_000;
 
-export const RELEASES_URL = "https://github.com/afterhours-crew/afterhours-2015-launcher/releases";
+export const RELEASES_URL = "https://github.com/afterhours-crew/afterhours-launcher/releases";
 
 /** A server a candidate bundles for a game, from `games.<id>.server` in latest.json. */
 export interface CandidateServer {

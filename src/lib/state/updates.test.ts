@@ -297,10 +297,10 @@ describe("what happens next", () => {
 describe("a copy that runs without installing", () => {
   it("offers the release page of the new version, and only for a plain version", () => {
     expect(downloadPage("0.2.0")).toBe(
-      "https://github.com/afterhours-crew/afterhours-2015-launcher/releases/tag/v0.2.0",
+      "https://github.com/afterhours-crew/afterhours-launcher/releases/tag/v0.2.0",
     );
     expect(downloadPage("1.0.0-rc.1")).toBe(
-      "https://github.com/afterhours-crew/afterhours-2015-launcher/releases/tag/v1.0.0-rc.1",
+      "https://github.com/afterhours-crew/afterhours-launcher/releases/tag/v1.0.0-rc.1",
     );
     for (const bad of ["", "v0.2.0", "0.2", "0.2.0/../../evil", "0.2.0?x=1", "01.2.0"]) {
       expect(downloadPage(bad)).toBeNull();

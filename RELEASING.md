@@ -115,15 +115,15 @@ From the command line:
 
 ```sh
 gh run list --branch <branch> --event pull_request --status action_required
-gh api -X POST repos/afterhours-crew/afterhours-2015-launcher/actions/runs/<id>/approve
+gh api -X POST repos/afterhours-crew/afterhours-launcher/actions/runs/<id>/approve
 ```
 
 Running CI on the branch by hand (`gh workflow run ci.yml --ref <branch>`)
 does not help: GitHub does not count a dispatched run's checks for a pull
 request. The pull requests for 0.3.0
-([#11](https://github.com/afterhours-crew/afterhours-2015-launcher/pull/11))
+([#11](https://github.com/afterhours-crew/afterhours-launcher/pull/11))
 and 0.4.0
-([#14](https://github.com/afterhours-crew/afterhours-2015-launcher/pull/14)),
+([#14](https://github.com/afterhours-crew/afterhours-launcher/pull/14)),
 on 2026-10-20, each had a dispatched run pass and still stayed blocked until
 the held run was approved and passed.
 
@@ -221,9 +221,10 @@ updater artifact and attaches `Afterhours_<version>_x64-setup.exe`, its `.sig`
 and `latest.json` to a **draft** release whose text is the reviewed notes
 (default notes for a tag without a release pull request). It then adds the
 no-install ZIP, `Afterhours_<version>_x64-portable.zip`, built from the same
-launcher with the verified server beside it. Finally it checks `latest.json`
-(version, download URLs, the signed version) and adds the bundled server to
-it, which installed launchers require before they offer the update. To build
+launcher (no server: a game's setup downloads it). Finally it checks
+`latest.json` (version, download URLs, the signed version) and names each
+game's pinned server in it, which launchers before 0.6 require before they
+offer the update. To build
 the draft for an existing tag again, run Release with that tag; the tag must
 contain `scripts/release/`.
 
@@ -254,7 +255,7 @@ an old `Afterhours.exe` can remain, but the new launcher prefers its bundled
      a **pre-release** (the updater's `releases/latest` endpoint ignores
      those), then update an older installed launcher built with
      `plugins.updater.endpoints` pointed at
-     `https://github.com/afterhours-crew/afterhours-2015-launcher/releases/download/v<version>/latest.json`.
+     `https://github.com/afterhours-crew/afterhours-launcher/releases/download/v<version>/latest.json`.
 
 2. Publish it as the latest release. Installed launchers find it at their
    next background check (within six hours) or on "Check for updates".

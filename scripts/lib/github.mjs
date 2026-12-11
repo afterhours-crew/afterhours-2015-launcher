@@ -7,7 +7,7 @@ const MAX_BYTES = 256 * 1024 * 1024;
 const TIMEOUT_MS = 120_000;
 
 function headers(accept) {
-  const out = { "User-Agent": "afterhours-2015-launcher-scripts", Accept: accept };
+  const out = { "User-Agent": "afterhours-launcher-scripts", Accept: accept };
   if (process.env.GITHUB_TOKEN) out.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   return out;
 }

@@ -4,7 +4,7 @@ import { launcherVersions, versionProblems } from "../lib/release.mjs";
 import { findNotes, mergedPulls, prepareRelease, releasePin, selectTag } from "./flow.mjs";
 import { extractNotes, releaseBody } from "./plan.mjs";
 
-const REPO = "afterhours-crew/afterhours-2015-launcher";
+const REPO = "afterhours-crew/afterhours-launcher";
 const SERVER = "afterhours-crew/afterhours-2015";
 const sha = (c) => c.repeat(40);
 

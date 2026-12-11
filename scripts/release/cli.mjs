@@ -20,7 +20,7 @@ import { findNotes, prepareRelease, selectTag } from "./flow.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const deps = {
-  repository: process.env.GITHUB_REPOSITORY || "afterhours-crew/afterhours-2015-launcher",
+  repository: process.env.GITHUB_REPOSITORY || "afterhours-crew/afterhours-launcher",
   git: (args) => {
     const out = spawnSync("git", args, { cwd: root, encoding: "utf8" });
     return { status: out.status, stdout: out.stdout ?? "" };
