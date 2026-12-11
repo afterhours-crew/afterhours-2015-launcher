@@ -15,6 +15,9 @@ place. The first game is Need for Speed (2015), with the
 [Afterhours 2015](https://github.com/afterhours-crew/afterhours-2015)
 community server; more are coming.
 
+Need for Speed (2015) can launch with a mod pack built in Frosty Mod Manager.
+Choose the pack in **Mods**. [How to play a Frosty pack](#playing-a-frosty-pack-in-need-for-speed-2015)
+
 **Want your game in the launcher?** Get in touch on
 [Discord](https://discord.gg/sgTK56j3gm).
 
@@ -50,6 +53,18 @@ this preview has no release update endpoint. An explicitly chosen data folder
 survives a restart. Uninstalling the preview does not reset saved progress.
 Package only the matching executables, licenses, build identity and test
 instructions; never preseed an account or include extracted game content.
+
+## Launcher diagnostics
+
+Choose **Create support report** in **Settings → Community & Support** or in a game’s **Logs**. One press saves a local ZIP with launcher diagnostics, build information and up to three recent sessions. **Show in folder** opens the ZIP’s location.
+
+The launcher keeps these records locally in its `diagnostics` folder. Each run keeps two 256 KiB log segments; older closed runs are trimmed on startup. An unlocked active marker on the next start means the previous run ended without a clean exit. On Windows, a WebView crash record identifies a dump reported by WebView2; its contents stay out of the report. Command lines, pairing tokens, save contents and raw server responses are excluded.
+
+The [diagnostics specification](docs/DIAGNOSTICS.md) defines the event format, operation lifecycle and report contents.
+
+## Playing a Frosty pack in Need for Speed (2015)
+
+In Frosty Mod Manager, create a pack, add the mod files and apply them in the author's load order. Click **Launch** once to build the pack. In Afterhours, open **Mods**, select the pack and turn on **Use this pack**. If the local server is already hosting, choose **Restart server and play** to start a session with the new selection.
 
 ## Run it
 

@@ -273,21 +273,27 @@ fn pack_list(pack: &Path) -> (ListState, Vec<PackMod>) {
     };
     let mods = list
         .iter()
-        .filter_map(|item| {
-            let listed = some_text(item.get("FileName"))?;
+        .map(|item| {
+            let field = |key: &str, alias: &str| {
+                some_text(item.get(key)).or_else(|| some_text(item.get(alias)))
+            };
+            let listed = field("file_name", "FileName")?;
             let file = listed.rsplit(['/', '\\']).next()?.to_owned();
             plain_name(&file).then(|| PackMod {
                 file,
-                name: some_text(item.get("Name")),
-                version: some_text(item.get("Version")),
-                category: some_text(item.get("Category")),
-                link: some_text(item.get("Link")),
+                name: field("name", "Name"),
+                version: field("version", "Version"),
+                category: field("category", "Category"),
+                link: field("link", "Link"),
                 built: true,
                 enabled: None,
             })
         })
-        .collect();
-    (ListState::Recorded, mods)
+        .collect::<Option<Vec<_>>>();
+    match mods {
+        Some(mods) => (ListState::Recorded, mods),
+        None => (ListState::Unreadable, Vec::new()),
+    }
 }
 
 /// The "head" of the patch layout under `root` (`Update\Patch\Data\layout.toc`):
@@ -547,7 +553,7 @@ fn merge(packs: &mut Vec<Pack>, configured: &BTreeMap<String, Vec<(String, bool)
                     .filter(|m| m.built)
                     .map(|m| m.file.to_lowercase())
                     .collect();
-                if pack.built_utc.is_some() {
+                if pack.list == ListState::Recorded {
                     pack.changed_since_built = Some(wanted != had);
                 }
             }
@@ -1050,12 +1056,16 @@ pub fn screenshots(game: &Path, sources: &Sources, file: &str) -> Result<Vec<Str
 /// when the pack was built and where it is.
 pub fn play_log(pack: &Pack, library: Option<&Library>) -> (String, String) {
     let built: Vec<&PackMod> = pack.mods.iter().filter(|m| m.built).collect();
-    let message = format!(
-        "Mods: the game starts with the {} pack ({} {})",
-        pack.name,
-        built.len(),
-        if built.len() == 1 { "mod" } else { "mods" }
-    );
+    let count = if pack.list == ListState::Recorded {
+        format!(
+            "{} {}",
+            built.len(),
+            if built.len() == 1 { "mod" } else { "mods" }
+        )
+    } else {
+        "mod count unavailable".to_owned()
+    };
+    let message = format!("Mods: {} ({count})", pack.name);
     let mut parts: Vec<String> = built
         .iter()
         .map(|entry| {
@@ -1068,9 +1078,10 @@ pub fn play_log(pack: &Pack, library: Option<&Library>) -> (String, String) {
                 .and_then(|f| f.title.clone())
                 .or_else(|| entry.name.clone())
                 .unwrap_or_else(|| entry.file.clone());
-            let version = file
-                .and_then(|f| f.version.clone())
-                .or_else(|| entry.version.clone());
+            let version = entry
+                .version
+                .clone()
+                .or_else(|| file.and_then(|f| f.version.clone()));
             match version {
                 Some(v) => format!("{title} {v} ({})", entry.file),
                 None => format!("{title} ({})", entry.file),

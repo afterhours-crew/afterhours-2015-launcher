@@ -553,26 +553,3 @@ export function areaCounts(lines: LogLine[]): { area: string; count: number }[] 
     .map(([area, count]) => ({ area, count }))
     .sort((a, b) => b.count - a.count || a.area.localeCompare(b.area));
 }
-
-/** Plain text for "Copy summary": what a bug report needs, no file contents. */
-export function summaryText(session: SessionSummary, clock: Clock = {}): string {
-  const heading = sessionHeading(session, 0, 1, clock);
-  const lines = [
-    `Afterhours session ${session.id}`,
-    `${heading.when} · ${session.action ?? "unknown action"} · ${heading.state}`,
-  ];
-  if (session.message) lines.push(`Message: ${session.message}`);
-  lines.push(
-    sessionChips(session)
-      .map((c) => c.text)
-      .join(" · "),
-  );
-  const warnings = warningGroups(session.server_log, 10);
-  if (warnings && warnings.total > 0) {
-    lines.push("Unsupported requests:");
-    for (const row of warnings.rows) lines.push(`  ${row.label}: ${row.count}`);
-    if (warnings.more) lines.push(`  ${warnings.more.kinds} more kinds: ${warnings.more.count}`);
-  }
-  for (const warning of session.warnings) lines.push(`Note: ${warning}`);
-  return lines.join("\n");
-}

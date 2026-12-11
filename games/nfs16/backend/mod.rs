@@ -41,6 +41,7 @@ pub mod server;
 pub mod servers;
 pub mod settings;
 mod story;
+mod support;
 pub mod updates;
 
 use std::sync::{
@@ -266,6 +267,8 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
                 servers: Mutex::new(servers),
                 health: Mutex::new(std::collections::HashMap::new()),
             });
+            app.state::<crate::support::Providers>()
+                .register(ID, support::sessions);
             let state = app.state::<AppState>();
             images::allow(app, &state.settings());
             Ok(())

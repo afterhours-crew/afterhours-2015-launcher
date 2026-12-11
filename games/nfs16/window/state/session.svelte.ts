@@ -13,6 +13,7 @@ import type {
   Status,
 } from "../api/types";
 import { emptySettings } from "../api/types";
+import { LaunchAttempt } from "./attempt";
 import { hasCapability } from "./capabilities";
 import { isLive } from "./launchbar";
 import { feedSurvives, takeFeed } from "./mapfeed";
@@ -73,6 +74,37 @@ export class Session {
     return { on: this.hideUserName, userName: launcher.info?.user_name ?? null };
   }
 
+  private attempt: LaunchAttempt | null = null;
+  private sessionPack: string | null | undefined;
+  private packSession: string | undefined;
+  private awaitingSession = false;
+
+  private begin(action: "play" | "start" | "restart") {
+    if (this.attempt && !this.attempt.done) {
+      this.attempt.event("launch.superseded", {}, "cancelled");
+      this.attempt.finish();
+    }
+    const remote = this.settings.server !== null;
+    const reuse = action === "play" && !remote;
+    const effective =
+      reuse && this.status && this.packSession === this.status.id ? this.sessionPack : undefined;
+    this.attempt = new LaunchAttempt(
+      this.status?.id,
+      reuse,
+      {
+        stage: action,
+        requestedProfile: this.settings.mod_pack ?? undefined,
+        effectiveProfile: effective ?? undefined,
+        profileKnown: effective !== undefined,
+        server: remote ? "remote" : "local",
+        serverVersion: this.info?.server.in_use_tag ?? undefined,
+        reason: reuse ? (this.adopted ? "adopted session" : "existing session") : "new session",
+      },
+      reuse && this.status?.game_running ? (this.status.game_pid ?? null) : undefined,
+    );
+    return this.attempt;
+  }
+
   private unlisten: Unlisten | null = null;
 
   /** The bundled (or, in development, overridden) server was found. */
@@ -122,6 +154,39 @@ export class Session {
       return;
     }
     try {
+      this.unlisten ??= await onSessionEvents({
+        output: (line) => this.receive(line),
+        status: (result) => this.setStatus(statusFromResult(result)),
+        mapFeed: (event) => this.receiveMapFeed(event),
+        exit: ({ code, attempt }) => {
+          if (code && attempt && this.attempt?.id === attempt)
+            this.attempt.fail("server child", "Nonzero exit", code);
+          this.running = false;
+          this.closeBlocked = false;
+          this.mapFeed = null;
+        },
+        closeBlocked: () => {
+          this.closeBlocked = true;
+        },
+        closing: () => {
+          this.closing = true;
+        },
+        closeFailed: (message) => {
+          this.closing = false;
+          this.error = message;
+        },
+        closeAsk: () => {
+          this.closeAsk = true;
+        },
+        serverSwitching: (message) => {
+          this.switching = message;
+        },
+        refused: (message, origin, session) => {
+          this.refusal = explainRefusal(message);
+          if (this.attempt?.matches(origin, session))
+            this.attempt.fail("server refusal", this.refusal.title);
+        },
+      });
       this.settings = await api.getSettings();
       this.info = await api.info();
       if (this.serverReady) {
@@ -142,35 +207,6 @@ export class Session {
     } finally {
       this.loaded = true;
     }
-    this.unlisten ??= await onSessionEvents({
-      output: (line) => this.receive(line),
-      status: (result) => this.setStatus(statusFromResult(result)),
-      mapFeed: (event) => this.receiveMapFeed(event),
-      exit: () => {
-        this.running = false;
-        this.closeBlocked = false;
-        this.mapFeed = null;
-      },
-      closeBlocked: () => {
-        this.closeBlocked = true;
-      },
-      closing: () => {
-        this.closing = true;
-      },
-      closeFailed: (message) => {
-        this.closing = false;
-        this.error = message;
-      },
-      closeAsk: () => {
-        this.closeAsk = true;
-      },
-      serverSwitching: (message) => {
-        this.switching = message;
-      },
-      refused: (message) => {
-        this.refusal = explainRefusal(message);
-      },
-    });
   }
 
   async refreshInfo(): Promise<void> {
@@ -196,6 +232,8 @@ export class Session {
    * start this PC's own server when it is the one in use and is off.
    */
   async refreshServer(): Promise<void> {
+    this.packSession = undefined;
+    this.awaitingSession = false;
     this.switching = null;
     if (!inTauri) return;
     this.settings = await api.getSettings();
@@ -231,7 +269,8 @@ export class Session {
     this.settings = await api.saveSettings({ ...this.settings, ...patch });
   }
 
-  async start(action: SessionAction): Promise<void> {
+  async start(action: SessionAction, restartAttempt?: LaunchAttempt): Promise<void> {
+    const attempt = restartAttempt ?? (action === "start" ? this.begin("start") : null);
     this.error = null;
     this.refusal = null;
     this.console = [];
@@ -240,14 +279,36 @@ export class Session {
     try {
       // The session API, else the event stream: map positions come with either.
       const server = this.info?.server;
-      await api.startSession(action, hasCapability(server, "events"), hasCapability(server, "api"));
+      const previousSession = this.status?.id;
+      const applied = await api.startSession(
+        action,
+        hasCapability(server, "events"),
+        hasCapability(server, "api"),
+        attempt?.id,
+      );
+      this.sessionPack = applied;
+      this.packSession =
+        this.status && this.status.id !== previousSession && isLive(this.status.state)
+          ? this.status.id
+          : undefined;
+      this.awaitingSession = this.packSession === undefined;
+      attempt?.applied(this.sessionPack);
+      attempt?.event("launch.accepted", { stage: "server child started" }, "accepted");
       this.adopted = false;
       this.running = true;
       this.startedAt = new Date();
       // The notice about a changed server ends with the first start on it.
       const tag = this.serverTag;
-      if (tag && this.settings.last_server_tag !== tag) await this.save({ last_server_tag: tag });
+      if (tag && this.settings.last_server_tag !== tag) {
+        try {
+          await this.save({ last_server_tag: tag });
+        } catch (e) {
+          this.error = message(e);
+          attempt?.event("settings.writefailed", { stage: "server version" });
+        }
+      }
     } catch (e) {
+      attempt?.fail("start", explainRefusal(message(e)).title);
       this.error = message(e);
     }
   }
@@ -258,12 +319,25 @@ export class Session {
    * when the game closes the session is hosting again.
    */
   async play(): Promise<void> {
+    const attempt = this.begin("play");
     this.error = null;
     this.refusal = null;
     try {
-      const result = await api.playGame();
-      if (result.kind === "error") this.refusal = explainRefusal(result.message);
+      const result = await api.playGame(attempt.id);
+      if (result.kind === "error") {
+        this.refusal = explainRefusal(result.message);
+        attempt.fail("play", this.refusal.title, result.exit);
+      } else {
+        const value = result.value;
+        if (value && typeof value === "object" && "effectiveProfile" in value) {
+          if (value.effectiveProfile === null) attempt.applied(null);
+          else if (typeof value.effectiveProfile === "string")
+            attempt.applied(value.effectiveProfile);
+        }
+        attempt.event("launch.accepted", { stage: "play request" }, "accepted");
+      }
     } catch (e) {
+      attempt.fail("play command", explainRefusal(message(e)).title);
       this.error = message(e);
     }
   }
@@ -274,16 +348,23 @@ export class Session {
    */
   async restartWithGame(): Promise<void> {
     if (this.restarting) return;
+    const attempt = this.begin("restart");
     this.restarting = true;
     this.error = null;
     try {
-      await this.stop();
-      if (this.error) return;
+      attempt.event("restart.stopping");
+      await this.stop(attempt.id);
+      if (this.error) {
+        attempt.fail("stop", explainRefusal(this.error).title);
+        return;
+      }
       if (!(await this.ended(RESTART_WAIT_MS))) {
+        attempt.fail("stop", "Timed out waiting for server exit");
         this.error = "The server did not stop in time, so the game was not started.";
         return;
       }
-      await this.start("start");
+      attempt.event("restart.stopped");
+      await this.start("start", attempt);
     } finally {
       this.restarting = false;
     }
@@ -308,9 +389,9 @@ export class Session {
     return false;
   }
 
-  async stop(): Promise<void> {
+  async stop(attempt?: string): Promise<void> {
     try {
-      const result = await api.stopSession();
+      const result = await api.stopSession(attempt);
       if (result.kind === "error") this.error = result.message;
     } catch (e) {
       this.error = message(e);
@@ -319,6 +400,11 @@ export class Session {
 
   /** A new session status; the map's markers go when the session leaves `ready`. */
   setStatus(next: Status | null): void {
+    if (this.awaitingSession && next && next.id !== this.status?.id && isLive(next.state)) {
+      this.packSession = next.id;
+      this.awaitingSession = false;
+    }
+    this.attempt?.status(next);
     if (!feedSurvives(this.status, next)) this.mapFeed = null;
     this.status = next;
   }

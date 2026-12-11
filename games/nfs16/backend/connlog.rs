@@ -109,8 +109,10 @@ pub fn append(path: &std::path::Path, line: &str) -> Result<(), String> {
 /// Record one event for the server `key` and show it in the window's log.
 pub fn record(app: &AppHandle, key: &str, message: &str, detail: String) {
     let utc = now_iso();
-    if let Ok(path) = path(app, key) {
-        let _ = append(&path, &format_line(&utc, message, &detail));
+    if let Err(error) =
+        path(app, key).and_then(|path| append(&path, &format_line(&utc, message, &detail)))
+    {
+        crate::diagnostics::write_error(error);
     }
     let _ = app.emit(
         "session-output",

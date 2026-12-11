@@ -86,7 +86,7 @@
       <InfoRow label="Category" value={row.category} />
       {#if !pack}
         {@const used = packsWith(report, row.file)}
-        <InfoRow label="Packs" value={used.length > 0 ? used.join(", ") : "None"} />
+        <InfoRow label="Recorded in" value={used.length > 0 ? used.join(", ") : "None"} />
       {/if}
       {#if details}<InfoRow label="Size" value={formatBytes(details.size_bytes)} />{/if}
       {#if details?.kind === "collection" && details.contains.length > 0}
@@ -98,10 +98,7 @@
     {#if details && kindNote(details)}<p class="note">{kindNote(details)}</p>{/if}
     {#if details?.description}<p class="description">{details.description}</p>{/if}
     {#if !details && !report.library}
-      <p class="note">
-        Pick the Frosty Mod Manager folder on Mods to see each mod's author, description and
-        pictures.
-      </p>
+      <p class="note">Choose your Frosty folder for author details and pictures.</p>
     {/if}
   </aside>
 </div>

@@ -16,6 +16,8 @@
 //! separately (see [`WINDOW_STATE_FILE`]).
 
 pub mod components;
+pub mod diagnostics;
+mod folders;
 pub mod games;
 pub mod home;
 pub mod info;
@@ -23,6 +25,7 @@ pub mod pin;
 pub mod presence;
 pub mod settings;
 mod startup;
+mod support;
 pub mod time;
 
 use tauri::Manager;
@@ -44,15 +47,6 @@ pub fn run() {
         return;
     }
     let context = tauri::generate_context!();
-    // Before anything opens a file: what an earlier launcher kept in its
-    // two folders moves into the one folder.
-    if let Some(home) = home::dir(context.config()) {
-        for old in home::earlier(&context.config().identifier) {
-            for problem in home::move_in(&home, &old) {
-                eprintln!("Afterhours: not moved into {}: {problem}", home.display());
-            }
-        }
-    }
     let startup = startup::Startup::new(
         &context.config().identifier,
         context
@@ -64,8 +58,21 @@ pub fn run() {
             .collect(),
     );
     startup.install_hook();
+    // Before anything opens a file: what an earlier launcher kept in its
+    // two folders moves into the one folder.
+    if let Some(home) = home::dir(context.config()) {
+        diagnostics::init(&home);
+        for old in home::earlier(&context.config().identifier) {
+            for problem in home::move_in(&home, &old) {
+                eprintln!("Afterhours: not moved into {}: {problem}", home.display());
+            }
+        }
+    } else {
+        diagnostics::write_error("Launcher data directory unavailable");
+    }
     let setup_startup = startup.clone();
     let builder = tauri::Builder::default()
+        .manage(support::Providers::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -76,6 +83,10 @@ pub fn run() {
                 .with_filename(WINDOW_STATE_FILE)
                 .build(),
         );
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder.on_web_content_process_terminate(|_| {
+        diagnostics::record("webview.terminated", Default::default())
+    });
     // Each game's backend: its commands, its state and what it does when
     // the window closes.
     let app = games::plugins(builder)
@@ -85,6 +96,8 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.show()?;
                 window.set_focus()?;
+                #[cfg(windows)]
+                diagnostics::webview::watch(app.handle().clone());
             }
             setup_startup.stage("loading launcher settings");
             settings::store(app.handle())?;
@@ -93,6 +106,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            diagnostics::diagnostic_event,
+            diagnostics::diagnostic_warning,
+            support::save_support_report,
+            support::open_support_reports,
             settings::launcher_settings,
             settings::save_launcher_settings,
             info::app_info,
@@ -116,6 +133,7 @@ pub fn run() {
         // Every game's presence is cleared as the launcher exits.
         if let tauri::RunEvent::Exit = event {
             presence::presences(app).shutdown();
+            diagnostics::close();
         }
     });
 }

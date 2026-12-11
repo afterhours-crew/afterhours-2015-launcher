@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModsReport } from "../api/types";
 import {
   activeMods,
+  builtModCount,
   emptyPackNote,
   firstChoice,
   kindNote,
@@ -77,6 +78,7 @@ describe("a pack's rows", () => {
 
   it("say which mods changed in Frosty since the pack was built", () => {
     const rows = modRows(SAMPLE_MODS, "pack:Testing");
+    expect(rows[0]!.version).toBe("2.0");
     expect(rows.map((r) => [r.title, r.status, r.tone])).toEqual([
       ["Neon Nights Lighting", "In this pack", "plain"],
       ["Warm Garage Lights", "Switched off after this build", "warn"],
@@ -111,9 +113,9 @@ describe("every mod file", () => {
     expect(status).toEqual({
       "clean_hud.fbmod": ["In Night Drive", "plain"],
       "neon_nights.fbmod": ["In 2 packs", "plain"],
-      "old_tune.fbmod": ["In no pack", "soft"],
+      "old_tune.fbmod": ["No recorded pack", "soft"],
       "payback_wheels.fbmod": ["For another game", "warn"],
-      "sign_pack.fbmod": ["In no pack", "soft"],
+      "sign_pack.fbmod": ["No recorded pack", "soft"],
       "garage_lights.fbmod": ["In Testing", "plain"],
       "wet_roads.fbmod": ["In Night Drive", "plain"],
     });
@@ -134,12 +136,12 @@ describe("pack states", () => {
     const [ready, changed, other] = SAMPLE_MODS.packs;
     expect(packStateLabel(ready!.state)).toBe("Ready");
     expect(packProblem(ready!)).toBeNull();
-    expect(packProblem(changed!)).toMatch(/switched on or off/);
+    expect(packProblem(changed!)).toMatch(/selection or load order/);
     expect(packStateLabel(other!.state)).toBe("Built for another copy of the game");
-    expect(packProblem(other!)).toMatch(/another copy of the game/);
-    expect(packProblem({ ...ready!, state: "incomplete" })).toMatch(/did not finish/);
-    expect(packProblem({ ...ready!, state: "outdated" })).toMatch(/earlier version of the game/);
-    expect(packProblem({ ...ready!, state: "not-built" })).toMatch(/never built/);
+    expect(packProblem(other!)).toMatch(/another game folder/);
+    expect(packProblem({ ...ready!, state: "incomplete" })).toMatch(/Build incomplete/);
+    expect(packProblem({ ...ready!, state: "outdated" })).toMatch(/Game version mismatch/);
+    expect(packProblem({ ...ready!, state: "not-built" })).toMatch(/once in Frosty/);
   });
 });
 
@@ -159,17 +161,17 @@ describe("playing with a pack", () => {
     const [night, , editor] = SAMPLE_MODS.packs;
     expect(canPlayPack(night!)).toBe(true);
     expect(canPlayPack(editor!)).toBe(false);
-    expect(playNote(night!, null)).not.toMatch(/replaces/);
-    expect(playNote(night!, "Night Drive")).not.toMatch(/replaces/);
-    expect(playNote(night!, "Testing")).toMatch(/This replaces "Testing"\./);
+    expect(playNote(night!, null)).toBe("No pack selected.");
+    expect(playNote(night!, "Night Drive")).toBe("Turn off to play without mods.");
+    expect(playNote(night!, "Testing")).toBe("Replaces Testing when selected.");
   });
 
   it("warns when the picked pack would be refused or plays older mods", () => {
     expect(playProblem(SAMPLE_MODS, null)).toBeNull();
     expect(playProblem(SAMPLE_MODS, "Night Drive")).toBeNull();
-    expect(playProblem(SAMPLE_MODS, "Testing")).toMatch(/plays the mods it was built with/);
-    expect(playProblem(SAMPLE_MODS, "Editor")).toMatch(/cannot be played: .*another copy/);
-    expect(playProblem(SAMPLE_MODS, "Gone")).toMatch(/not in this game's ModData folder/);
+    expect(playProblem(SAMPLE_MODS, "Testing")).toMatch(/Play uses the last build/);
+    expect(playProblem(SAMPLE_MODS, "Editor")).toMatch(/Editor.*another game folder/);
+    expect(playProblem(SAMPLE_MODS, "Gone")).toMatch(/Cannot find "Gone"/);
   });
 });
 
@@ -193,7 +195,7 @@ describe("the hub's active mods", () => {
   it("are none without a playable pick, and absent without packs", () => {
     expect(activeMods(SAMPLE_MODS, null)).toEqual({ pack: null, mods: [], more: 0 });
     expect(activeMods(SAMPLE_MODS, "Editor")!.pack).toBeNull();
-    expect(activeMods({ ...SAMPLE_MODS, packs: [] }, "Night Drive")).toBeNull();
+    expect(activeMods({ ...SAMPLE_MODS, packs: [] }, null)).toBeNull();
   });
 
   it("show five pictures and count the rest", () => {
@@ -214,11 +216,23 @@ describe("the hub's active mods", () => {
 });
 
 describe("a pack without mods", () => {
+  it("distinguishes an empty build from an unknown count and labels Frosty settings separately", () => {
+    const report = structuredClone(SAMPLE_MODS);
+    const pack = report.packs[0]!;
+    pack.mods = [];
+    expect(builtModCount(pack)).toBe("0 mods");
+    pack.list = "unreadable";
+    expect(builtModCount(pack)).toBe("Mod count unavailable");
+    pack.mods = [{ ...SAMPLE_MODS.packs[0]!.mods[0]!, built: false, enabled: true }];
+    expect(modRows(report, "pack:Night Drive")[0]?.status).toBe("Enabled in Frosty");
+    expect(activeMods(EMPTY, "Missing")).not.toBeNull();
+  });
+
   it("says why: Frosty Editor, an unfinished build, a damaged list, or none switched on", () => {
     const [ready, , editor] = SAMPLE_MODS.packs;
-    expect(emptyPackNote(editor!)).toMatch(/Frosty Editor made this pack/);
-    expect(emptyPackNote({ ...editor!, name: "Night" })).toMatch(/may not have finished/);
-    expect(emptyPackNote({ ...ready!, list: "unreadable" })).toMatch(/could not be read/);
-    expect(emptyPackNote({ ...ready!, mods: [] })).toMatch(/no mods switched on/);
+    expect(emptyPackNote(editor!)).toMatch(/No mod list found/);
+    expect(emptyPackNote({ ...editor!, name: "Night" })).toMatch(/No mod list found/);
+    expect(emptyPackNote({ ...ready!, list: "unreadable" })).toMatch(/Cannot read/);
+    expect(emptyPackNote({ ...ready!, mods: [] })).toMatch(/Built with no mods/);
   });
 });

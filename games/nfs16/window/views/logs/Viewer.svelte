@@ -117,7 +117,7 @@
     note = null;
     try {
       const separator = shown.directory.includes("\\") ? "\\" : "/";
-      // "Hide my user name" (Sessions › Report a problem) applies to every copy.
+      // "Hide my user name" (Sessions) applies to every copy.
       const path = `${shown.directory}${separator}${name}`;
       await navigator.clipboard.writeText(copyablePath(path, app.privacy));
       note = {

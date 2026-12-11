@@ -8,9 +8,10 @@
   import { logView } from "../state/logview.svelte";
   import { current, records } from "../state/records.svelte";
   import type { LogsSection } from "../nav";
-  import { go, openPage } from "../nav";
+  import { ID, go, openPage } from "../nav";
   import { session } from "../state/session.svelte";
   import { UPCOMING } from "$lib/state/upcoming";
+  import SupportReport from "$lib/views/SupportReport.svelte";
   import Connections from "./logs/Connections.svelte";
   import Sessions from "./logs/Sessions.svelte";
   import Viewer from "./logs/Viewer.svelte";
@@ -42,6 +43,7 @@
   <div class="page">
     {#key section}
       <div class="ps-enter">
+        <SupportReport game={ID} />
         {#if section === "connections"}
           <Connections />
         {:else if !ready}

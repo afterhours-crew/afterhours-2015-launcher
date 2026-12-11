@@ -75,13 +75,13 @@ export const api = {
    * session API, else `events` (capability `events`) asks for the JSON
    * event stream.
    */
-  startSession: (action: SessionAction, events: boolean, api: boolean) =>
-    invoke<void>("start_session", { action, events, api }),
+  startSession: (action: SessionAction, events: boolean, api: boolean, attempt?: string) =>
+    invoke<string | null>("start_session", { action, events, api, attempt }),
   /** Follow a session already running, through its API; whether one is followed. */
   connectSession: () => invoke<boolean>("connect_session"),
-  stopSession: () => invoke<CliResult>("stop_session"),
+  stopSession: (attempt?: string) => invoke<CliResult>("stop_session", { attempt }),
   /** `play --json`: start the game in the running `serve` session. */
-  playGame: () => invoke<CliResult>("play_game"),
+  playGame: (attempt?: string) => invoke<CliResult>("play_game", { attempt }),
   /** `car-images --json`: decode each car's pictures into the data folder. */
   carImages: () => invoke<CliResult>("car_images"),
   /** `map-images --json`: decode the game's world map into the data folder. */
@@ -139,7 +139,7 @@ export async function onSessionEvents(handlers: {
   status: (result: CliResult) => void;
   /** A `map-feed` record of the session's event stream, unchecked. */
   mapFeed: (event: unknown) => void;
-  exit: (info: { action: SessionAction; code: number | null }) => void;
+  exit: (info: { action: SessionAction; code: number | null; attempt?: string }) => void;
   closeBlocked: () => void;
   /** Closing: the launcher's own server is stopping first. */
   closing: () => void;
@@ -150,7 +150,7 @@ export async function onSessionEvents(handlers: {
   /** Picking another server: this PC's own is being stopped first. */
   serverSwitching: (message: string) => void;
   /** A session ended refused or failed: the program's one line saying why. */
-  refused: (message: string) => void;
+  refused: (message: string, attempt?: string, session?: string) => void;
 }): Promise<Unlisten> {
   if (!inTauri) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
@@ -158,7 +158,7 @@ export async function onSessionEvents(handlers: {
     listen<OutputLine>("session-output", (e) => handlers.output(e.payload)),
     listen<CliResult>("session-status", (e) => handlers.status(e.payload)),
     listen<unknown>("map-feed", (e) => handlers.mapFeed(e.payload)),
-    listen<{ action: SessionAction; code: number | null }>("session-exit", (e) =>
+    listen<{ action: SessionAction; code: number | null; attempt?: string }>("session-exit", (e) =>
       handlers.exit(e.payload),
     ),
     listen("close-blocked", () => handlers.closeBlocked()),
@@ -166,7 +166,10 @@ export async function onSessionEvents(handlers: {
     listen<string>("close-failed", (e) => handlers.closeFailed(e.payload)),
     listen("close-ask", () => handlers.closeAsk()),
     listen<string>("server-switching", (e) => handlers.serverSwitching(e.payload)),
-    listen<string>("session-refused", (e) => handlers.refused(e.payload)),
+    listen<{ message: string; attempt?: string; session?: string }>(
+      "session-refused",
+      ({ payload }) => handlers.refused(payload.message, payload.attempt, payload.session),
+    ),
   ]);
   return () => stops.forEach((stop) => stop());
 }

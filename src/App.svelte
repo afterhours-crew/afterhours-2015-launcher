@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { inTauri } from "$lib/api/tauri";
+  import { inTauri, invoke } from "$lib/api/tauri";
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ArtWash from "$lib/components/ArtWash.svelte";
@@ -53,6 +53,24 @@
         components.start();
       });
     });
+  });
+
+  let diagnosticWarning = $state<string | null>(null);
+  $effect(() => {
+    if (!inTauri) return;
+    let disposed = false;
+    const check = () =>
+      void invoke<string | null>("diagnostic_warning")
+        .then((value) => {
+          if (!disposed) diagnosticWarning = value;
+        })
+        .catch(() => {});
+    check();
+    const timer = setInterval(check, 15000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
   });
 
   // The support line counts opens once a game has been added, which a game
@@ -277,6 +295,9 @@
        at the top right, newest on top. -->
   <div class="ps-notifications" aria-live="polite">
     {#if !setup && updater.bannerVisible}<UpdateBanner />{/if}
+    {#if diagnosticWarning}<Notification title="Diagnostics could not be saved" kind="warn"
+        >{diagnosticWarning}</Notification
+      >{/if}
     {#if launcher.error}
       <Notification title="Something went wrong" kind="warn">{launcher.error}</Notification>
     {/if}

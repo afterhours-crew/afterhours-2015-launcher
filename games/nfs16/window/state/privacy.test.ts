@@ -3,17 +3,10 @@ import {
   PERSONAL_SOURCES,
   REDACTED,
   copyablePath,
-  defaultIncluded,
   personalSource,
   personalTable,
   redactUserName,
-  reportItems,
-  reportSummary,
 } from "./privacy";
-import { SAMPLE_SESSIONS } from "./sample";
-
-const [FINISHED] = SAMPLE_SESSIONS.sessions;
-
 describe("hiding the user name", () => {
   it("replaces the user folder in Windows paths, whatever its case", () => {
     expect(
@@ -115,57 +108,5 @@ describe("the personal-info colours", () => {
     const fill = over(amber, 0.12, grounds.graphite);
     expect(contrast(warnInk, fill)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5);
-  });
-});
-
-describe("the report", () => {
-  const items = reportItems(FINISHED!, SAMPLE_SESSIONS);
-
-  it("offers what exists, personal sources last and unchecked", () => {
-    expect(items.map((i) => i.id)).toEqual(["server", "reports", "ea-desktop-logs"]);
-    expect(items.find((i) => i.id === "ea-desktop-logs")!.personal?.title).toBe("EA Desktop logs");
-    expect([...defaultIncluded(items)]).toEqual(["server", "reports"]);
-  });
-
-  it("adds crash dumps and recordings only when the session has them", () => {
-    const withDumps = {
-      ...FINISHED!,
-      crash_dumps: [
-        {
-          name: "CrashDump.dmp",
-          path: "C:\\Users\\Driver\\Temp\\CrashDump.dmp",
-          bytes: 1024,
-          modified_utc: "2026-10-18T08:20:00Z",
-        },
-      ],
-      runs_directory_exists: true,
-    };
-    const more = reportItems(withDumps!, SAMPLE_SESSIONS).map((i) => i.id);
-    expect(more).toContain("crash-dumps");
-    expect(more).toContain("protocol-recording");
-    expect(defaultIncluded(reportItems(withDumps!, SAMPLE_SESSIONS)).has("crash-dumps")).toBe(
-      false,
-    );
-  });
-
-  it("lists the checked files and hides the user name in the copied summary", () => {
-    const text = reportSummary(FINISHED!, items, defaultIncluded(items), {
-      on: true,
-      userName: "Driver",
-    });
-    expect(text).toContain("Files to attach:");
-    expect(text).toContain("server.stderr.log");
-    expect(text).not.toContain("EA Desktop");
-    expect(text).not.toMatch(/\\Users\\Driver\\/);
-    expect(text).toContain(`\\Users\\${REDACTED}\\`);
-  });
-
-  it("keeps the user name when the switch is off", () => {
-    const text = reportSummary(FINISHED!, items, new Set(["server", "ea-desktop-logs"]), {
-      on: false,
-      userName: "Driver",
-    });
-    expect(text).toMatch(/\\Users\\Driver\\/);
-    expect(text).toContain("EA Desktop");
   });
 });

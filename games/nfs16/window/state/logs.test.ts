@@ -20,7 +20,6 @@ import {
   sessionLine,
   sessionHeading,
   stateWords,
-  summaryText,
   warningGroups,
 } from "./logs";
 import { SAMPLE_SESSIONS, sampleFile } from "./sample";
@@ -326,23 +325,5 @@ describe("the log viewer", () => {
       { area: "World", count: 3 },
       { area: "Scoring", count: 2 },
     ]);
-  });
-});
-
-describe("copy summary", () => {
-  it("says what a bug report needs and nothing from the files themselves", () => {
-    expect(summaryText(FINISHED!, UTC)).toBe(
-      [
-        "Afterhours session 5ed19fb4c0a14d2e9b7f3a6c8d1e2f30",
-        "Sun 18 Oct · 08:18–08:25 · start · Finished",
-        "Message: Game and server stopped; account data is preserved.",
-        "14 server lines · 3 warnings · 1 error · 0 crash dumps · 7 min",
-        "Unsupported requests:",
-        "  lsx · GetBlockList: 1",
-        "  lsx · QueryFriends: 1",
-        "  lsx · QueryImage: 1",
-      ].join("\n"),
-    );
-    expect(summaryText(FAILED!, UTC)).not.toContain("Unsupported");
   });
 });

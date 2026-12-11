@@ -4,6 +4,10 @@ The launcher is a shell plus one module per game. A game owns everything
 about itself: its screens, its hub, its settings, its backend code and its
 server. The shell knows no game by name.
 
+Game modules record launches and failures through the shared [diagnostics contract](DIAGNOSTICS.md).
+
+For folder buttons, the view sends a destination such as a component ID or session ID. The backend resolves and validates that destination inside the closure passed to `crate::folders::open`. The shell runs the closure on a worker and handles the file manager and diagnostics for every caller.
+
 ## The one entry point
 
 `games/games.json` lists the games this launcher is built with, and for

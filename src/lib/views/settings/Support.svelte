@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SupportReport from "$lib/views/SupportReport.svelte";
   import IconBrandDiscord from "@tabler/icons-svelte/icons/brand-discord";
   import IconBrandPatreon from "@tabler/icons-svelte/icons/brand-patreon";
   import { openUrl } from "$lib/api/tauri";
@@ -21,6 +22,8 @@
     }
   }
 </script>
+
+<SupportReport />
 
 <div class="ps-section">Community</div>
 <Row
