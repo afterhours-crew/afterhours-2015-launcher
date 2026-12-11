@@ -1,28 +1,7 @@
 # Console component kit
 
-Components that look and behave like the PS5 system UI, for the launcher's
-console design language. They live in `src/lib/console/`; the test page is
+The launcher's console design language. Components live in `src/lib/console/`; the test page is
 `#/kit` (browser preview: `pnpm dev`, then `http://localhost:1420/#/kit`).
-
-## Sources
-
-Behaviour and looks come from footage of the real console UI (2026-12-09):
-
-- PlayStation Support, "PS5 - Recommended Settings" (YouTube `eMRsCR68tgQ`):
-  settings pages, category menu, option list with check marks, dropdown
-  popup, slider, choice cards, OK button, key hints.
-- YourSixStudios, "How to Enter Wifi Password On PS5" (YouTube `7NDusfDiEow`):
-  on-screen keyboard, "Hide Password" switch, Options side panel, progress
-  panel with Cancel, section headers, row values.
-- Digital Foundry, "PlayStation 5 User Interface Tour" (YouTube
-  `ljAMpxifs4g`): overall layout (only partly captured; ads).
-- PlayStation support, "What are the button functions on PS5 consoles?":
-  the directional buttons move the highlight, Cross selects, Circle cancels.
-
-No public PS5 design specification exists; sizes were measured from 1080p
-frames and scaled to the launcher's 1280 × 720 design. Where the footage did
-not show a state (a switch turned on, a focused button), the kit's choice is
-marked below as _assumed_.
 
 ## Input model (as on the console)
 
@@ -66,11 +45,6 @@ marked below as _assumed_.
 
 ## Motion and sound (measured)
 
-Measured by reading the pixels of "PS5 - Recommended Settings" frame by frame
-(30 fps): a per-frame change log over the whole video, contact sheets of
-each transition, and edge brightness of a resting highlight sampled every
-0.2 s.
-
 | What                     | Console                                                                                                                    | Kit                                                                                                                    |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Highlight leaves an item | Gone within one frame (≤ 33 ms)                                                                                            | No transition on leaving                                                                                               |
@@ -82,10 +56,3 @@ each transition, and edge brightness of a resting highlight sampled every
 | Background               | Slow floating light particles (Power Options screen)                                                                       | Drifting particles, 14–26 s loops                                                                                      |
 | Sound                    | "Short, sharp cues" on moves (press coverage of the PS5 menus)                                                             | Synthesised: tick on move, rising pair on select, falling pair on back, soft click on switches; off switch on the page |
 
-Microinteractions the footage cannot show at 30 fps are the kit's own and
-_assumed_: a dip when a button is pressed (buttons only; rows and fields
-do not press in), the check mark drawing itself, the switch
-knob stretching and overshooting, the dropdown growing out of the current
-value, the dialog's scale-in, a typed character popping in, the slider knob
-growing while it is adjusted, and a short nudge plus a dull knock when there
-is nothing further in that direction.
