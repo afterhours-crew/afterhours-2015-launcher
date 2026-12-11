@@ -15,6 +15,14 @@ export const SUPPORT_LINKS = {
 
 export type SupportKey = keyof typeof SUPPORT_LINKS;
 
+/** Where the players and the people behind the games talk (Settings ›
+ *  Community & Support, and the README's badge). */
+export const DISCORD = {
+  label: "Join the Discord",
+  about: "Talk with other players, report a problem, or bring your game to the launcher",
+  url: "https://discord.gg/sgTK56j3gm",
+} as const;
+
 /** A page name has been filled in: the link can be shown. */
 export function supportReady(key: SupportKey): boolean {
   return !/REPLACE_WITH_YOUR_PAGE/.test(SUPPORT_LINKS[key].url);

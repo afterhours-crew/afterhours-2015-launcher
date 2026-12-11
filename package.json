@@ -2,7 +2,7 @@
   "name": "afterhours-2015-launcher",
   "private": true,
   "version": "0.6.0",
-  "description": "Graphical launcher for the Afterhours 2015 local server and game",
+  "description": "A launcher for recomped and preserved games and their custom servers",
   "license": "MPL-2.0",
   "type": "module",
   "scripts": {

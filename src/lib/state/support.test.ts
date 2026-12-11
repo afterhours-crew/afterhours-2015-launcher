@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   NUDGE_AFTER_OPENS,
   NUDGE_EVERY_DAYS,
+  DISCORD,
   SUPPORT_LINKS,
   shouldNudge,
   supportHost,
@@ -49,5 +50,10 @@ describe("the Garage's occasional line", () => {
 
   it("never shows without a link to show", () => {
     expect(shouldNudge(10, null, NOW, false)).toBe(false);
+  });
+
+  it("links the Discord, which the launcher may open", () => {
+    expect(DISCORD.url).toBe("https://discord.gg/sgTK56j3gm");
+    expect(supportHost(DISCORD.url)).toBe("discord.gg/sgTK56j3gm");
   });
 });
