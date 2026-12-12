@@ -1,23 +1,18 @@
 <script lang="ts">
   import { tick } from "svelte";
   import IconCheck from "@tabler/icons-svelte/icons/check";
+  import { passive } from "./passive";
   import { highlight } from "./focus";
   import "./console.css";
 
   let {
     label,
     items,
-    selected,
-    oninspect,
     focusOnOpen = false,
-    disabled = false,
   }: {
     label: string;
     items: { id: string; label: string; status: string; current: boolean; done: boolean }[];
-    selected: string;
-    oninspect: (id: string) => void;
     focusOnOpen?: boolean;
-    disabled?: boolean;
   } = $props();
 
   function enter(list: HTMLElement) {
@@ -34,23 +29,18 @@
 
 <ol aria-label={label} data-nav-group use:enter>
   {#each items as item (item.id)}
-    <li class:done={item.done} class:current={item.current}>
-      <button
-        type="button"
-        class="ps-row ps-hl"
-        class:selected={item.id === selected}
-        data-nav
-        aria-current={item.current ? "step" : undefined}
-        {disabled}
-        onfocus={() => oninspect(item.id)}
-        onclick={() => oninspect(item.id)}
+    <li
+      class="ps-row"
+      class:done={item.done}
+      class:current={item.current}
+      aria-current={item.current ? "step" : undefined}
+      use:passive
+    >
+      <span class="point" aria-hidden="true"
+        >{#if item.done}<IconCheck size={12} />{/if}</span
       >
-        <span class="point" aria-hidden="true"
-          >{#if item.done}<IconCheck size={12} />{/if}</span
-        >
-        <span class="title">{item.label}</span>
-        <span class="status">{item.status}</span>
-      </button>
+      <span class="title">{item.label}</span>
+      <span class="status">{item.status}</span>
     </li>
   {/each}
 </ol>
@@ -73,14 +63,14 @@
     height: 100%;
     background: var(--ps-line);
   }
-  button {
+  .ps-row {
     width: 100%;
     position: relative;
     gap: 12px;
     padding: 9px 10px;
     text-align: left;
   }
-  .selected {
+  .current {
     background: rgba(255, 255, 255, 0.07);
   }
   .point {

@@ -7,10 +7,11 @@ Feature: Browse saved prologue objectives
     Given the report includes three completed objectives out of five
     Then the Story card shows Prologue at 60 percent and names the next objective
 
-  # Evidence: The launcher design places save edits behind a preview and confirmation.
+  # Evidence: The requested Story screen is a read-only timeline.
   @GUI-STY-002
   Scenario: Browse a different objective
     When I enter Story from its hub card
     Then the list opens at my saved position
-    And moving the highlight shows the objective's details while preserving my save
+    And every reported checkpoint is shown in story order
+    And moving the highlight leaves the current-position marker on my saved checkpoint
     And Back returns to the Story card

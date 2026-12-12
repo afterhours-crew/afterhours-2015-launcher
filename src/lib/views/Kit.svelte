@@ -51,7 +51,6 @@
     { id: "buttons", label: "Buttons and overlays" },
   ];
   let portraitId = $state("crew");
-  let checkpoint = $state("practice");
   const portraits = [
     { id: "crew", label: "Jade" },
     { id: "speed", label: "Cobalt" },
@@ -200,12 +199,7 @@
               {#snippet portrait(id)}<Avatar name={id} color={id} size={132} />{/snippet}
             </PortraitRail>
             <div class="ps-section">Timeline</div>
-            <Timeline
-              label="Activities"
-              items={activities}
-              selected={checkpoint}
-              oninspect={(id) => (checkpoint = id)}
-            />
+            <Timeline label="Activities" items={activities} />
             <div class="ps-section">Adjust 3D Audio Profile</div>
             <OptionList
               label="3D audio profile"
