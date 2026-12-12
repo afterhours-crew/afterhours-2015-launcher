@@ -29,6 +29,7 @@ function manualTimers() {
 }
 
 describe("StoryFollower", () => {
+  // Spec: GUI-STY-005 (partly: polling requires a running game and a visible Story view)
   it("reads only while a game runs and a screen shows the story", async () => {
     const t = manualTimers();
     const read = vi.fn(async () => {});
@@ -74,6 +75,7 @@ describe("StoryFollower", () => {
     expect(t.pending()).toBe(0);
   });
 
+  // Spec: GUI-STY-005 (partly: polling resumes after a failed read)
   it("keeps following after a failed read", async () => {
     const t = manualTimers();
     const read = vi.fn(async () => {
@@ -121,6 +123,7 @@ describe("StoryFollower", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  // Spec: GUI-STY-005 (partly: polling stops on completion)
   it("stops at once when a read finds the story complete", async () => {
     const t = manualTimers();
     const read = vi.fn(async () => {});

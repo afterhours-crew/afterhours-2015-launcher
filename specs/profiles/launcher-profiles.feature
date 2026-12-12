@@ -1,34 +1,182 @@
 # Status: DRAFT (not approved)
+
 Feature: Local launcher profiles
 
-  # Evidence: Launcher onboarding and account management design, December 2026.
+  A player chooses one local launcher identity. Its library and each game's
+  local settings and saves belong to that identity. Games can read the
+  identity and supply their own save information through docs/GAME-MODULES.md.
+
+  # Evidence [CONSTRUCTED]: Owner's first-run request, 2026-12-12. Profiles.svelte and
+  # App.svelte implement the welcome, picture, name and return to Home.
   @GUI-PRO-001
-  Scenario: Enter the launcher
-    Given the launcher has no profiles
-    When I choose a picture and confirm a name
-    Then Home opens with my new identity
-    And opening the launcher again resumes that identity
+  Scenario: Create the first profile and resume it on the next launch
+    Given the launcher has no local profiles
+    When the player opens it
+    Then the welcome screen offers Create profile before the player reaches Home
+    When the player chooses a picture, enters a name and confirms Create profile
+    Then Home opens with that name and picture as the active profile
+    And starting the launcher again opens Home with the same profile
 
-  # Evidence: Existing installations have local game careers predating launcher profiles.
+  # Evidence [CONSTRUCTED]: docs/GAME-MODULES.md and src-tauri/src/profiles.rs
+  # define first-profile migration and storage scoped by both profile ID and game ID.
   @GUI-PRO-002
-  Scenario: Keep game storage separate
-    Given my first profile has adopted my existing game settings and files
-    When I create a second profile
-    Then each game gets its own settings and local files for that profile
-    And switching back restores my first profile's career
-    And removing a profile retires its identity and preserves its files
+  Scenario: The first profile inherits an existing career and additional profiles have separate storage
+    Given a game had settings and a local save before launcher profiles existed
+    When the player creates the first profile
+    Then that game's settings and local save are available to it at their existing locations
+    When the player creates a second profile
+    Then it has its own initially empty library and its own default local storage for each game
+    And adding a game for it does not add that game to another profile's library
+    And a game component installed on this PC is available to both profiles
+    And switching back restores the first profile's library, settings and local save
 
-  # Evidence: Players can use their own image when creating or editing a profile.
+  # Evidence [CONSTRUCTED, OBSERVED]: Owner request and 0.6.2 browser fixture, 2026-12-12.
+  # Imported a PNG and reloaded: the header and top bar both rendered the stored thumbnail.
+  # AvatarPicker.svelte defines the crop and profiles.rs persists it in the desktop registry.
   @GUI-PRO-003
-  Scenario: Keep a custom picture
-    When I choose an image and save my profile
-    Then my picture appears in the header, chooser and profile page
-    And it survives restarting the launcher and moving the original file
-    And I can replace it with a preset
+  Scenario Outline: Import a custom picture while <action>
+    Given the player is choosing a profile picture while <action>
+    When the player picks a readable PNG, JPEG or WebP image and saves the profile
+    Then the chooser, profile header and top-bar avatar show a square crop from the centre of that image
+    And the same picture appears after the original file moves and the launcher reopens
 
-  # Evidence: The profile page brings together identity and game save locations.
+    Examples:
+      | action                      |
+      | creating a profile          |
+      | editing an existing profile |
+
+  # Evidence [CONSTRUCTED]: Owner's per-game save-location request, 2026-12-12.
+  # PlayerProfile.svelte renders the added games and their GameModule.profileDetails rows.
   @GUI-PRO-004
-  Scenario: Inspect my games
-    When I open my profile from the header and choose Games
-    Then I see the games added to my active profile and their reported save locations
-    And a save on another server is identified as remote
+  Scenario: The Games tab lists the active profile's games and the details each game supplies
+    Given the active profile has added games A and B and only another profile has added game C
+    When the player opens Games on their profile
+    Then the page lists A and B with each game's own name and details
+    And game C is absent
+    And an added game that supplies no details shows Save location as Unavailable
+
+  # Evidence [CONSTRUCTED, OBSERVED]: Owner decision and 0.6.2 branch build cdbd1ef, 2026-12-12.
+  # In the browser fixture the avatar was beside the clock; click and Up then Enter both opened Overview.
+  @GUI-PRO-005
+  Scenario: The top-right avatar opens the active profile's Overview
+    Given the launcher has an active profile
+    When the player opens Home
+    Then its avatar sits at the top right immediately to the left of the clock
+    When the player clicks the avatar or reaches it with the directional controls and selects it
+    Then Overview opens with the active name and picture, game count, Edit profile and Switch profile
+    And Back returns to Home
+
+  # Evidence [CONSTRUCTED]: Profiles.svelte, PortraitRail.svelte and src/app.css implement
+  # highlight, confirmation and the launcher's reduced-motion preference.
+  @GUI-PRO-006
+  Scenario: Browsing portraits keeps the active identity until a choice is confirmed
+    Given two profiles exist and the player opens Switch profile
+    When the player moves the highlight from the active portrait to the other portrait
+    Then the highlighted portrait is centred and enlarged while the original profile remains active
+    And with reduced motion enabled the same highlight moves into place without animation
+    When the player confirms the other portrait
+    Then the launcher reopens with the chosen profile active
+    And game operations issued by the previous launcher instance keep their original profile's storage
+
+  # Evidence [CONSTRUCTED]: Profiles.svelte edits a draft. putProfile in state/profiles.ts
+  # trims the name and keeps an edited profile's ID and the existing active selection.
+  @GUI-PRO-007
+  Scenario: Renaming affects only the saved identity
+    Given the player opens Edit profile for an existing identity
+    When the player changes its name and backs out before saving
+    Then the saved name is unchanged
+    When the player saves a valid name with spaces at its ends
+    Then that identity shows its trimmed name with the same games and saves
+    And editing an inactive profile keeps the current profile active
+    And an empty name, an all-space name or a name longer than 32 characters cannot be saved
+
+  # Evidence [CONSTRUCTED]: AvatarPicker.svelte and Profiles.svelte keep picture changes
+  # in the editor until Save changes. A preset can replace an imported image.
+  @GUI-PRO-008
+  Scenario: Replacing a picture requires a successful choice and a save
+    Given a profile already has a custom picture
+    When the player cancels the file chooser or picks an unreadable image
+    Then the previous picture is retained
+    And an unreadable image shows a message and lets the player choose again
+    When the player confirms a preset portrait and saves changes
+    Then the preset replaces the custom image the next time the profile opens
+
+  # Evidence [CONSTRUCTED]: App.svelte saveProfiles and the NFS module's beforeProfileSwitch
+  # check component work, launcher updates and game sessions before changing the active ID.
+  @GUI-PRO-009
+  Scenario Outline: A profile switch waits while <work>
+    Given two profiles exist and <work>
+    When the player tries to activate the other profile
+    Then the launcher gives a reason and keeps the original profile active
+    And the player can retry the switch when that work has finished
+
+    Examples:
+      | work                                  |
+      | a component installation is under way |
+      | a launcher update holds play          |
+      | the game is running                   |
+
+  # Evidence [CONSTRUCTED]: Profiles.svelte removal dialog, removeProfile and
+  # src-tauri/src/profiles.rs. Only registry entries are removed and their IDs are retired.
+  @GUI-PRO-010
+  Scenario Outline: Removing a profile preserves its game files
+    Given the player is editing <profile>
+    When the player requests removal
+    Then the confirmation names the profile and explains that its saved game files stay on this PC
+    And cancelling leaves the profile selectable
+    When the player confirms removal
+    Then that identity disappears from the chooser and <outcome>
+    And its game files stay on disk and a newly created profile gets a different ID
+
+    Examples:
+      | profile                             | outcome                           |
+      | an inactive profile                 | the current profile stays active  |
+      | the active profile with others left | the first remaining profile opens |
+      | the last profile                    | the welcome screen opens          |
+
+  # Evidence [CONSTRUCTED]: games/nfs16/window/index.ts uses the active save reported by
+  # the selected local or remote source. backend/reads.rs selects that source.
+  @GUI-PRO-011
+  Scenario Outline: Need for Speed identifies where the active save is held
+    Given Need for Speed is in the active profile's library and <source>
+    When the player opens the profile's Games tab
+    Then the game reports <location>
+    And when a save supplies its last-save time the game displays that time
+
+    Examples:
+      | source                                             | location                                       |
+      | this PC reports a save file                        | Save file with the full reported path          |
+      | this PC has a data folder but reports no save file | Save data folder with the effective folder     |
+      | this PC reports neither a file nor a folder        | Save location as Unavailable                   |
+      | the selected remote server reports a save file     | its host and Save file on server with its path |
+      | the selected remote server reports no save file    | its host and Managed by the server             |
+
+  # Evidence [CONSTRUCTED]: PlayerProfile.svelte routes the empty Games tab to AddGame.
+  @GUI-PRO-012
+  Scenario: An empty library offers the game's usual setup path
+    Given the active profile has added no games
+    When the player opens its Games tab
+    Then the page says no games have been added to this profile and offers Add a game
+    When the player selects Add a game
+    Then the launcher opens the list of supported games
+
+  # Evidence [CONSTRUCTED]: Owner's multi-game API requirement, 2026-12-12.
+  # lib/games/profile.ts, src-tauri/src/profiles.rs and games/nfs16/window/Setup.svelte.
+  @GUI-PRO-013
+  Scenario: Games read one stable launcher identity and keep their own character
+    Given an active launcher profile
+    When a game reads the active identity in its window or its native module
+    Then it receives the active profile's ID, name, preset and optional custom picture
+    And a saved rename keeps the same ID and is visible on the next read
+    When Need for Speed sets up a driver with no saved name or avatar
+    Then it suggests the profile name up to the driver's 16-character limit and the profile's preset
+    And an already configured driver's own name and avatar take precedence
+
+  # Evidence [CONSTRUCTED]: src-tauri/src/profiles.rs locks the registry and checks the
+  # previous revision before writing it. The caller displays a conflicting-write error.
+  @GUI-PRO-014
+  Scenario: A stale editor cannot replace changes saved by another window
+    Given two windows have read the same profile registry
+    When one saves an edit and the other tries to save its older copy
+    Then the second save is refused with a message to reopen the launcher
+    And reopening shows the first window's saved edit

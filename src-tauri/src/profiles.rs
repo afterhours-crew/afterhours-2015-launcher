@@ -208,7 +208,8 @@ mod tests {
         }
     }
 
-    // Spec: GUI-PRO-003
+    // Spec: GUI-PRO-003 (partly: the imported thumbnail persists in the registry)
+    // Spec: GUI-PRO-008 (partly: clearing the image persists the preset choice)
     #[test]
     fn old_portraits_and_custom_thumbnails_round_trip() {
         let home = tempfile::tempdir().unwrap();
@@ -232,7 +233,7 @@ mod tests {
         assert_eq!(Profiles::read(&path).unwrap().people[0].image, None);
     }
 
-    // Spec: GUI-PRO-002
+    // Spec: GUI-PRO-002 (partly: the native settings and storage for each game and identity)
     #[test]
     fn game_settings_and_directories_are_scoped_by_both_game_and_profile() {
         let tmp = tempfile::tempdir().unwrap();
@@ -268,7 +269,8 @@ mod tests {
         assert_eq!(inherited.load_settings::<String>(false), "existing career");
     }
 
-    // Spec: GUI-PRO-002
+    // Spec: GUI-PRO-010 (partly: the native registry retires the removed ID)
+    // Spec: GUI-PRO-014 (partly: a stale registry revision is refused)
     #[test]
     fn first_profile_inherits_and_removed_ids_never_get_another_players_save() {
         let tmp = tempfile::tempdir().unwrap();
