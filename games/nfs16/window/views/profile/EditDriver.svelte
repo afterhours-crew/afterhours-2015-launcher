@@ -1,7 +1,9 @@
 <script lang="ts">
   import { passive } from "$lib/console/passive";
   import type { Profile } from "../../api/types";
-  import Avatar from "../../components/Avatar.svelte";
+  import { driverPicture } from "../../state/driver-picture";
+  import SwitchRow from "$lib/console/SwitchRow.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
@@ -9,8 +11,8 @@
   import { driverName } from "../../state/profile";
   import { session } from "../../state/session.svelte";
 
-  // Driver › Edit driver (H4). The picture is the launcher's own setting:
-  // pick a colour, see it on the picture, then Save. Name, bank and REP live
+  // Driver › Edit driver (H4). Preview the profile picture or a driver colour
+  // before saving the choice for this game. Name, bank and REP live
   // in the save; changing them needs the server's account edit command
   // (track 4, the `account-edits` feature), so they show read-only and are
   // marked as coming.
@@ -31,6 +33,9 @@
   // The colour being tried; it follows the saved one until another is picked.
   let picked = $state<Colour | null>(null);
   let draft = $derived(picked ?? saved);
+  let useColor = $derived(session.settings.use_driver_color);
+  let custom = $derived(driverPicture(false));
+  let changed = $derived(draft !== saved || useColor !== session.settings.use_driver_color);
   let saving = $state(false);
   let saveError = $state<string | null>(null);
   let done = $state(false);
@@ -40,7 +45,7 @@
     saveError = null;
     done = false;
     try {
-      await session.save({ avatar: draft });
+      await session.save({ avatar: draft, use_driver_color: useColor });
       picked = null;
       done = true;
     } catch (e) {
@@ -53,23 +58,39 @@
 
 <div class="ps-section">Picture</div>
 <div class="preview" use:passive>
-  <Avatar {name} color={draft} size={72} />
+  <Avatar src={useColor ? undefined : custom} {name} color={draft} size={72} />
   <span class="caption">
     <span class="who">{name}</span>
     <span
-      >{COLOURS.find((c) => c.value === draft)?.label ?? ""}{draft !== saved
+      >{custom && !useColor
+        ? "Launcher profile picture"
+        : (COLOURS.find((c) => c.value === draft)?.label ?? "")}{changed
         ? " · not saved yet"
         : ""}</span
     >
   </span>
 </div>
-<ColorPicker
-  options={COLOURS.map((c) => ({ ...c, color: `var(--${c.value})` }))}
-  bind:value={() => draft, (next) => ((picked = next), (done = false))}
-  label="Picture colour"
-/>
+{#if custom}
+  <SwitchRow
+    label="Use launcher profile picture"
+    bind:checked={
+      () => !useColor,
+      (value) => {
+        useColor = !value;
+        done = false;
+      }
+    }
+  />
+{/if}
+{#if !custom || useColor}
+  <ColorPicker
+    options={COLOURS.map((c) => ({ ...c, color: `var(--${c.value})` }))}
+    bind:value={() => draft, (next) => ((picked = next), (done = false))}
+    label="Picture colour"
+  />
+{/if}
 <div class="buttons">
-  <Button label="Save" disabled={saving || draft === saved} onclick={save} />
+  <Button label="Save" disabled={saving || !changed} onclick={save} />
 </div>
 {#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
 {#if done}<Notice kind="done">Picture saved.</Notice>{/if}

@@ -5,7 +5,8 @@
   import IconMap2 from "@tabler/icons-svelte/icons/map-2";
   import IconUserEdit from "@tabler/icons-svelte/icons/user-edit";
   import type { Profile } from "../../api/types";
-  import Avatar from "../../components/Avatar.svelte";
+  import { driverPicture } from "../../state/driver-picture";
+  import Avatar from "$lib/console/Avatar.svelte";
   import CarImage from "../../components/CarImage.svelte";
   import CountUp from "../../components/CountUp.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
@@ -70,7 +71,7 @@
 
 <div class="ps-section">Driver</div>
 <div class="who" use:passive>
-  <Avatar name={card.name} color={session.settings.avatar} size={56} />
+  <Avatar src={driverPicture()} name={card.name} color={session.settings.avatar} size={56} />
   <span class="names">
     <span class="name">{card.name}</span>
     {#if card.subline}<span class="subline">{card.subline}</span>{/if}
@@ -108,7 +109,7 @@
 {/if}
 <Row
   label="Edit Driver"
-  description="Pick your picture's colour. Name, bank and REP show here too."
+  description="Choose your driver picture. Name, bank and REP show here too."
   chevron
   onclick={() => go("profile", "edit-driver")}
 >

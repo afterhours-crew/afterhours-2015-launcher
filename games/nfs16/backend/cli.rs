@@ -28,6 +28,7 @@
 //! on Windows): its output is piped here.
 
 use super::{server, settings::Settings};
+use crate::profiles::GameProfileAdapter;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Read},
@@ -305,8 +306,13 @@ pub fn session_args(settings: &Settings, action: &str) -> Result<Vec<String>, St
             .as_deref()
             .filter(|n| !n.trim().is_empty())
     {
-        args.push("--player-name".into());
-        args.push(name.trim().to_owned());
+        let name = name.trim();
+        if name.starts_with('-') {
+            args.push(format!("--player-name={name}"));
+        } else {
+            args.push("--player-name".into());
+            args.push(name.to_owned());
+        }
     }
     Ok(args)
 }
@@ -659,6 +665,8 @@ pub async fn play_game(
             value: serde_json::json!({"version": 1, "remote": remote.url, "effectiveProfile": profile}),
         });
     }
+    let driver = settings.active_player(&app)?;
+    driver.sync_portrait(&app, settings.use_driver_color)?;
     let server = server::current()?;
     let endpoint = state.server_endpoint();
     let mut args = global_args(&settings);
@@ -946,7 +954,7 @@ fn launch(
 ) -> Result<Option<String>, String> {
     let app = app.clone();
     let action = action.to_owned();
-    let settings = settings_of(state);
+    let mut settings = settings_of(state);
     let server = server::current()?;
     let mut guard = state.session.lock().map_err(|_| "session state poisoned")?;
     if let Some(running) = guard.as_mut()
@@ -959,6 +967,14 @@ fn launch(
     let mod_packs = server::info()
         .capabilities
         .is_some_and(|c| c.iter().any(|name| name == "mod-packs"));
+    let portrait = if settings.server.is_none() {
+        let driver = settings.active_player(&app)?;
+        let path = driver.sync_portrait(&app, settings.use_driver_color)?;
+        settings.player_name = Some(driver.name);
+        Some(path)
+    } else {
+        None
+    };
     let mut args = start_args(&settings, &action, stream, mod_packs)?;
     let mods = mod_pack_args(&settings, &action);
     args.extend(extra);
@@ -976,6 +992,11 @@ fn launch(
     // holds only `session` and `final`, and nothing it does depends on a
     // pipe this window owns.
     let mut child = command(&server.path);
+    if let Some(path) = portrait {
+        child.env("AFTERHOURS_PLAYER_AVATAR", path);
+    } else {
+        child.env_remove("AFTERHOURS_PLAYER_AVATAR");
+    }
     if let Some(local) = &local {
         child.env("AFTERHOURS_API_TOKEN", &local.token);
     }

@@ -1,12 +1,14 @@
 <script lang="ts">
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import type { SettingsPage } from "$lib/state/routes";
+  import Avatar from "$lib/console/Avatar.svelte";
+  import { profiles } from "$lib/state/profiles.svelte";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
   // The top row of every screen but a game's setup, in the console design
   // language: the Afterhours mark and name on the left (where a console puts
-  // its user; the driver belongs to the game), the time on the right, then
+  // its user; the driver belongs to the game), the profile and time on the right, then
   // the window's own buttons. Settings and About are on the home's row
   // (its Settings tile), so the middle holds one icon, and only while there
   // is something to it: Downloads, as the console's, with its dot, when an
@@ -16,12 +18,14 @@
   let {
     onNavigate,
     onDownloads,
+    onProfiles,
     waiting = false,
     bare = false,
   }: {
     onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
     /** Open Downloads (components/Downloads.svelte). */
     onDownloads: () => void;
+    onProfiles: () => void;
     /** Something in Downloads waits: an update that can be had or is under way. */
     waiting?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */
@@ -64,6 +68,23 @@
   </div>
 
   <div class="right">
+    {#if profiles.active}
+      <button
+        type="button"
+        class="icon"
+        data-nav-top
+        onclick={onProfiles}
+        aria-label={"Your profile, " + profiles.active.name}
+      >
+        <Avatar
+          src={profiles.active.image}
+          name={profiles.active.picture}
+          color={profiles.active.picture}
+          size={30}
+        />
+        <span class="tip" aria-hidden="true">Profile · {profiles.active.name}</span>
+      </button>
+    {/if}
     {#if !bare}<span class="time">{time}</span>{/if}
   </div>
   <!-- The window's own buttons sit in the corner, off the design's row. -->
@@ -137,7 +158,8 @@
     font-size: 12px;
     white-space: nowrap;
     opacity: 0;
-    transform: translate(-50%, -4px);
+    translate: -50% 0;
+    transform: translateY(-4px);
     pointer-events: none;
     transition:
       opacity 120ms ease-out,
@@ -146,7 +168,7 @@
   .icon:hover .tip,
   .icon:focus .tip {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
     transition-delay: 250ms;
   }
   .ping {
@@ -175,6 +197,11 @@
     display: flex;
     align-items: center;
     gap: 18px;
+  }
+  .right .tip {
+    left: auto;
+    right: 0;
+    translate: none;
   }
   .time {
     font-size: 16px;

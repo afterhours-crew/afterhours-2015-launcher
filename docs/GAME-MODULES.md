@@ -118,7 +118,9 @@ Three places, each with one owner:
   Afterhours2015Launcher.exe
 
 <local data>/Afterhours Launcher/    everything the launcher keeps
-  settings.json                      the launcher's settings; each game's under games.<id>
+  profiles.json                      local identities and the last active profile
+  settings.json                      launcher settings and the first profile's game settings
+  profiles/<profile-id>/             additional profiles' settings.json and games/<id>/
   window.json                        the window's size and place
   games/<id>/                        each game's own files (Need for Speed: servers.json,
                                      servers/ logs) and its components: its server
@@ -302,6 +304,78 @@ function name; the core's own say whose they are (`launcher_settings`).
 game's under `games.<id>`. A settings file from before game modules is read
 as Need for Speed's and rewritten in the new shape the next time that game
 saves; nothing is lost in between.
+
+## Launcher profile API
+
+The shell owns local identities, their portraits and the active selection. A game starts
+after the player has an active profile. It can read that identity anywhere in its window module:
+
+```ts
+import { activeProfile } from "$lib/games/profile";
+
+const player = activeProfile(); // { id, name, picture, image? }, or null before onboarding
+```
+
+`picture` is the palette key. `image`, when present, holds a locally stored PNG thumbnail
+suitable for the kit's `Avatar` component. A module can expose read-only rows on the
+player's Games tab through `GameModule.profileDetails`. Each row supplies a label and
+value. Set `path: true` for a file or directory. The game resolves its own paths and
+identifies saves held by a remote server.
+
+A game can publish `profileLinks` with a label, section and optional sub-page.
+The shell opens those registered destinations from **Profile → Games**. Back
+returns to that tab. Need for Speed links to its Driver Overview.
+
+For the current local career, expose `GameModule.savedData` with a stable save ID,
+a display name, and operations to open its folder, save a copy and delete it.
+The shared controls handle feedback, pending actions and the named deletion
+confirmation. A game supplies its own destination picker, deletion consequences,
+and reason when copying or deletion is unavailable. Its backend rechecks the
+save and owns the file operations. Return `null` for a remote or missing save.
+
+A Svelte derived value can call `activeProfile()` to follow an edit. Use the stable numeric
+ID for identity. The name and picture may change. A game can use them to suggest defaults
+for a new character and still keep the character's own name and appearance in its save.
+
+A Rust game backend implements `crate::profiles::GameProfileAdapter` on its own
+settings type. Set `type Player` to the game's player model and implement
+`adapt_profile(&self, profile: Option<&LauncherProfile>) -> Self::Player` to map the
+identity and saved settings. Call `settings.active_player(app)?` when setup opens or a
+session starts. This reads the profile bound to that window, including edits made
+since startup. During onboarding the adapter receives `None` and supplies game defaults.
+
+Need for Speed's adapter keeps the configured driver name and fallback colour. A new
+driver inherits the launcher name within the game's limits. Creating a local account
+uses the resulting name. Opening an existing career keeps its saved identity.
+By default a custom launcher picture also appears on the game's local driver screens.
+The player can switch to a driver colour in setup or **Driver → Edit Driver**.
+For local play the module exports the selected picture as a 256×256 PNG in its own
+profile directory and passes its path to the server through `AFTERHOURS_PLAYER_AVATAR`.
+A server with driver portrait support returns this file to the game on connection.
+Removing or replacing the picture takes effect on the next local play. Remote sessions
+use their server's identity.
+
+A backend plugin passes its own registered ID to the shell to get storage for the
+current profile. Native code that needs the display identity can call
+`crate::profiles::active(app)?`. The settings handle is scoped to the calling game.
+
+```rust
+let profile = crate::profiles::for_game(app, ID)?;
+let settings: Settings = profile.load_settings(false);
+profile.save_settings(&settings)?;
+let saves = profile.directory.join("saves");
+```
+
+The first identity inherits existing game settings and directories. A game that already
+stored files elsewhere can use `profile.inherits_installation` to preserve those paths.
+Only the game that predates module support passes `true` to read old top-level settings.
+Additional identities get distinct storage for every game. Removing an identity retires
+its ID and keeps its files on disk. Components, launcher updates and consent remain shared.
+
+A game that owns a running session implements `GameModule.beforeProfileSwitch()`. It can
+reject a switch with a message or finish work before returning. Once the registry saves
+the new selection, the launcher reopens with the new profile. In-flight backend commands
+stay bound to the profile that started them.
 
 ## Servers
 

@@ -23,6 +23,7 @@ pub mod home;
 pub mod info;
 pub mod pin;
 pub mod presence;
+pub mod profiles;
 pub mod settings;
 mod startup;
 mod support;
@@ -110,6 +111,8 @@ pub fn run() {
             diagnostics::diagnostic_warning,
             support::save_support_report,
             support::open_support_reports,
+            profiles::launcher_profiles,
+            profiles::save_launcher_profiles,
             settings::launcher_settings,
             settings::save_launcher_settings,
             info::app_info,

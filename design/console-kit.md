@@ -89,3 +89,22 @@ knob stretching and overshooting, the dropdown growing out of the current
 value, the dialog's scale-in, a typed character popping in, the slider knob
 growing while it is adjusted, and a short nudge plus a dull knock when there
 is nothing further in that direction.
+
+## Portraits and activities
+
+`Avatar` displays a local picture or draws a circular identicon from a seed and a palette colour.
+`AvatarPicker` opens the system file picker and returns a square PNG thumbnail. `PortraitRail`
+accepts keyed items, a portrait snippet, a highlighted ID and a confirmation callback.
+Directional focus moves the highlighted portrait to the center. A press confirms it.
+The launcher uses the same rail for its profile chooser and its picture choices.
+The portrait proportions and travel follow the [PS5 user chooser](https://www.youtube.com/watch?v=7TBPrYJDoDE&t=83s).
+
+`Timeline` takes ordered items with IDs, labels, status text, completion and current-step
+markers. Its rows take keyboard or controller focus for reading. A screen can request
+initial focus on the current step. The game supplies its status words. The vertical order
+draws on the [PlayStation Game Help layout](https://blog.playstation.com/2023/09/13/ps5-update-rolls-out-globally-with-new-accessibility-audio-and-social-feature-enhancements/).
+The portrait rail and timeline can be tried under Choices in the component kit.
+
+The player page uses a portrait header and the kit's Overview and Games tabs. The Games
+tab groups each title with its save information, adapting the console's per-game activity
+list. [PS5 profile and Games tab reference](https://www.tomsguide.com/how-to/how-to-show-play-time-on-ps5)

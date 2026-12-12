@@ -15,11 +15,14 @@
     value = $bindable(),
     label,
     onselect,
+    initialFocus = false,
   }: {
     items: { id: T; label: string; disabled?: boolean; tick?: string | null }[];
     value: T;
     label: string;
     onselect?: (id: T) => void;
+    /** Focus the open tab when its page first appears. */
+    initialFocus?: boolean;
   } = $props();
 
   let strip: HTMLDivElement | undefined = $state();
@@ -89,6 +92,7 @@
       role="tab"
       class="tab ps-hl"
       data-nav
+      data-nav-default={initialFocus && item.id === value ? "" : undefined}
       aria-selected={item.id === value}
       aria-current={item.id === value ? "page" : undefined}
       disabled={item.disabled}

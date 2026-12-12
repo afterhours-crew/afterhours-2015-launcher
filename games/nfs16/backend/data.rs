@@ -371,6 +371,109 @@ pub async fn open_folder(state: State<'_, super::AppState>, which: String) -> Re
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveAction {
+    Open,
+    Copy,
+    Delete,
+}
+
+/// The window identifies the save it displayed. The game CLI owns the account
+/// selection, writer lease, verified SQLite backup and confirmed deletion.
+#[tauri::command]
+pub async fn manage_save(
+    state: State<'_, super::AppState>,
+    action: SaveAction,
+    account_id: String,
+    save_file: PathBuf,
+    destination: Option<PathBuf>,
+) -> Result<Option<String>, String> {
+    let settings = state.settings();
+    let accounts = displayed_save_folder(&settings, &account_id, &save_file)?;
+    let exe = super::server::current()?.path;
+    let mut args = super::cli::global_args(&settings);
+    if matches!(action, SaveAction::Open) {
+        args.push("profile".into());
+        crate::folders::open(super::ID, "saved career", move || {
+            let value = save_result(super::cli::run_json(
+                &exe,
+                &args,
+                super::reads::READ_TIMEOUT,
+            )?)?;
+            if value["account_id"].as_str() != Some(&account_id) || value["active"] != true {
+                return Err("The active driver changed. Reopen the profile.".into());
+            }
+            Ok(accounts)
+        })
+        .await?;
+        return Ok(None);
+    }
+    args.extend([
+        "save-data".into(),
+        "--account-id".into(),
+        account_id.clone(),
+    ]);
+    let copied = matches!(action, SaveAction::Copy);
+    match (action, destination) {
+        (SaveAction::Copy, Some(folder)) if folder.is_absolute() => {
+            args.push("--copy-to".into());
+            args.push(
+                folder
+                    .to_str()
+                    .ok_or("Choose a local backup folder.")?
+                    .to_owned(),
+            );
+        }
+        (SaveAction::Delete, None) => args.push("--delete".into()),
+        _ => return Err("Choose a destination for the save copy.".into()),
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let value = save_result(super::cli::run_json(
+            &exe,
+            &args,
+            super::cli::CHECK_TIMEOUT,
+        )?)?;
+        if value["version"] != 1 || value["account_id"].as_str() != Some(&account_id) {
+            return Err("The server returned a different save.".into());
+        }
+        match (copied, &value["copy"]) {
+            (true, serde_json::Value::String(path)) => Ok(Some(path.clone())),
+            (false, serde_json::Value::Null) => Ok(None),
+            _ => Err("The server did not report the save operation.".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn save_result(result: super::cli::CliResult) -> Result<serde_json::Value, String> {
+    match result {
+        super::cli::CliResult::Ok { value } => Ok(value),
+        super::cli::CliResult::Error { message, .. } => Err(message),
+    }
+}
+
+fn displayed_save_folder(
+    settings: &Settings,
+    id: &str,
+    displayed: &Path,
+) -> Result<PathBuf, String> {
+    if settings.server.is_some() || !is_id(id) {
+        return Err("The save location changed. Reopen the profile.".into());
+    }
+    let accounts = data_dir(settings)
+        .ok_or("No local save folder is available.")?
+        .join("artifacts/account");
+    let file = accounts.join(format!("{id}.sqlite"));
+    if file.canonicalize().map_err(|e| e.to_string())?
+        != displayed.canonicalize().map_err(|e| e.to_string())?
+    {
+        return Err("The save location changed. Reopen the profile.".into());
+    }
+    Ok(accounts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,6 +488,35 @@ mod tests {
     }
 
     const ID: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn save_actions_require_the_displayed_local_career_even_for_copied_accounts() {
+        let root = temp("displayed-career");
+        let data = root.join("original");
+        let accounts = data.join("artifacts/account");
+        let copied = root.join("copy/artifacts/account");
+        let name = format!("{ID}.sqlite");
+        for dir in [&accounts, &copied] {
+            std::fs::create_dir_all(dir).unwrap();
+            File::create(dir.join(&name)).unwrap();
+        }
+        let mut settings = Settings {
+            data_dir: Some(data),
+            ..Settings::default()
+        };
+        assert_eq!(
+            displayed_save_folder(&settings, ID, &accounts.join(&name)).unwrap(),
+            accounts
+        );
+        assert!(displayed_save_folder(&settings, ID, &copied.join(&name)).is_err());
+        assert!(displayed_save_folder(&settings, "../other", &accounts.join(&name)).is_err());
+        settings.server = Some(super::super::settings::RemoteServer {
+            url: "http://127.0.0.1:8000".into(),
+            token: "1".repeat(64),
+        });
+        assert!(displayed_save_folder(&settings, ID, &accounts.join(name)).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     fn seed(data: &Path, state: &str) {
         std::fs::write(

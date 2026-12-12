@@ -36,6 +36,7 @@ pub mod icon;
 pub mod images;
 pub mod mods;
 mod presence;
+mod profile;
 pub mod reads;
 pub mod server;
 pub mod servers;
@@ -61,6 +62,10 @@ pub const ID: &str = "nfs16";
 /// `games/nfs16` there, as its server and notices are under `games/nfs16`
 /// beside the launcher.
 pub(crate) fn config_path(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, String> {
+    let profile = crate::profiles::for_game(app, ID)?;
+    if !profile.inherits_installation {
+        return Ok(profile.directory.join(name));
+    }
     let config = app
         .path()
         .app_config_dir()
@@ -284,6 +289,7 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
         })
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
+            profile::driver_defaults,
             settings::save_settings,
             settings::set_server,
             settings::set_sharing,
@@ -313,6 +319,7 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             images::map_images,
             data::recorded,
             data::open_folder,
+            data::manage_save,
             updates::session_activity,
             updates::backup_saves,
             updates::info,

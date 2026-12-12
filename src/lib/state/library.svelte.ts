@@ -10,10 +10,10 @@ import type { GameModule } from "$lib/games/module";
 
 const PREVIEW_KEY = "afterhours.preview.added";
 
-function previewStart(): string[] {
+function previewStart(key: string): string[] {
   if (inTauri || typeof sessionStorage === "undefined") return [];
   try {
-    const stored: unknown = JSON.parse(sessionStorage.getItem(PREVIEW_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(sessionStorage.getItem(key) ?? "[]");
     return Array.isArray(stored) ? stored.filter((id) => typeof id === "string") : [];
   } catch {
     return [];
@@ -22,7 +22,14 @@ function previewStart(): string[] {
 
 export class GameLibrary {
   /** Browser preview only: games added in this tab. */
-  previewAdded = $state<string[]>(previewStart());
+  previewAdded = $state<string[]>([]);
+  private previewKey = PREVIEW_KEY;
+
+  restorePreview(profile: number): void {
+    this.previewKey = profile === 1 ? PREVIEW_KEY : `${PREVIEW_KEY}.${profile}`;
+    this.previewAdded = previewStart(this.previewKey);
+  }
+
   /** The rail's selected tile; the ones after the last game are Add and Settings. */
   picked = $state(0);
   /** The selected game's hub is open: the row shrinks to the top and the
@@ -38,7 +45,7 @@ export class GameLibrary {
     if (inTauri || this.previewAdded.includes(id)) return;
     this.previewAdded = [...this.previewAdded, id];
     try {
-      sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(this.previewAdded));
+      sessionStorage.setItem(this.previewKey, JSON.stringify(this.previewAdded));
     } catch {
       // A preview that cannot store just forgets on reload.
     }

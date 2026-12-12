@@ -33,9 +33,11 @@ function story(current: string, flags: Record<number, Flags> = {}, done = false)
 const played: Flags = { completed: true, played: true };
 
 describe("storyStops", () => {
+  // Spec: GUI-STY-002 (partly: the reported order and saved checkpoint)
   it("draws a fresh save as the first stop next and the rest ahead", () => {
     const stops = storyStops(story("11"));
     expect(stops.map((s) => s.kind)).toEqual(["here", "ahead", "ahead", "ahead", "ahead", "ahead"]);
+    expect(stops.map((s) => s.id)).toEqual(["11", "12", "13", "14", "15", "after-intro"]);
     expect(stops[0]!.saved).toBe(true);
     expect(stops.at(-1)!.terminal).toBe(true);
   });
@@ -56,6 +58,7 @@ describe("storyStops", () => {
     ]);
   });
 
+  // Spec: GUI-STY-003 (partly: the terminal row keeps its saved marker)
   it("marks the completed terminal stop as the saved position", () => {
     const all = { 0: played, 1: played, 2: played, 3: played, 4: played, 5: played };
     const stops = storyStops(story("after-intro", all, true));
@@ -64,21 +67,42 @@ describe("storyStops", () => {
 });
 
 describe("storySummary", () => {
+  // Spec: GUI-STY-004 (partly: an empty report has no percentage)
+  it("omits a percentage when the server reports no objectives", () => {
+    expect(storySummary({ ...story("11"), checkpoints: [] }).percent).toBeNull();
+  });
+
+  // Spec: GUI-STY-001 (partly: the percentage and next objective supplied to the hub)
   it("counts the five objectives only and names the next one", () => {
     const s = storySummary(story("14", { 0: played, 1: played, 2: played }));
-    expect(s).toMatchObject({ done: 3, total: 5, complete: false, started: true, next: "Step 4" });
+    expect(s).toMatchObject({
+      done: 3,
+      total: 5,
+      percent: 60,
+      complete: false,
+      started: true,
+      next: "Step 4",
+    });
   });
 
   it("says nothing has started on a fresh save", () => {
-    expect(storySummary(story("11"))).toMatchObject({ done: 0, started: false, next: "Step 1" });
+    expect(storySummary(story("11"))).toMatchObject({
+      done: 0,
+      percent: 0,
+      started: false,
+      next: "Step 1",
+    });
   });
 
+  // Spec: GUI-STY-001 (partly: 100 percent and no next objective)
+  // Spec: GUI-STY-003 (partly: completed progress excludes the terminal marker)
   it("reports how a complete prologue was finished", () => {
     const set = { completed: true, edited: true };
     const all = { 0: set, 1: set, 2: set, 3: set, 4: set, 5: set };
     expect(storySummary(story("after-intro", all, true))).toMatchObject({
       complete: true,
       next: null,
+      percent: 100,
       how: "set",
     });
   });

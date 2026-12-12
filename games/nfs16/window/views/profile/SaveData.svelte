@@ -3,7 +3,8 @@
   import IconFolderOpen from "@tabler/icons-svelte/icons/folder-open";
   import IconTable from "@tabler/icons-svelte/icons/table";
   import { api } from "../../api/tauri";
-  import Avatar from "../../components/Avatar.svelte";
+  import { driverPicture } from "../../state/driver-picture";
+  import Avatar from "$lib/console/Avatar.svelte";
   import PiiBadge from "../../components/PiiBadge.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
@@ -67,14 +68,16 @@
 
 <div class="ps-section">Save file</div>
 {#if facts}<InfoRow label="File" value="{facts.file} in {folder}" mono stack />{/if}
-<Row
-  label="Open Data Folder"
-  description="The folder your server keeps its saves in."
-  chevron
-  onclick={openData}
->
-  {#snippet icon()}<IconFolderOpen size={22} stroke={1.6} />{/snippet}
-</Row>
+{#if !session.settings.server}
+  <Row
+    label="Open Data Folder"
+    description="The folder your server keeps its saves in."
+    chevron
+    onclick={openData}
+  >
+    {#snippet icon()}<IconFolderOpen size={22} stroke={1.6} />{/snippet}
+  </Row>
+{/if}
 {#if folderError}<Notice kind="warn">{folderError}</Notice>{/if}
 {#if records.profiles.kind === "error"}<Notice kind="warn">{records.profiles.message}</Notice>{/if}
 
@@ -115,6 +118,7 @@
         </span>
         <Avatar
           name={account.display_name ?? "?"}
+          src={account.active ? driverPicture() : undefined}
           color={account.active ? session.settings.avatar : "speed"}
         />
         <span class="ps-label"

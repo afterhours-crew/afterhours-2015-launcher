@@ -17,6 +17,8 @@ import { SECTIONS } from "./sections";
 import { lastSession } from "./state/garage";
 import { gameIcon } from "./state/gameicon.svelte";
 import { launch } from "./state/launch.svelte";
+import { driverSave } from "./state/saved-data";
+import { saveFacts } from "./state/profile";
 import { current, records } from "./state/records.svelte";
 import { session } from "./state/session.svelte";
 import { start } from "./state/start.svelte";
@@ -106,6 +108,40 @@ export const game: GameModule = {
     ];
   },
 
+  get profileDetails() {
+    const remote = session.settings.server;
+    const save = current(records.profile)?.save;
+    const data = session.settings.data_dir ?? session.info?.data_dir;
+    const rows = [];
+    if (remote) rows.push({ label: "Save host", value: remote.url });
+    if (save?.path)
+      rows.push({
+        label: remote ? "Save file on server" : "Save file",
+        value: save.path,
+        path: true,
+      });
+    else if (!remote && data) rows.push({ label: "Save data folder", value: data, path: true });
+    else
+      rows.push({
+        label: "Save location",
+        value: remote ? "Managed by the server" : "Unavailable",
+      });
+    if (save) rows.push({ label: "Last saved", value: saveFacts(save, new Date()).saved });
+    return rows;
+  },
+
+  get savedData() {
+    return driverSave();
+  },
+  get profileLinks() {
+    const links: { label: string; section: string; sub?: string }[] = [
+      { label: "Open driver profile", section: "profile", sub: "overview" },
+    ];
+    if (!session.settings.server && (session.running || isLive(session.status?.state)))
+      links.push({ label: "Open server controls", section: "server" });
+    return links;
+  },
+
   Hub,
   Setup,
   Notices,
@@ -116,6 +152,17 @@ export const game: GameModule = {
   // names it; the backend registers it); these are its own rows about it.
   componentDetails: { server: ServerDetails },
 
+  async beforeProfileSwitch() {
+    if (!session.loaded || launch.button.busy || session.status?.game_running) {
+      throw new Error("Finish the current game session before switching profiles.");
+    }
+    if (!session.settings.server && !(await session.stopForUpdate())) {
+      throw new Error(session.error ?? "Could not stop the local server.");
+    }
+    const result = await gate();
+    if (!result.allowed)
+      throw new Error("Close the running game session before switching profiles.");
+  },
   start,
   updates: {
     serverTag: () => session.serverTag,

@@ -14,6 +14,7 @@ import {
 
 export class Router {
   route = $state<Route>(HOME);
+  private fromPlayerGames = false;
   private games: readonly GameRoutes[] = [];
 
   /**
@@ -25,12 +26,25 @@ export class Router {
     if (typeof window === "undefined") return;
     this.route = parseRoute(window.location.hash, games);
     window.addEventListener("hashchange", () => {
-      this.route = parseRoute(window.location.hash, this.games);
+      this.select(parseRoute(window.location.hash, this.games));
     });
   }
 
-  private show(next: Route): void {
+  private select(next: Route): void {
+    if (next.view !== "game" || this.route.view !== "game" || next.game !== this.route.game) {
+      this.fromPlayerGames =
+        next.view === "game" && this.route.view === "player" && this.route.section === "games";
+    }
     this.route = next;
+  }
+
+  leaveGame(): void {
+    if (this.fromPlayerGames) this.go("player", "games");
+    else this.go("home");
+  }
+
+  private show(next: Route): void {
+    this.select(next);
     if (typeof window !== "undefined") window.location.hash = formatRoute(next);
   }
 
@@ -39,7 +53,12 @@ export class Router {
     this.show({
       view,
       game: null,
-      section: view === "settings" ? settingsPage(page) : null,
+      section:
+        view === "settings"
+          ? settingsPage(page)
+          : view === "player" && page === "games"
+            ? "games"
+            : null,
       sub: null,
     });
   }

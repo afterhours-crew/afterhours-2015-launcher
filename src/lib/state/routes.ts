@@ -1,11 +1,11 @@
 // The window's screens and their addresses. Hash routes keep links working
 // in the desktop window and in the browser preview. The launcher's own
-// screens are `#/home`, `#/add`, `#/setup/<game>`, `#/settings/<page>` and
+// screens are `#/home`, `#/add`, `#/setup/<game>`, `#/settings/<page>`, `#/player` and
 // `#/kit`; a game's are `#/games/<game>/<section>/<sub-page>`, where the
 // sections and sub-pages are the game module's own (games/module.ts).
 
 /** The launcher's own screens. */
-export const LAUNCHER_VIEWS = ["home", "add", "setup", "settings", "kit"] as const;
+export const LAUNCHER_VIEWS = ["home", "add", "setup", "settings", "player", "kit"] as const;
 export type LauncherView = (typeof LAUNCHER_VIEWS)[number];
 export type View = LauncherView | "game";
 
@@ -92,6 +92,8 @@ export function parseRoute(hash: string, games: readonly GameRoutes[]): Route {
   if (first === "settings") {
     return { view: "settings", game: null, section: settingsPage(second), sub: null };
   }
+  if (first === "player" && second === "games")
+    return { view: "player", game: null, section: "games", sub: null };
   if (isLauncherView(first)) return { view: first, game: null, section: null, sub: null };
   const section = first ? (RENAMED[first] ?? first) : undefined;
   const owner = games.find((g) => g.sections.some((s) => s.id === section));
@@ -104,6 +106,8 @@ export function formatRoute(route: Route): string {
       return `#/${["games", route.game, route.section, route.sub].filter(Boolean).join("/")}`;
     case "setup":
       return route.game ? `#/setup/${route.game}` : "#/setup";
+    case "player":
+      return route.section === "games" ? "#/player/games" : "#/player";
     case "settings":
       return `#/settings/${settingsPage(route.section)}`;
     default:

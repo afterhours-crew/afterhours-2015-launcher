@@ -18,8 +18,16 @@ in the format and with the rules of the server's specs
 
 ```
 specs/README.md                          this guide
+specs/profiles/launcher-profiles.feature onboarding, identity, library and save locations (GUI-PRO)
+specs/story/prologue.feature             read-only NFS prologue progress and navigation (GUI-STY)
 specs/components/game-components.feature a game's components (GUI-CMP)
 ```
 
 The architecture the components follow, the API between the launcher and a
 game, is in docs/GAME-MODULES.md ("The component API").
+
+The [profile API](../docs/GAME-MODULES.md#launcher-profile-api) defines the identity and storage each game receives.
+The profile and Story scenarios that involve the window can be exercised with a sample
+driver in the browser preview. Use a desktop installation to verify native profile
+switching and restart. Verifying two independent on-disk careers through actual play
+requires the game.

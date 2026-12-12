@@ -4,9 +4,11 @@
   import IconX from "@tabler/icons-svelte/icons/x";
   import { inTauri, pickFolder } from "$lib/api/tauri";
   import { api, preflightFromResult } from "./api/tauri";
-  import type { Preflight } from "./api/types";
-  import Avatar from "./components/Avatar.svelte";
+  import type { DriverDefaults, Preflight } from "./api/types";
+  import SwitchRow from "$lib/console/SwitchRow.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
+  import { activeProfile } from "$lib/games/profile";
   import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { highlight, navScope } from "$lib/console/focus";
   import InfoRow from "$lib/console/InfoRow.svelte";
@@ -22,7 +24,7 @@
   import { firstRunChecks } from "./state/launchbar";
   import { library } from "$lib/state/library.svelte";
   import { sampleMode } from "$lib/state/preview";
-  import { sampleCheck } from "./state/preview";
+  import { sampleCheck, sampleDriver } from "./state/preview";
   import { session } from "./state/session.svelte";
 
   // Need for Speed's setup, full window: get the server, find the game,
@@ -46,8 +48,8 @@
   let step = $state(SERVER);
   let gameDir = $state(session.settings.game_dir ?? "");
   let detected = $state<string[]>([]);
-  let name = $state(session.settings.player_name ?? "Driver");
-  let avatar = $state(session.settings.avatar ?? "style");
+  let useDriverColor = $state(false);
+  let driver = $state<DriverDefaults | null>(null);
   let preflight = $state<Preflight | null>(null);
   let checkError = $state<string | null>(null);
   let checking = $state(false);
@@ -86,7 +88,7 @@
     if (step !== SERVER || !session.loaded) return;
     if (componentsDone || session.serverReady) {
       untrack(() => {
-        void session.refreshInfo();
+        if (inTauri) void session.refreshInfo();
         step = FIND;
       });
     }
@@ -120,7 +122,15 @@
       await session.save({ game_dir: gameDir || null });
       const result = sampleMode ? await sampleCheck() : await api.runCheck();
       if (result.kind === "error") checkError = result.message;
-      else preflight = preflightFromResult(result);
+      else {
+        if (!driver) {
+          driver = inTauri
+            ? await api.driverDefaults()
+            : sampleDriver(session.settings, activeProfile());
+          useDriverColor = session.settings.use_driver_color;
+        }
+        preflight = preflightFromResult(result);
+      }
     } catch (e) {
       checkError = String(e instanceof Error ? e.message : e);
     } finally {
@@ -140,12 +150,16 @@
 
   // Saving the driver adds the game: from here its tile is on the home.
   async function finish() {
+    if (!driver) return;
     saving = true;
     saveError = null;
     try {
-      if (inTauri) {
-        await session.save({ player_name: name.trim() || "Driver", avatar, first_run_done: true });
-      }
+      await session.save({
+        player_name: driver.name.trim(),
+        avatar: driver.avatar,
+        use_driver_color: useDriverColor,
+        first_run_done: true,
+      });
       library.markAdded(ID);
       await gameIcon.load();
       step = READY;
@@ -165,7 +179,7 @@
         ? gameDir.trim().length > 0 && session.serverReady
         : step === CHECK
           ? preflight !== null
-          : name.trim().length > 0,
+          : !!driver?.name.trim(),
   );
 
   let icon = $derived(gameIcon.url);
@@ -295,20 +309,31 @@
                 </InfoRow>
               {/each}
             {/if}
-          {:else if step === DRIVER}
+          {:else if step === DRIVER && driver}
             <div class="picture">
-              <Avatar {name} color={avatar} size={72} />
-              <ColorPicker
-                options={colors.map((c) => ({
-                  value: c.id,
-                  label: c.label,
-                  color: `var(--${c.id})`,
-                }))}
-                bind:value={avatar}
-                label="Picture colour"
+              <Avatar
+                src={useDriverColor ? undefined : driver.image}
+                name={driver.name}
+                color={driver.avatar}
+                size={72}
               />
+              {#if !driver.image || useDriverColor}<ColorPicker
+                  options={colors.map((c) => ({
+                    value: c.id,
+                    label: c.label,
+                    color: `var(--${c.id})`,
+                  }))}
+                  bind:value={driver.avatar}
+                  label="Picture colour"
+                />{/if}
             </div>
-            <TextField label="Driver Name" bind:value={name} maxLength={16} />
+            {#if driver.image}
+              <SwitchRow
+                label="Use launcher profile picture"
+                bind:checked={() => !useDriverColor, (value) => (useDriverColor = !value)}
+              />
+            {/if}
+            <TextField label="Driver Name" bind:value={driver.name} maxLength={16} />
             <p class="hint">Your server names your new driver with this the first time you play.</p>
             {#if saveError}<Notice kind="warn">{saveError}</Notice>{/if}
           {:else}
@@ -331,7 +356,7 @@
               label="Add the Game"
               wide
               primary
-              disabled={saving || name.trim().length === 0}
+              disabled={saving || !driver?.name.trim()}
               onclick={finish}
             />
           {:else}

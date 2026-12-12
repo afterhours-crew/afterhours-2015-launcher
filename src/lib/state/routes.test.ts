@@ -1,3 +1,4 @@
+import { Router } from "./router.svelte";
 import { describe, expect, it } from "vitest";
 import {
   HOME,
@@ -110,6 +111,7 @@ describe("routes", () => {
       "#/games/kart/world",
       "#/settings/general",
       "#/settings/about",
+      "#/player/games",
     ]) {
       expect(formatRoute(parse(hash))).toBe(hash);
     }
@@ -149,4 +151,19 @@ describe("console home", () => {
     expect(parse("#/settings").view).toBe("settings");
     expect(parse("#/games/racer/settings")).toMatchObject({ view: "game", section: "garage" });
   });
+});
+
+// Spec: GUI-PRO-016
+it("returns from the game's own pages to the profile Games tab when entered there", () => {
+  const router = new Router();
+  router.use(GAMES);
+  router.go("player", "games");
+  router.game("racer", "profile", "overview");
+  router.game("racer", "profile", "cars");
+  router.leaveGame();
+  expect(formatRoute(router.route)).toBe("#/player/games");
+  router.go("home");
+  router.game("kart", "world");
+  router.leaveGame();
+  expect(router.route).toEqual(HOME);
 });

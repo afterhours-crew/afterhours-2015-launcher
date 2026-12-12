@@ -25,6 +25,8 @@ pub struct Settings {
     pub player_name: Option<String>,
     /// Avatar color name from the design system's six, shown in the header.
     pub avatar: Option<String>,
+    /// Prefer the game-specific colour when the launcher profile has a custom picture.
+    pub use_driver_color: bool,
     /// The first-run wizard has been completed once.
     pub first_run_done: bool,
     /// An earlier launcher's opt-in to Discord presence, kept here; read
@@ -155,12 +157,8 @@ pub struct RemoteServer {
 /// defaults. The game was the launcher's only one before games had modules,
 /// so an older file's top-level settings are its own.
 pub fn load(app: &AppHandle) -> Result<Settings, Box<dyn std::error::Error>> {
-    let stored: Settings = crate::settings::store(app)?.game(super::ID, true);
-    Ok(for_distribution(
-        stored,
-        &app.config().identifier,
-        &app.path().app_local_data_dir()?,
-    ))
+    let stored: Settings = crate::profiles::for_game(app, super::ID)?.load_settings(true);
+    Ok(for_profile(app, stored)?)
 }
 
 /// A preview installation's own server data: in this game's folder of the
@@ -204,6 +202,23 @@ fn for_distribution(mut settings: Settings, identifier: &str, home: &Path) -> Se
     settings
 }
 
+/// A secondary profile starts with its own local career even when its game
+/// settings are fresh. An explicitly chosen data folder survives a restart.
+fn for_profile(app: &AppHandle, mut settings: Settings) -> Result<Settings, String> {
+    let profile = crate::profiles::for_game(app, super::ID)?;
+    if !profile.inherits_installation {
+        settings
+            .data_dir
+            .get_or_insert_with(|| profile.directory.join("server-data"));
+        return Ok(settings);
+    }
+    Ok(for_distribution(
+        settings,
+        &app.config().identifier,
+        &app.path().app_local_data_dir().map_err(|e| e.to_string())?,
+    ))
+}
+
 /// An earlier launcher kept the Discord opt-in in this game's settings; the
 /// launcher's own switch holds it now. Moved once: the game's copy is
 /// dropped as it moves, so a later choice is never overturned by it.
@@ -228,7 +243,7 @@ pub(crate) fn move_discord_consent(app: &AppHandle, settings: &Settings) {
 
 /// Save this game's settings as its slice of the launcher's settings file.
 pub(crate) fn write(app: &AppHandle, settings: &Settings) -> Result<(), String> {
-    crate::settings::store(app)?.save_game(super::ID, settings)
+    crate::profiles::for_game(app, super::ID)?.save_settings(settings)
 }
 
 /// The settings in use: the game folder is the one `folder` decided
@@ -275,11 +290,10 @@ pub fn save_settings(
         local_api: current.local_api.clone(),
         ..settings
     };
-    let stored = for_distribution(
+    let stored = for_profile(
+        &app,
         to_store(settings, &current, &state.game_folder(&current)),
-        &app.config().identifier,
-        &app.path().app_local_data_dir().map_err(|e| e.to_string())?,
-    );
+    )?;
     write(&app, &stored)?;
     *current = stored;
     let saved = effective(&current, &state.game_folder(&current));
@@ -426,6 +440,7 @@ mod tests {
             data_dir: None,
             player_name: Some("Driver_01".into()),
             avatar: Some("style".into()),
+            use_driver_color: true,
             first_run_done: true,
             discord_presence: false,
             last_server_tag: Some("v0.3.0".into()),

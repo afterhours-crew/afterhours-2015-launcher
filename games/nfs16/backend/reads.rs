@@ -359,6 +359,7 @@ mod tests {
         assert_eq!(args, ["--json", "--data-dir", "D:/selected-save", "story"]);
     }
 
+    // Spec: GUI-STY-006 (partly: remote Story reads do not fall back to the local save)
     #[test]
     fn remote_story_never_falls_back_to_the_local_save() {
         let mut settings = Settings {
@@ -399,6 +400,7 @@ mod tests {
         }
     }
 
+    // Spec: GUI-PRO-011 (partly: a remote selection reads only remote profile data)
     #[test]
     fn remote_profiles_and_save_list_never_substitute_local_data() {
         let mut settings = Settings {

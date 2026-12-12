@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { untrack, onMount } from "svelte";
   import { inTauri, invoke } from "$lib/api/tauri";
+  import Mark from "$lib/components/Mark.svelte";
+  import { reducedMotion } from "$lib/state/motion";
   import Backdrop from "$lib/components/Backdrop.svelte";
   import ConsoleBackdrop from "$lib/console/ConsoleBackdrop.svelte";
   import ArtWash from "$lib/components/ArtWash.svelte";
@@ -25,6 +27,10 @@
   import AddGame from "$lib/views/AddGame.svelte";
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
+  import PlayerProfile from "$lib/views/PlayerProfile.svelte";
+  import Profiles from "$lib/views/Profiles.svelte";
+  import type { Profiles as ProfileRegistry } from "$lib/state/profiles";
+  import { profiles } from "$lib/state/profiles.svelte";
   import Settings from "$lib/views/Settings.svelte";
 
   // The launcher's shell. It shows the games in the registry
@@ -47,14 +53,40 @@
   // The launcher's own settings first, then each game loads what it needs.
   $effect(() => {
     untrack(() => {
-      void launcher.load().then(() => {
-        for (const game of GAMES) void game.start();
-        updater.start();
-        components.start();
-      });
+      void profiles.load();
+      void launcher.load();
     });
   });
 
+  let intro = $state(true);
+  onMount(() => {
+    if (reducedMotion()) intro = false;
+  });
+  async function saveProfiles(next: ProfileRegistry) {
+    if (inTauri && profiles.active && next.active !== profiles.data.active) {
+      if (components.working || updater.holdsPlay)
+        throw new Error("Wait for the current update to finish.");
+      for (const game of GAMES) await game.beforeProfileSwitch?.();
+    }
+    await profiles.save(next);
+  }
+
+  let managingProfiles = $state<"choose" | "edit" | null>(null);
+  let showProfiles = $derived(
+    router.route.view !== "kit" &&
+      (!profiles.loaded || !profiles.active || managingProfiles || profiles.needsRestart),
+  );
+  let gamesStarted = false;
+  $effect(() => {
+    if (gamesStarted || !launcher.loaded || !profiles.active || profiles.needsRestart) return;
+    gamesStarted = true;
+    untrack(() => {
+      library.restorePreview(profiles.active!.id);
+      for (const game of GAMES) void game.start();
+      updater.start();
+      components.start();
+    });
+  });
   let diagnosticWarning = $state<string | null>(null);
   $effect(() => {
     if (!inTauri) return;
@@ -170,7 +202,7 @@
       : pageGame
         ? [
             { key: "Enter", label: "Select" },
-            { key: "Esc", label: "Back", action: () => router.go("home") },
+            { key: "Esc", label: "Back", action: () => leaveGame(pageGame!.id) },
             { key: "P", label: pageGame.play.label, action: () => pageGame.play.run() },
             // A section with pages has tabs across the top: the shoulders switch them.
             ...(section?.subs ? [{ key: "Q E", label: "Tabs" }] : []),
@@ -213,13 +245,13 @@
     }),
   );
 
-  // Back from a game's page: the home, on that game's tile.
+  // Keep the game selected on Home and return to the page that opened it.
   function leaveGame(id: string) {
     library.picked = Math.max(
       0,
       games.findIndex((game) => game.id === id),
     );
-    router.go("home");
+    router.leaveGame();
   }
 </script>
 
@@ -252,18 +284,19 @@
            faded so the art shows through. -->
       <Backdrop art={pageGame.art} />
     {/if}
-    <div class="console" class:shown={consoleShown}>
-      <ConsoleBackdrop over={gameView && homeEnd === null} />
+    <div class="console" class:shown={showProfiles || consoleShown}>
+      <ConsoleBackdrop over={!showProfiles && gameView && homeEnd === null} />
     </div>
-    {#if setupGame?.cover}
+    {#if !showProfiles && setupGame?.cover}
       <ArtWash src={setupGame.cover} />
-    {:else if addCover}
+    {:else if !showProfiles && addCover}
       <ArtWash src={addCover} />
     {/if}
   </div>
-  {#if !setup && view !== "kit"}
+  {#if !showProfiles && !setup && view !== "kit"}
     <TopBar
       onNavigate={(v, page) => router.go(v, page)}
+      onProfiles={() => router.go("player")}
       onDownloads={() => (downloadsOpen = true)}
       waiting={somethingWaits(downloads) || downloadsOpen}
       bare={gameView}
@@ -281,12 +314,12 @@
       {/if}
     </p>
   {/if}
-  {#if downloadsOpen}
+  {#if downloadsOpen && !showProfiles}
     <Downloads sections={downloads} onClose={() => (downloadsOpen = false)} />
   {/if}
   <!-- Questions a game asks over the whole window. -->
   {#each GAMES as game (game.id)}
-    {#if game.Prompts}
+    {#if profiles.active && game.Prompts}
       {@const Prompts = game.Prompts}
       <div class="prompt-layer"><Prompts /></div>
     {/if}
@@ -294,7 +327,7 @@
   <!-- What the launcher and its games have to say, as console notifications
        at the top right, newest on top. -->
   <div class="ps-notifications" aria-live="polite">
-    {#if !setup && updater.bannerVisible}<UpdateBanner />{/if}
+    {#if !showProfiles && !setup && updater.bannerVisible}<UpdateBanner />{/if}
     {#if diagnosticWarning}<Notification title="Diagnostics could not be saved" kind="warn"
         >{diagnosticWarning}</Notification
       >{/if}
@@ -302,14 +335,23 @@
       <Notification title="Something went wrong" kind="warn">{launcher.error}</Notification>
     {/if}
     {#each GAMES as game (game.id)}
-      {#if game.Notices}
+      {#if profiles.active && game.Notices}
         {@const Notices = game.Notices}
         <Notices />
       {/if}
     {/each}
   </div>
 
-  {#if view === "kit"}
+  {#if showProfiles}
+    <Profiles
+      editActive={managingProfiles === "edit"}
+      onSave={saveProfiles}
+      onDone={() => {
+        if (!managingProfiles) router.go("home");
+        managingProfiles = null;
+      }}
+    />
+  {:else if view === "kit"}
     <Kit />
   {:else if setupGame && setup}
     {@const Setup = setupGame.Setup}
@@ -344,15 +386,46 @@
         <AddGame />
       {:else if view === "settings"}
         <Settings />
+      {:else if view === "player" && profiles.active}
+        <PlayerProfile
+          person={profiles.active}
+          {games}
+          onEdit={() => (managingProfiles = "edit")}
+          onSwitch={() => (managingProfiles = "choose")}
+        />
       {:else}
         <Home {games} {ends} {onOpen} onOptions={(game) => router.game(game.id)} />
       {/if}
     </Stage>
     <HintBar {hints} />
   {/if}
+  {#if intro && view !== "kit"}
+    <div class="intro" aria-hidden="true" onanimationend={() => (intro = false)}>
+      <Mark height={50} />
+    </div>
+  {/if}
 </div>
 
 <style>
+  .window > .intro {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: var(--graphite);
+    animation: arrival 560ms var(--ease-out) both;
+  }
+  @keyframes arrival {
+    0%,
+    28% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
   .window {
     position: relative;
     display: flex;

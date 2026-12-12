@@ -34,6 +34,8 @@ sha2 = "=0.10.9"
 rfd = { version = "=0.16.0", default-features = false, features = ["common-controls-v6"] }
 
 [dependencies]
+# MIT or Apache-2.0; decode the profile PNG the player imports. Already locked by Tauri.
+base64 = "=0.22.1"
 # MIT; cross-platform Discord presence. Calls run in this executable's helper mode.
 discord-presence = "=3.2.0"
 # MIT; bounded helper supervision. Reuses the locked Tokio version.
