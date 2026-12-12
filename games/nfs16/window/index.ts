@@ -17,6 +17,7 @@ import { SECTIONS } from "./sections";
 import { lastSession } from "./state/garage";
 import { gameIcon } from "./state/gameicon.svelte";
 import { launch } from "./state/launch.svelte";
+import { driverSave } from "./state/saved-data";
 import { saveFacts } from "./state/profile";
 import { current, records } from "./state/records.svelte";
 import { session } from "./state/session.svelte";
@@ -127,6 +128,18 @@ export const game: GameModule = {
       });
     if (save) rows.push({ label: "Last saved", value: saveFacts(save, new Date()).saved });
     return rows;
+  },
+
+  get savedData() {
+    return driverSave();
+  },
+  get profileLinks() {
+    const links: { label: string; section: string; sub?: string }[] = [
+      { label: "Open driver profile", section: "profile", sub: "overview" },
+    ];
+    if (!session.settings.server && (session.running || isLive(session.status?.state)))
+      links.push({ label: "Open server controls", section: "server" });
+    return links;
   },
 
   Hub,

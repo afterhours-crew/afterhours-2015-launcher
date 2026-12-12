@@ -322,6 +322,17 @@ player's Games tab through `GameModule.profileDetails`. Each row supplies a labe
 value. Set `path: true` for a file or directory. The game resolves its own paths and
 identifies saves held by a remote server.
 
+A game can publish `profileLinks` with a label, section and optional sub-page.
+The shell opens those registered destinations from **Profile → Games**. Back
+returns to that tab. Need for Speed links to its Driver Overview.
+
+For the current local career, expose `GameModule.savedData` with a stable save ID,
+a display name, and operations to open its folder, save a copy and delete it.
+The shared controls handle feedback, pending actions and the named deletion
+confirmation. A game supplies its own destination picker, deletion consequences,
+and reason when copying or deletion is unavailable. Its backend rechecks the
+save and owns the file operations. Return `null` for a remote or missing save.
+
 A Svelte derived value can call `activeProfile()` to follow an edit. Use the stable numeric
 ID for identity. The name and picture may change. A game can use them to suggest defaults
 for a new character and still keep the character's own name and appearance in its save.

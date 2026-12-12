@@ -97,6 +97,19 @@ export interface GameUpdates {
   settle?: (component: string) => Promise<string | null>;
 }
 
+/** Operations on one game's currently selected local save. Its backend owns all file access. */
+export interface GameSaveData {
+  id: string;
+  name: string;
+  /** Why copying and deleting are unavailable, when applicable. */
+  readOnly: string | null;
+  openFolder(): Promise<void>;
+  saveCopy(): Promise<string | null>;
+  deleteSave(): Promise<void>;
+  /** Extra consequences the game knows, shown before the player confirms deletion. */
+  deleteNote: string;
+}
+
 export interface GameModule {
   /** Its folder under `games/`, its backend plugin's name and its key in settings. */
   id: string;
@@ -158,6 +171,12 @@ export interface GameModule {
 
   /** Read-only save locations and activity shown on the active player's Games tab. */
   readonly profileDetails?: readonly { label: string; value: string; path?: boolean }[];
+
+  /** The selected local save. Omit when the game or its remote host owns the files elsewhere. */
+  readonly savedData?: GameSaveData | null;
+
+  /** Game-owned destinations on the active player's Games tab. */
+  readonly profileLinks?: readonly { label: string; section: string; sub?: string }[];
 
   /** Release resources owned by the active player before switching profiles. */
   beforeProfileSwitch?: () => Promise<void>;

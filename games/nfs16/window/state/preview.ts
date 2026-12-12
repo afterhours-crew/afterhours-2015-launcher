@@ -48,6 +48,7 @@ export async function sampleInfo(): Promise<GameInfo> {
     (name) =>
       !(name === "play" && query.has("noplay")) && !(name === "map-feed" && query.has("nomapfeed")),
   );
+  if (!query.has("nosavedata")) capabilities.push("save-data");
   if (!query.has("nomodplay")) capabilities.push("mod-packs");
   return {
     server: {

@@ -319,6 +319,7 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
             images::map_images,
             data::recorded,
             data::open_folder,
+            data::manage_save,
             updates::session_activity,
             updates::backup_saves,
             updates::info,

@@ -518,6 +518,14 @@ export class Records {
    * and the map is decoded again for the new server.
    */
   async switchServer(): Promise<void> {
+    this.sessions = { kind: "idle" };
+    this.world = { kind: "idle" };
+    this.map = { kind: "idle" };
+    await this.refreshSelectedSave();
+  }
+
+  /** Discard every view of the old career, including cached errors and in-flight reads. */
+  async refreshSelectedSave(): Promise<void> {
     ++this.profileRead;
     ++this.profilesRead;
     ++this.pickedRead;
@@ -529,9 +537,6 @@ export class Records {
     this.profiles = { kind: "idle" };
     this.picked = null;
     this.pickedProfile = { kind: "idle" };
-    this.sessions = { kind: "idle" };
-    this.world = { kind: "idle" };
-    this.map = { kind: "idle" };
     await this.loadProfile();
   }
 

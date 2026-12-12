@@ -196,3 +196,25 @@ Feature: Local launcher profiles
     When the player chooses a driver colour or removes the custom picture
     Then the launcher shows the driver's preset and the next local play clears the exported picture
     And this choice leaves other profiles' pictures and the driver's career intact
+
+  # Evidence [CONSTRUCTED]: Owner's game-specific profile request. GameModule.profileLinks supplies destinations.
+  @GUI-PRO-016
+  Scenario: Open a game's own profile and return to the main profile
+    Given the active profile has added a game with a profile page
+    When the player chooses its profile link on the Games tab
+    Then the game's own profile page opens for the current player
+    And Back returns to the main profile's Games tab
+    And a game that supplies no link has no profile link on its entry
+
+  # Evidence [CONSTRUCTED]: Owner's open, save and delete request. GameModule.savedData and the NFS save-data command.
+  @GUI-PRO-017
+  Scenario: Manage the selected game's local save from the main profile
+    Given the active profile has a local career and its game supports file management
+    When the player opens the save folder or saves a copy to a chosen folder
+    Then the game opens the career's containing folder or reports the separate saved copy
+    When the player chooses Delete saved data
+    Then a confirmation names the game and career and Cancel keeps the save
+    When the player confirms deletion
+    Then the game deletes the selected career and refreshes its profile
+    And other careers, saved copies and the launcher identity remain available
+    And a remote driver's entry offers its profile link without local file operations

@@ -202,7 +202,7 @@
       : pageGame
         ? [
             { key: "Enter", label: "Select" },
-            { key: "Esc", label: "Back", action: () => router.go("home") },
+            { key: "Esc", label: "Back", action: () => leaveGame(pageGame!.id) },
             { key: "P", label: pageGame.play.label, action: () => pageGame.play.run() },
             // A section with pages has tabs across the top: the shoulders switch them.
             ...(section?.subs ? [{ key: "Q E", label: "Tabs" }] : []),
@@ -245,13 +245,13 @@
     }),
   );
 
-  // Back from a game's page: the home, on that game's tile.
+  // Keep the game selected on Home and return to the page that opened it.
   function leaveGame(id: string) {
     library.picked = Math.max(
       0,
       games.findIndex((game) => game.id === id),
     );
-    router.go("home");
+    router.leaveGame();
   }
 </script>
 

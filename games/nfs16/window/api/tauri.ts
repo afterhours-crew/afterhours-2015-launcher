@@ -94,6 +94,12 @@ export const api = {
    */
   worldSettings: (traffic: number | null = null, rivals: string | null = null) =>
     invoke<CliResult>("world_settings", { traffic, rivals }),
+  manageSave: (
+    action: "open" | "copy" | "delete",
+    accountId: string,
+    saveFile: string,
+    destination?: string,
+  ) => invoke<string | null>("manage_save", { action, accountId, saveFile, destination }),
   recorded: () => invoke<Recorded>("recorded"),
   openFolder: (which: Folder) => invoke<void>("open_folder", { which }),
   sessionActivity: () => invoke<Activity>("session_activity"),

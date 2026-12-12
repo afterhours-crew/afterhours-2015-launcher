@@ -68,14 +68,16 @@
 
 <div class="ps-section">Save file</div>
 {#if facts}<InfoRow label="File" value="{facts.file} in {folder}" mono stack />{/if}
-<Row
-  label="Open Data Folder"
-  description="The folder your server keeps its saves in."
-  chevron
-  onclick={openData}
->
-  {#snippet icon()}<IconFolderOpen size={22} stroke={1.6} />{/snippet}
-</Row>
+{#if !session.settings.server}
+  <Row
+    label="Open Data Folder"
+    description="The folder your server keeps its saves in."
+    chevron
+    onclick={openData}
+  >
+    {#snippet icon()}<IconFolderOpen size={22} stroke={1.6} />{/snippet}
+  </Row>
+{/if}
 {#if folderError}<Notice kind="warn">{folderError}</Notice>{/if}
 {#if records.profiles.kind === "error"}<Notice kind="warn">{records.profiles.message}</Notice>{/if}
 

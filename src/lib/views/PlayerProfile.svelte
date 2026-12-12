@@ -4,6 +4,7 @@
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
   import Row from "$lib/console/Row.svelte";
+  import SavedDataActions from "$lib/console/SavedDataActions.svelte";
   import Tabs from "$lib/console/Tabs.svelte";
   import { navScope } from "$lib/console/focus";
   import type { GameModule } from "$lib/games/module";
@@ -25,7 +26,7 @@
     { id: "overview", label: "Overview" },
     { id: "games", label: "Games" },
   ];
-  let tab = $state("overview");
+  let tab = $derived(router.route.section === "games" ? "games" : "overview");
 </script>
 
 <main class="profile" use:navScope={{ onBack: () => router.go("home") }}>
@@ -36,7 +37,13 @@
       <h1>{person.name}</h1>
     </div>
   </header>
-  <Tabs label="Your profile" items={tabs} bind:value={tab} />
+  <Tabs
+    initialFocus
+    label="Your profile"
+    items={tabs}
+    value={tab}
+    onselect={(page) => router.go("player", page)}
+  />
   {#key tab}
     <section
       class="pane ps-enter"
@@ -44,7 +51,12 @@
       data-nav-group
     >
       {#if tab === "overview"}
-        <Row label="Games" value={String(games.length)} chevron onclick={() => (tab = "games")} />
+        <Row
+          label="Games"
+          value={String(games.length)}
+          chevron
+          onclick={() => router.go("player", "games")}
+        />
         <Row
           label="Edit profile"
           description="Change your name or picture."
@@ -71,6 +83,14 @@
               />
             {:else}
               <InfoRow label="Save location" value="Unavailable" />
+            {/each}
+            <SavedDataActions save={game.savedData} gameName={game.name} />
+            {#each game.profileLinks ?? [] as link (link.label)}
+              <Row
+                label={link.label}
+                chevron
+                onclick={() => router.game(game.id, link.section, link.sub)}
+              />
             {/each}
           </article>
         {/each}
