@@ -169,8 +169,9 @@ Feature: Local launcher profiles
     Then it receives the active profile's ID, name, preset and optional custom picture
     And a saved rename keeps the same ID and is visible on the next read
     When Need for Speed sets up a driver with no saved name or avatar
-    Then it suggests the profile name up to the driver's 16-character limit and the profile's preset
-    And an already configured driver's own name and avatar take precedence
+    Then it suggests the profile name within 16 UTF-16 units and 32 UTF-8 bytes and the profile's preset
+    And the driver's saved name and preset take precedence when present
+    And starting a previously created career keeps its saved account identity
 
   # Evidence [CONSTRUCTED]: src-tauri/src/profiles.rs locks the registry and checks the
   # previous revision before writing it. The caller displays a conflicting-write error.
@@ -180,3 +181,18 @@ Feature: Local launcher profiles
     When one saves an edit and the other tries to save its older copy
     Then the second save is refused with a message to reopen the launcher
     And reopening shows the first window's saved edit
+
+  # Evidence [CONSTRUCTED]: Owner's custom NFS portrait request, 2026-12-12.
+  # The NFS driver settings select the picture used in its screens and on the next local play.
+  @GUI-PRO-015
+  Scenario: A local driver can use the current launcher profile's custom picture
+    Given the active profile has an imported picture and uses this PC's server
+    When the player opens Need for Speed setup or views the active driver
+    Then the launcher shows that picture by default
+    When the player starts a local game with a server that supports driver pictures
+    Then the game can read the selected driver's square PNG from this profile's game directory
+    When the player replaces the profile picture
+    Then the next local play uses the replacement
+    When the player chooses a driver colour or removes the custom picture
+    Then the launcher shows the driver's preset and the next local play clears the exported picture
+    And this choice leaves other profiles' pictures and the driver's career intact

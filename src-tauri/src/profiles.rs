@@ -146,6 +146,20 @@ pub fn active(app: &AppHandle) -> Result<Option<LauncherProfile>, String> {
         .find(|p| p.id == bound.id))
 }
 
+/// A game's projection of the launcher identity and its own saved choices.
+/// Implement this on the game's settings or other game-owned context.
+pub trait GameProfileAdapter {
+    type Player;
+
+    fn adapt_profile(&self, profile: Option<&LauncherProfile>) -> Self::Player;
+
+    /// Read at the point of use: onboarding or an edit may have happened since
+    /// plugin startup. A running process stays bound to its original profile ID.
+    fn active_player(&self, app: &AppHandle) -> Result<Self::Player, String> {
+        Ok(self.adapt_profile(active(app)?.as_ref()))
+    }
+}
+
 /// A registered game's storage for the profile bound to this launcher process.
 /// Pass the module's own compile-time game ID. Switching profiles reopens the
 /// process so outstanding work always finishes against its original storage.

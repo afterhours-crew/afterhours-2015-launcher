@@ -25,6 +25,8 @@ pub struct Settings {
     pub player_name: Option<String>,
     /// Avatar color name from the design system's six, shown in the header.
     pub avatar: Option<String>,
+    /// Prefer the game-specific colour when the launcher profile has a custom picture.
+    pub use_driver_color: bool,
     /// The first-run wizard has been completed once.
     pub first_run_done: bool,
     /// An earlier launcher's opt-in to Discord presence, kept here; read
@@ -438,6 +440,7 @@ mod tests {
             data_dir: None,
             player_name: Some("Driver_01".into()),
             avatar: Some("style".into()),
+            use_driver_color: true,
             first_run_done: true,
             discord_presence: false,
             last_server_tag: Some("v0.3.0".into()),

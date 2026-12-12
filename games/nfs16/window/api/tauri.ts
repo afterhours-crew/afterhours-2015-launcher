@@ -8,6 +8,7 @@ import type {
   BackupReport,
   CliResult,
   CloseAction,
+  DriverDefaults,
   Folder,
   GameInfo,
   ModsReport,
@@ -30,6 +31,7 @@ import { readStatusReport } from "../state/status";
 const invoke = gameInvoke("nfs16");
 
 export const api = {
+  driverDefaults: () => invoke<DriverDefaults>("driver_defaults"),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<Settings>("save_settings", { settings }),
   /**

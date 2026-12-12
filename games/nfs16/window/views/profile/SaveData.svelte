@@ -3,6 +3,7 @@
   import IconFolderOpen from "@tabler/icons-svelte/icons/folder-open";
   import IconTable from "@tabler/icons-svelte/icons/table";
   import { api } from "../../api/tauri";
+  import { driverPicture } from "../../state/driver-picture";
   import Avatar from "$lib/console/Avatar.svelte";
   import PiiBadge from "../../components/PiiBadge.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
@@ -115,6 +116,7 @@
         </span>
         <Avatar
           name={account.display_name ?? "?"}
+          src={account.active ? driverPicture() : undefined}
           color={account.active ? session.settings.avatar : "speed"}
         />
         <span class="ps-label"

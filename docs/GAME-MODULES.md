@@ -326,6 +326,24 @@ A Svelte derived value can call `activeProfile()` to follow an edit. Use the sta
 ID for identity. The name and picture may change. A game can use them to suggest defaults
 for a new character and still keep the character's own name and appearance in its save.
 
+A Rust game backend implements `crate::profiles::GameProfileAdapter` on its own
+settings type. Set `type Player` to the game's player model and implement
+`adapt_profile(&self, profile: Option<&LauncherProfile>) -> Self::Player` to map the
+identity and saved settings. Call `settings.active_player(app)?` when setup opens or a
+session starts. This reads the profile bound to that window, including edits made
+since startup. During onboarding the adapter receives `None` and supplies game defaults.
+
+Need for Speed's adapter keeps the configured driver name and fallback colour. A new
+driver inherits the launcher name within the game's limits. Creating a local account
+uses the resulting name. Opening an existing career keeps its saved identity.
+By default a custom launcher picture also appears on the game's local driver screens.
+The player can switch to a driver colour in setup or **Driver → Edit Driver**.
+For local play the module exports the selected picture as a 256×256 PNG in its own
+profile directory and passes its path to the server through `AFTERHOURS_PLAYER_AVATAR`.
+A server with driver portrait support returns this file to the game on connection.
+Removing or replacing the picture takes effect on the next local play. Remote sessions
+use their server's identity.
+
 A backend plugin passes its own registered ID to the shell to get storage for the
 current profile. Native code that needs the display identity can call
 `crate::profiles::active(app)?`. The settings handle is scoped to the calling game.

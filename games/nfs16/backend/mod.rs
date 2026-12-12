@@ -36,6 +36,7 @@ pub mod icon;
 pub mod images;
 pub mod mods;
 mod presence;
+mod profile;
 pub mod reads;
 pub mod server;
 pub mod servers;
@@ -288,6 +289,7 @@ pub fn plugin() -> TauriPlugin<tauri::Wry> {
         })
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
+            profile::driver_defaults,
             settings::save_settings,
             settings::set_server,
             settings::set_sharing,
