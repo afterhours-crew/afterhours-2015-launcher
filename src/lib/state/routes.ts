@@ -1,11 +1,11 @@
 // The window's screens and their addresses. Hash routes keep links working
 // in the desktop window and in the browser preview. The launcher's own
-// screens are `#/home`, `#/add`, `#/setup/<game>`, `#/settings/<page>` and
+// screens are `#/home`, `#/add`, `#/setup/<game>`, `#/settings/<page>`, `#/player` and
 // `#/kit`; a game's are `#/games/<game>/<section>/<sub-page>`, where the
 // sections and sub-pages are the game module's own (games/module.ts).
 
 /** The launcher's own screens. */
-export const LAUNCHER_VIEWS = ["home", "add", "setup", "settings", "kit"] as const;
+export const LAUNCHER_VIEWS = ["home", "add", "setup", "settings", "player", "kit"] as const;
 export type LauncherView = (typeof LAUNCHER_VIEWS)[number];
 export type View = LauncherView | "game";
 

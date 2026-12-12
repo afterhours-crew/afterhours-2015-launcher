@@ -313,8 +313,14 @@ after the player has an active profile. It can read that identity anywhere in it
 ```ts
 import { activeProfile } from "$lib/games/profile";
 
-const player = activeProfile(); // { id, name, picture }, or null before onboarding
+const player = activeProfile(); // { id, name, picture, image? }, or null before onboarding
 ```
+
+`picture` is the palette key. `image`, when present, holds a locally stored PNG thumbnail
+suitable for the kit's `Avatar` component. A module can expose read-only rows on the
+player's Games tab through `GameModule.profileDetails`. Each row supplies a label and
+value. Set `path: true` for a file or directory. The game resolves its own paths and
+identifies saves held by a remote server.
 
 A Svelte derived value can call `activeProfile()` to follow an edit. Use the stable numeric
 ID for identity. The name and picture may change. A game can use them to suggest defaults

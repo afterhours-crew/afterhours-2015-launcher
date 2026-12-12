@@ -24,6 +24,9 @@ pub struct LauncherProfile {
     pub id: u32,
     pub name: String,
     pub picture: String,
+    /// A locally imported, square PNG thumbnail. Older profiles use their palette portrait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 impl Profiles {
@@ -61,6 +64,10 @@ impl Profiles {
         for p in &self.people {
             if p.name.trim().is_empty()
                 || p.name.chars().count() > 32
+                || p.image.as_ref().is_some_and(|image| {
+                    image.len() > 384 * 1024
+                        || !image.starts_with("data:image/png;base64,iVBORw0KGgo")
+                })
                 || p.id == 0
                 || !ids.insert(p.id)
                 || (p.id != self.revision && !old.people.iter().any(|old| old.id == p.id))
@@ -197,7 +204,32 @@ mod tests {
             id,
             name: "Player".into(),
             picture: "crew".into(),
+            image: None,
         }
+    }
+
+    // Spec: GUI-PRO-003
+    #[test]
+    fn old_portraits_and_custom_thumbnails_round_trip() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("profiles.json");
+        std::fs::write(
+            &path,
+            r#"{"revision":1,"active":1,"people":[{"id":1,"name":"Player","picture":"crew"}]}"#,
+        )
+        .unwrap();
+        let mut registry = Profiles::read(&path).unwrap();
+        assert_eq!(registry.people[0].image, None);
+        registry.revision += 1;
+        registry.people[0].image = Some("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=".into());
+        registry.save(&path, 1).unwrap();
+        assert_eq!(Profiles::read(&path).unwrap(), registry);
+        registry.revision += 1;
+        registry.people[0].image = Some("file:///original.png".into());
+        assert!(registry.save(&path, 2).is_err());
+        registry.people[0].image = None;
+        registry.save(&path, 2).unwrap();
+        assert_eq!(Profiles::read(&path).unwrap().people[0].image, None);
     }
 
     // Spec: GUI-PRO-002

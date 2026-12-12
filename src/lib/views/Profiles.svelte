@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import IconPlus from "@tabler/icons-svelte/icons/plus";
+  import AvatarPicker from "$lib/console/AvatarPicker.svelte";
   import Avatar from "$lib/console/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
   import Dialog from "$lib/console/Dialog.svelte";
@@ -20,13 +21,22 @@
     type Profiles,
   } from "$lib/state/profiles";
 
-  let { onDone, onSave }: { onDone: () => void; onSave: (next: Profiles) => Promise<void> } =
-    $props();
+  let {
+    onDone,
+    onSave,
+    editActive = false,
+  }: {
+    editActive?: boolean;
+    onDone: () => void;
+    onSave: (next: Profiles) => Promise<void>;
+  } = $props();
   let step = $state<"choose" | "picture" | "name">("choose");
   let highlighted = $state(untrack(() => profiles.active?.id ?? profiles.data.people[0]?.id ?? 0));
   let editing = $state<number | null>(null);
   let name = $state("");
   let picture = $state<Picture>("peach");
+  let image = $state<string>();
+  let highlightedPicture = $state<Picture>("peach");
   let deleting = $state(false);
   let busy = $state(false);
   let problem = $state("");
@@ -40,10 +50,15 @@
     if (profiles.loaded && !profiles.active && people.length)
       untrack(() => (highlighted = people[0]!.id));
   });
+  untrack(() => {
+    if (editActive && profiles.active) edit(profiles.active);
+  });
   function edit(person?: Person) {
     problem = "";
     editing = person?.id ?? null;
     picture = person?.picture ?? "peach";
+    image = person?.image;
+    highlightedPicture = picture;
     name = person?.name ?? "";
     step = person ? "name" : "picture";
   }
@@ -51,6 +66,7 @@
     if (busy || profiles.needsRestart) return;
     problem = "";
     if (step === "picture") step = editing ? "name" : "choose";
+    else if (step === "name" && editActive) onDone();
     else if (step === "name") step = editing ? "choose" : "picture";
     else if (profiles.active) onDone();
   }
@@ -103,6 +119,7 @@
           {#snippet portrait(id)}
             {@const person = people.find((p) => p.id === id)}
             {#if person}<Avatar
+                src={person.image}
                 name={person.picture}
                 color={person.picture}
                 size={132}
@@ -122,15 +139,24 @@
         <PortraitRail
           label="Profile pictures"
           items={[...pictures]}
-          bind:highlighted={picture}
+          bind:highlighted={highlightedPicture}
           onchoose={(id) => {
             picture = id;
+            image = undefined;
             step = "name";
           }}
         >
           {#snippet portrait(id)}<Avatar name={id} color={id} size={132} />{/snippet}
         </PortraitRail>
-        <Button label="Back" onclick={back} />
+        <div class="actions">
+          <AvatarPicker
+            onpick={(src) => {
+              image = src;
+              step = "name";
+            }}
+          />
+          <Button label="Back" onclick={back} />
+        </div>
       {:else}
         <h1>{editing ? "Edit profile" : "Create your profile"}</h1>
         <button
@@ -139,9 +165,12 @@
           aria-label="Change profile picture"
           data-nav
           disabled={busy}
-          onclick={() => (step = "picture")}
+          onclick={() => {
+            highlightedPicture = picture;
+            step = "picture";
+          }}
         >
-          <Avatar name={picture} color={picture} size={112} />
+          <Avatar src={image} name={picture} color={picture} size={112} />
         </button>
         <div class="field">
           <TextField
@@ -157,7 +186,7 @@
           <Button
             label={editing ? "Save changes" : "Create profile"}
             disabled={!name.trim() || busy}
-            onclick={() => save(putProfile(profiles.data, editing, name, picture))}
+            onclick={() => save(putProfile(profiles.data, editing, name, picture, image))}
           />
           {#if editing}<Button
               label="Remove profile"

@@ -38,9 +38,9 @@ class ProfileLibrary {
         previous: this.data.revision,
       });
     } else {
+      sessionStorage.setItem(previewKey, JSON.stringify(next));
       this.needsRestart =
         (this.data.active ?? this.data.revision + 1) !== (next.active ?? next.revision + 1);
-      sessionStorage.setItem(previewKey, JSON.stringify(next));
     }
     this.data = next;
     if (this.needsRestart) await this.restart();

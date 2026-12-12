@@ -2,20 +2,29 @@
   import { toSvg } from "jdenticon";
   import { avatarConfig } from "./avatar";
 
-  // A profile picture: an identicon of their name (jdenticon) in the hue of
-  // their chosen colour, round, with no background (state/avatar.ts).
+  // Uploaded portraits and generated identicons share the same circular frame.
   let {
     name,
     color = "style",
     size = 34,
+    src = null,
     ring,
-  }: { name: string; color?: string | null; size?: number; ring?: "online" | "host" } = $props();
-  let svg = $derived(toSvg(name.trim().toLowerCase() || "driver", size, avatarConfig(color)));
+  }: {
+    src?: string | null;
+    name: string;
+    color?: string | null;
+    size?: number;
+    ring?: "online" | "host";
+  } = $props();
 </script>
 
-<span class="avatar {ring ?? ''}" aria-hidden="true" style="width: {size}px; height: {size}px"
-  >{@html svg}</span
->
+<span class="avatar {ring ?? ''}" aria-hidden="true" style="width: {size}px; height: {size}px">
+  {#if src}<img {src} alt="" />{:else}{@html toSvg(
+      name.trim().toLowerCase() || "driver",
+      size,
+      avatarConfig(color),
+    )}{/if}
+</span>
 
 <style>
   .avatar {
@@ -23,6 +32,11 @@
     display: inline-block;
     border-radius: 50%;
     overflow: hidden;
+  }
+  .avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .avatar :global(svg) {
     display: block;

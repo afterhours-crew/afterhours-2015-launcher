@@ -57,10 +57,15 @@
         class="icon"
         data-nav-top
         onclick={onProfiles}
-        aria-label={"Switch profile, " + profiles.active.name}
+        aria-label={"Your profile, " + profiles.active.name}
       >
-        <Avatar name={profiles.active.picture} color={profiles.active.picture} size={30} />
-        <span class="tip" aria-hidden="true">Switch profile · {profiles.active.name}</span>
+        <Avatar
+          src={profiles.active.image}
+          name={profiles.active.picture}
+          color={profiles.active.picture}
+          size={30}
+        />
+        <span class="tip" aria-hidden="true">Profile · {profiles.active.name}</span>
       </button>
     {/if}
     {#if waiting}

@@ -27,6 +27,7 @@
   import AddGame from "$lib/views/AddGame.svelte";
   import Home from "$lib/views/Home.svelte";
   import Kit from "$lib/views/Kit.svelte";
+  import PlayerProfile from "$lib/views/PlayerProfile.svelte";
   import Profiles from "$lib/views/Profiles.svelte";
   import type { Profiles as ProfileRegistry } from "$lib/state/profiles";
   import { profiles } from "$lib/state/profiles.svelte";
@@ -70,7 +71,7 @@
     await profiles.save(next);
   }
 
-  let managingProfiles = $state(false);
+  let managingProfiles = $state<"choose" | "edit" | null>(null);
   let showProfiles = $derived(
     router.route.view !== "kit" &&
       (!profiles.loaded || !profiles.active || managingProfiles || profiles.needsRestart),
@@ -295,7 +296,7 @@
   {#if !showProfiles && !setup && view !== "kit"}
     <TopBar
       onNavigate={(v, page) => router.go(v, page)}
-      onProfiles={() => (managingProfiles = true)}
+      onProfiles={() => router.go("player")}
       onDownloads={() => (downloadsOpen = true)}
       waiting={somethingWaits(downloads) || downloadsOpen}
       bare={gameView}
@@ -343,10 +344,11 @@
 
   {#if showProfiles}
     <Profiles
+      editActive={managingProfiles === "edit"}
       onSave={saveProfiles}
       onDone={() => {
-        managingProfiles = false;
-        router.go("home");
+        if (!managingProfiles) router.go("home");
+        managingProfiles = null;
       }}
     />
   {:else if view === "kit"}
@@ -384,6 +386,13 @@
         <AddGame />
       {:else if view === "settings"}
         <Settings />
+      {:else if view === "player" && profiles.active}
+        <PlayerProfile
+          person={profiles.active}
+          {games}
+          onEdit={() => (managingProfiles = "edit")}
+          onSwitch={() => (managingProfiles = "choose")}
+        />
       {:else}
         <Home {games} {ends} {onOpen} onOptions={(game) => router.game(game.id)} />
       {/if}

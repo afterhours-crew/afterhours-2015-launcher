@@ -11,6 +11,7 @@ export interface Person {
   id: number;
   name: string;
   picture: Picture;
+  image?: string;
 }
 export interface Profiles {
   revision: number;
@@ -27,11 +28,12 @@ export function putProfile(
   id: number | null,
   name: string,
   picture: Picture,
+  image?: string,
 ): Profiles {
   const clean = name.trim();
   if (!clean || clean.length > 32) throw new Error("Use a profile name of 1–32 characters.");
   const revision = state.revision + 1;
-  const person = { id: id ?? revision, name: clean, picture };
+  const person = { id: id ?? revision, name: clean, picture, image };
   const people =
     id === null ? [...state.people, person] : state.people.map((p) => (p.id === id ? person : p));
   return { revision, people, active: id === null ? person.id : state.active };

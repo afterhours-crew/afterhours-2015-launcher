@@ -156,6 +156,9 @@ export interface GameModule {
    */
   componentDetails?: Readonly<Record<string, Component>>;
 
+  /** Read-only save locations and activity shown on the active player's Games tab. */
+  readonly profileDetails?: readonly { label: string; value: string; path?: boolean }[];
+
   /** Release resources owned by the active player before switching profiles. */
   beforeProfileSwitch?: () => Promise<void>;
 

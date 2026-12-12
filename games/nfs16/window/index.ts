@@ -17,6 +17,7 @@ import { SECTIONS } from "./sections";
 import { lastSession } from "./state/garage";
 import { gameIcon } from "./state/gameicon.svelte";
 import { launch } from "./state/launch.svelte";
+import { saveFacts } from "./state/profile";
 import { current, records } from "./state/records.svelte";
 import { session } from "./state/session.svelte";
 import { start } from "./state/start.svelte";
@@ -104,6 +105,28 @@ export const game: GameModule = {
       { label: "REP level", value: String(profile?.reputation?.level ?? "–") },
       { label: last?.title ?? "Last session", value: last?.state ?? "None yet" },
     ];
+  },
+
+  get profileDetails() {
+    const remote = session.settings.server;
+    const save = current(records.profile)?.save;
+    const data = session.settings.data_dir ?? session.info?.data_dir;
+    const rows = [];
+    if (remote) rows.push({ label: "Save host", value: remote.url });
+    if (save?.path)
+      rows.push({
+        label: remote ? "Save file on server" : "Save file",
+        value: save.path,
+        path: true,
+      });
+    else if (!remote && data) rows.push({ label: "Save data folder", value: data, path: true });
+    else
+      rows.push({
+        label: "Save location",
+        value: remote ? "Managed by the server" : "Unavailable",
+      });
+    if (save) rows.push({ label: "Last saved", value: saveFacts(save, new Date()).saved });
+    return rows;
   },
 
   Hub,
