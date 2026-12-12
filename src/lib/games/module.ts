@@ -156,6 +156,9 @@ export interface GameModule {
    */
   componentDetails?: Readonly<Record<string, Component>>;
 
+  /** Release resources owned by the active player before switching profiles. */
+  beforeProfileSwitch?: () => Promise<void>;
+
   /** Called once when the window opens: load what the game needs. */
   start: () => void | Promise<void>;
   /** The game bundles a server the launcher's updater has to respect. */

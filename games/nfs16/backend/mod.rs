@@ -61,6 +61,10 @@ pub const ID: &str = "nfs16";
 /// `games/nfs16` there, as its server and notices are under `games/nfs16`
 /// beside the launcher.
 pub(crate) fn config_path(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, String> {
+    let profile = crate::profiles::for_game(app, ID)?;
+    if !profile.inherits_installation {
+        return Ok(profile.directory.join(name));
+    }
     let config = app
         .path()
         .app_config_dir()

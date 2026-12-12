@@ -118,7 +118,9 @@ Three places, each with one owner:
   Afterhours2015Launcher.exe
 
 <local data>/Afterhours Launcher/    everything the launcher keeps
-  settings.json                      the launcher's settings; each game's under games.<id>
+  profiles.json                      local identities and the last active profile
+  settings.json                      launcher settings and the first profile's game settings
+  profiles/<profile-id>/             additional profiles' settings.json and games/<id>/
   window.json                        the window's size and place
   games/<id>/                        each game's own files (Need for Speed: servers.json,
                                      servers/ logs) and its components: its server
@@ -302,6 +304,43 @@ function name; the core's own say whose they are (`launcher_settings`).
 game's under `games.<id>`. A settings file from before game modules is read
 as Need for Speed's and rewritten in the new shape the next time that game
 saves; nothing is lost in between.
+
+## Launcher profile API
+
+The shell owns local identities, their portraits and the active selection. A game starts
+after the player has an active profile. It can read that identity anywhere in its window module:
+
+```ts
+import { activeProfile } from "$lib/games/profile";
+
+const player = activeProfile(); // { id, name, picture }, or null before onboarding
+```
+
+A Svelte derived value can call `activeProfile()` to follow an edit. Use the stable numeric
+ID for identity. The name and picture may change. A game can use them to suggest defaults
+for a new character and still keep the character's own name and appearance in its save.
+
+A backend plugin passes its own registered ID to the shell to get storage for the
+current profile. Native code that needs the display identity can call
+`crate::profiles::active(app)?`. The settings handle is scoped to the calling game.
+
+```rust
+let profile = crate::profiles::for_game(app, ID)?;
+let settings: Settings = profile.load_settings(false);
+profile.save_settings(&settings)?;
+let saves = profile.directory.join("saves");
+```
+
+The first identity inherits existing game settings and directories. A game that already
+stored files elsewhere can use `profile.inherits_installation` to preserve those paths.
+Only the game that predates module support passes `true` to read old top-level settings.
+Additional identities get distinct storage for every game. Removing an identity retires
+its ID and keeps its files on disk. Components, launcher updates and consent remain shared.
+
+A game that owns a running session implements `GameModule.beforeProfileSwitch()`. It can
+reject a switch with a message or finish work before returning. Once the registry saves
+the new selection, the launcher reopens with the new profile. In-flight backend commands
+stay bound to the profile that started them.
 
 ## Servers
 

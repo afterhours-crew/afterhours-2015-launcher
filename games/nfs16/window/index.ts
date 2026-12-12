@@ -116,6 +116,17 @@ export const game: GameModule = {
   // names it; the backend registers it); these are its own rows about it.
   componentDetails: { server: ServerDetails },
 
+  async beforeProfileSwitch() {
+    if (!session.loaded || launch.button.busy || session.status?.game_running) {
+      throw new Error("Finish the current game session before switching profiles.");
+    }
+    if (!session.settings.server && !(await session.stopForUpdate())) {
+      throw new Error(session.error ?? "Could not stop the local server.");
+    }
+    const result = await gate();
+    if (!result.allowed)
+      throw new Error("Close the running game session before switching profiles.");
+  },
   start,
   updates: {
     serverTag: () => session.serverTag,
