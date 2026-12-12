@@ -1,10 +1,7 @@
 <script lang="ts">
   import { passive } from "$lib/console/passive";
-  import { onDestroy, untrack } from "svelte";
-  import IconArchive from "@tabler/icons-svelte/icons/archive";
-  import IconCar from "@tabler/icons-svelte/icons/car";
-  import IconCheck from "@tabler/icons-svelte/icons/check";
-  import IconDeviceFloppy from "@tabler/icons-svelte/icons/device-floppy";
+  import { highlight } from "$lib/console/focus";
+  import { onDestroy, tick, untrack } from "svelte";
   import IconEye from "@tabler/icons-svelte/icons/eye";
   import garage from "../../assets/garage-home.jpg";
   import CarImage from "../../components/CarImage.svelte";
@@ -13,13 +10,13 @@
   import Dialog from "$lib/console/Dialog.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";
+  import Timeline from "$lib/console/Timeline.svelte";
   import Row from "$lib/console/Row.svelte";
   import Toast from "$lib/console/Toast.svelte";
   import { featureReady, hasCapability } from "../../state/capabilities";
   import { carPicture } from "../../state/carimages";
   import { carName } from "../../state/cars";
   import { isLive } from "../../state/launchbar";
-  import { staggerDelay } from "$lib/state/motion";
   import { current, records } from "../../state/records.svelte";
   import { viaApi } from "../../state/server";
   import { session } from "../../state/session.svelte";
@@ -29,18 +26,9 @@
   import { listText } from "$lib/state/upcoming";
   import type { StoryReport } from "../../api/types";
 
-  // Profile › Story (canvas row K), in the console kit. One stop per intro
-  // objective, then Prologue complete, the square save mark. Green is
-  // played, dashed peach is set in the launcher, the archive mark is
-  // complete in an older save; your car in white is where the save is. Each
-  // stop is an item the highlight moves over; Cross on one only previews:
-  // the server answers with the exact change, Apply asks again in a dialog,
-  // then asks the server to make that change. Cancel (or Circle) goes back.
-  // While a game runs, the window reads the story again every few seconds
-  // (src/lib/state/story-live.ts) and newly finished steps fill in. The
-  // prologue keeps nothing until it is complete, so while it is under way in
-  // a running game the line between finished steps is striped (canvas L5).
-
+  // Browsing is local. Only the explicit preview and confirmation reach the editor.
+  // Moving across tabs keeps the highlight in the tab strip.
+  const focusCheckpoint = !document.activeElement?.closest('[role="tablist"]');
   let ready = $derived(featureReady(session.info?.server, "story"));
   let load = $derived(records.story);
   let story = $derived(current(load));
@@ -53,6 +41,8 @@
     ),
   );
   let selected = $state(0);
+  let inspectedId = $state<string | null>(null);
+  let inspected = $derived(stops.find((stop) => stop.id === inspectedId) ?? stops[saved]);
   let chosen = $derived(stops[selected]);
   let restarting = $state(false);
   let previewing = $derived(stops.length > 0 && (restarting || selected !== saved));
@@ -114,19 +104,28 @@
   // generation again when the change is sent.
   let confirming = $state(false);
 
+  let page: HTMLElement;
+  function focusAfterRender(selector: string) {
+    void tick().then(() => highlight(page?.querySelector<HTMLElement>(selector)));
+  }
+
   function choose(index: number) {
     if (applying || index < 0 || index >= stops.length) return;
     selected = index;
+    inspectedId = stops[index]!.id;
     restarting = index === 0 && hasCapability(session.info?.server, "story-restart");
     const stop = stops[index];
     if (stop) editor.select(stop.id, null, null, restarting);
+    if (previewing) focusAfterRender(".buttons button");
   }
   function cancel() {
     if (applying) return;
     confirming = false;
     editor.cancel();
     selected = saved;
+    inspectedId = null;
     restarting = false;
+    focusAfterRender('[aria-current="step"]');
   }
   function confirm() {
     confirming = false;
@@ -163,6 +162,7 @@
     if (generation !== undefined && account && selectedScope)
       untrack(() => {
         selected = saved;
+        inspectedId = null;
         restarting = false;
         editor.cancel();
       });
@@ -261,23 +261,13 @@
     };
   });
 
-  function tag(index: number): { text: string; quiet: boolean } | null {
-    if (!previewing) return null;
-    if (index === selected) return { text: "Preview", quiet: false };
-    if (index !== saved) return null;
-    return { text: "Saved", quiet: true };
-  }
-
-  // What a screen reader says for a stop: its name, state and any preview mark.
-  function stopName(index: number): string {
-    const stop = stops[index];
-    if (!stop) return "";
-    const mark = marks[index] ?? null;
-    const parts = [stop.label, stop.saved ? "your saved position" : stop.word];
-    if (mark === "will-complete") parts.push("marked done by this preview");
-    if (mark === "will-reopen") parts.push("opened again by this preview");
-    if (previewing && index === selected) parts.push("previewing");
-    return parts.join(", ");
+  function status(index: number) {
+    const stop = stops[index]!;
+    if (marks[index] === "will-complete") return "Will complete";
+    if (marks[index] === "will-reopen") return "Will reopen";
+    if (stop.saved) return pending ? "In game" : "Saved position";
+    if (justDone.includes(stop.id)) return "Just finished";
+    return stop.word;
   }
 
   function stepLine(index: number): string {
@@ -325,7 +315,7 @@
   );
 </script>
 
-<div class="story ps-enter" use:controller>
+<div class="story ps-enter" bind:this={page} use:controller>
   {#if !ready}
     <Notice
       >Coming in a future update: your prologue progress and a timeline for replaying or skipping
@@ -365,7 +355,7 @@
     {/if}
 
     <div class="ps-section heading">
-      <span>Prologue</span>
+      <span>Prologue{summary?.percent != null ? ` · ${summary.percent}%` : ""}</span>
       <span class="status">
         {#if live}<span class="live"><span class="dot" aria-hidden="true"></span>Live</span>{/if}
         {#if summary}
@@ -386,90 +376,43 @@
       </span>
     </div>
 
-    <div
-      class="track"
-      class:pending
-      class:busy={applying}
-      style="--count: {stops.length}"
-      role="group"
-      aria-label="Story position"
-    >
-      {#each stops as stop, i (stop.id)}
-        {@const mark = marks[i] ?? null}
-        {@const label = tag(i)}
-        <button
-          type="button"
-          class="stop ps-hl {stop.kind}"
-          class:end={stop.terminal}
-          class:picked={i === selected}
-          class:fresh={justDone.includes(stop.id)}
-          class:will={mark === "will-complete"}
-          class:reopen={mark === "will-reopen"}
-          data-nav
-          aria-current={stop.saved ? "step" : undefined}
-          aria-label={stopName(i)}
-          onclick={() => choose(i)}
-        >
-          {#if i < stops.length - 1}
-            <span class="line" aria-hidden="true"
-              ><span
-                class="fill grow-x"
-                class:on={stop.done || mark === "will-complete"}
-                style="--grow-delay: {120 + staggerDelay(i, 40)}ms"
-              ></span></span
+    {#if inspected}
+      <div class="objectives">
+        <Timeline
+          label="Story checkpoints"
+          selected={inspected.id}
+          items={stops.map((stop, i) => ({
+            id: stop.id,
+            label: stop.label,
+            current: stop.saved,
+            done: stop.done,
+            status: status(i),
+          }))}
+          focusOnOpen={focusCheckpoint}
+          disabled={previewing || applying}
+          oninspect={(id) => (inspectedId = id)}
+        />
+        <div class="detail" class:previewing aria-live="polite">
+          {#if previewing && chosen}
+            <span class="caption eyebrow-line"><IconEye size={16} aria-hidden="true" />Preview</span
             >
+            <span class="detail-title">{restarting ? "Restart the whole story" : chosen.label}</span
+            >
+          {:else}
+            <span class="caption"
+              >{inspected.saved ? stepLine(inspected.index) : inspected.word}</span
+            >
+            <span class="detail-title">{inspected.label}</span>
+            {#if inspected.saved && savedText()}<span class="soft">{savedText()}</span>{/if}
+            {#if !inspected.saved && !live && hasCapability(session.info?.server, "story-preview")}
+              <Button label="Preview change" onclick={() => inspected && choose(inspected.index)} />
+            {/if}
           {/if}
-          {#if label}
-            {#key label.text}
-              <span class="tag" class:quiet={label.quiet} aria-hidden="true">{label.text}</span>
-            {/key}
-          {/if}
-          <span class="marker" aria-hidden="true">
-            {#if stop.terminal}<IconDeviceFloppy size={16} stroke={2} />
-            {:else if stop.done}
-              {#if stop.kind === "kept"}<IconArchive size={14} stroke={2} />{:else}<IconCheck
-                  size={14}
-                  stroke={3}
-                />{/if}
-            {:else if stop.saved}<IconCar size={20} stroke={2} />
-            {:else}{i + 1}{/if}
-          </span>
-          <span class="name" aria-hidden="true">{stop.label}</span>
-          {#if !mark && (stop.kind === "set" || stop.kind === "kept")}
-            <span class="word" aria-hidden="true">{stop.word}</span>
-          {/if}
-        </button>
-      {/each}
-    </div>
-
-    {#if stops.some((s) => s.kind === "set" || s.kind === "kept")}
-      <div class="key" aria-label="Key">
-        <span><span class="mini played" aria-hidden="true"></span>Played</span>
-        <span><span class="mini set" aria-hidden="true"></span>Set in launcher</span>
-        <span><IconArchive size={16} stroke={1.8} aria-hidden="true" />From an older save</span>
+        </div>
       </div>
     {/if}
-
-    <Notice
-      >{live
-        ? "Following your game live. Steps fill in here within seconds as you finish them in the game. Restart and skip come back once the game is closed."
-        : "Read from your save. It updates when a session ends. Pick a step to preview what changes; nothing is saved until you apply."}</Notice
-    >
-
-    <div class="ps-section">{previewing ? "Preview" : "Where you are"}</div>
-    <div class="detail" class:previewing aria-live="polite">
-      {#if previewing && chosen}
-        <span class="caption eyebrow-line"
-          ><IconEye size={16} stroke={1.6} aria-hidden="true" />Preview only · your save has not
-          changed</span
-        >
-        <span class="detail-title">{restarting ? "Restart the whole story" : chosen.label}</span>
-      {:else if chosen}
-        <span class="caption">{stepLine(selected)}</span>
-        <span class="detail-title">{chosen.label}</span>
-        {#if savedText()}<span class="soft">{savedText()}</span>{/if}
-      {/if}
-    </div>
+    {#if pending}<Notice>Following your game live. The prologue saves when you finish it.</Notice
+      >{/if}
 
     {#if previewing && chosen}
       {#if restarting}
@@ -736,223 +679,17 @@
     background: var(--crew);
   }
 
-  /* The track: one highlightable stop per step. */
-  .track {
+  .objectives {
     display: grid;
-    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
-    align-items: stretch;
-    margin: 4px 18px 0;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+    margin: 8px 18px;
   }
-  .stop {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    padding: 36px 4px 12px;
-    border-radius: var(--ps-radius);
-    background: transparent;
-    color: var(--ps-text);
-    text-align: center;
-  }
-  .busy .stop {
-    cursor: default;
-  }
-  .line {
-    position: absolute;
-    top: 49px;
-    left: 50%;
-    width: 100%;
-    height: 3px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.14);
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .fill {
-    position: absolute;
-    inset: 0;
-    transform-origin: left center;
-    transform: scaleX(0);
-    transition: transform var(--motion-slow) var(--ease-out);
-  }
-  .fill.on {
-    transform: scaleX(1);
-  }
-  .fill:not(.on) {
-    animation: none;
-  }
-  .played .fill {
-    background: var(--crew);
-  }
-  .set .fill,
-  .will .fill {
-    background: repeating-linear-gradient(90deg, var(--peach) 0 6px, transparent 6px 12px);
-  }
-  .kept .fill {
-    background: var(--ps-soft);
-  }
-  .marker {
-    position: relative;
-    z-index: 1;
-    box-sizing: border-box;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: #26282e;
-    border: 2px solid rgba(255, 255, 255, 0.2);
-    color: var(--ps-soft);
-    font-size: 13px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    transition:
-      transform 200ms var(--ps-spring),
-      background-color var(--motion-slow) var(--ease-out),
-      border-color var(--motion-slow) var(--ease-out);
-  }
-  .stop:focus .marker {
-    transform: scale(1.1);
-  }
-  .played .marker {
-    background: var(--crew);
-    border-color: var(--crew);
-    color: var(--on-ink);
-  }
-  .set .marker,
-  .will .marker {
-    border-color: var(--peach);
-    border-style: dashed;
-    color: var(--peach);
-  }
-  .kept .marker {
-    border-color: var(--ps-soft);
-    color: var(--ps-text);
-  }
-  /* Where the save is: your car, a white pill on the track. */
-  .here .marker {
-    width: 44px;
-    height: 30px;
-    margin-top: -1px;
-    border: 0;
-    border-radius: 999px;
-    background: #f2f2f3;
-    color: #121318;
-  }
-  /* Prologue complete: the square mark where the prologue is kept. */
-  .end .marker {
-    width: 34px;
-    height: 34px;
-    margin-top: -3px;
-    border-radius: 10px;
-  }
-  .reopen .marker {
-    opacity: 0.55;
-  }
-  /* The stop a preview is for (or the saved one): a white ring. */
-  .picked .marker {
-    outline: 2px solid var(--ps-text);
-    outline-offset: 3px;
-  }
-  .picked.here .marker {
-    outline-color: transparent;
-  }
-  /* Finished in this sitting, not kept yet (canvas L5). */
-  .pending .played .fill {
-    background: repeating-linear-gradient(
-      90deg,
-      var(--crew) 0 6px,
-      rgba(61, 214, 140, 0.35) 6px 10px
-    );
-  }
-  .pending .end .marker {
-    border-color: var(--crew);
-    color: var(--crew);
-  }
-  .fresh .marker {
-    animation: arrive var(--motion-slow) var(--ease-out) both;
-  }
-  @keyframes arrive {
-    from {
-      transform: scale(0.7);
-    }
-    to {
-      transform: scale(1);
-    }
-  }
-  .name {
-    font-size: 14px;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-  .ahead .name {
-    color: var(--ps-soft);
-  }
-  .stop:focus .name {
-    color: var(--ps-text);
-  }
-  .word {
-    font-size: 13px;
-    line-height: 1.3;
-    color: var(--ps-soft);
-  }
-  .set .word {
-    color: var(--peach);
-  }
-  .tag {
-    position: absolute;
-    top: 6px;
-    left: 50%;
-    translate: -50% 0;
-    height: 22px;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: var(--ps-text);
-    color: #111;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 22px;
-    white-space: nowrap;
-    animation: ps-pop 200ms var(--ps-ease);
-  }
-  .tag.quiet {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--ps-text);
-  }
-
-  .key {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
-    margin: 6px 18px 0;
-    font-size: 13px;
-    color: var(--ps-soft);
-  }
-  .key > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .mini {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-  }
-  .mini.played {
-    background: var(--crew);
-  }
-  .mini.set {
-    border: 2px dashed var(--peach);
-  }
-
-  /* The selected stop: the saved one, or what a preview would change. */
   .detail {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin: 8px 18px;
     padding: 14px 16px;
     border-radius: var(--ps-radius);
     background: rgba(255, 255, 255, 0.04);

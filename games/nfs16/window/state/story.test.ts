@@ -64,13 +64,30 @@ describe("storyStops", () => {
 });
 
 describe("storySummary", () => {
+  // Spec: GUI-STY-001
+  it("omits a percentage when the server reports no objectives", () => {
+    expect(storySummary({ ...story("11"), checkpoints: [] }).percent).toBeNull();
+  });
+
   it("counts the five objectives only and names the next one", () => {
     const s = storySummary(story("14", { 0: played, 1: played, 2: played }));
-    expect(s).toMatchObject({ done: 3, total: 5, complete: false, started: true, next: "Step 4" });
+    expect(s).toMatchObject({
+      done: 3,
+      total: 5,
+      percent: 60,
+      complete: false,
+      started: true,
+      next: "Step 4",
+    });
   });
 
   it("says nothing has started on a fresh save", () => {
-    expect(storySummary(story("11"))).toMatchObject({ done: 0, started: false, next: "Step 1" });
+    expect(storySummary(story("11"))).toMatchObject({
+      done: 0,
+      percent: 0,
+      started: false,
+      next: "Step 1",
+    });
   });
 
   it("reports how a complete prologue was finished", () => {
@@ -79,6 +96,7 @@ describe("storySummary", () => {
     expect(storySummary(story("after-intro", all, true))).toMatchObject({
       complete: true,
       next: null,
+      percent: 100,
       how: "set",
     });
   });

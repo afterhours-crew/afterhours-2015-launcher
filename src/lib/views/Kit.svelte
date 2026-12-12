@@ -9,6 +9,9 @@
   import IconWorld from "@tabler/icons-svelte/icons/world";
   import IconDeviceDesktop from "@tabler/icons-svelte/icons/device-desktop";
   import WindowControls from "$lib/components/WindowControls.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
+  import PortraitRail from "$lib/console/PortraitRail.svelte";
+  import Timeline from "$lib/console/Timeline.svelte";
   import Bar from "$lib/console/Bar.svelte";
   import Button from "$lib/console/Button.svelte";
   import CheckRow from "$lib/console/CheckRow.svelte";
@@ -46,6 +49,17 @@
     { id: "dropdowns", label: "Dropdowns and sliders" },
     { id: "text", label: "Text input" },
     { id: "buttons", label: "Buttons and overlays" },
+  ];
+  let portraitId = $state("crew");
+  let checkpoint = $state("practice");
+  const portraits = [
+    { id: "crew", label: "Jade" },
+    { id: "speed", label: "Cobalt" },
+    { id: "peach", label: "Ember" },
+  ];
+  const activities = [
+    { id: "practice", label: "Practice", status: "Current", current: true, done: false },
+    { id: "qualify", label: "Qualify", status: "Upcoming", current: false, done: false },
   ];
   let page: Page = $state("rows");
 
@@ -175,6 +189,23 @@
             <CheckRow label="Screenshots" bind:checked={screenshots} />
             <CheckRow label="Video Clips" bind:checked={videos} />
           {:else if page === "choices"}
+            <div class="ps-section">Portraits</div>
+            <PortraitRail
+              items={portraits}
+              label="Portraits"
+              bind:highlighted={portraitId}
+              onchoose={(id) =>
+                notify("Portrait selected", portraits.find((item) => item.id === id)!.label)}
+            >
+              {#snippet portrait(id)}<Avatar name={id} color={id} size={132} />{/snippet}
+            </PortraitRail>
+            <div class="ps-section">Timeline</div>
+            <Timeline
+              label="Activities"
+              items={activities}
+              selected={checkpoint}
+              oninspect={(id) => (checkpoint = id)}
+            />
             <div class="ps-section">Adjust 3D Audio Profile</div>
             <OptionList
               label="3D audio profile"

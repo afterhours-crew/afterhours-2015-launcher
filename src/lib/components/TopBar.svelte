@@ -1,6 +1,8 @@
 <script lang="ts">
   import IconDownload from "@tabler/icons-svelte/icons/download";
   import type { SettingsPage } from "$lib/state/routes";
+  import Avatar from "$lib/console/Avatar.svelte";
+  import { profiles } from "$lib/state/profiles.svelte";
   import Mark from "./Mark.svelte";
   import WindowControls from "./WindowControls.svelte";
 
@@ -16,12 +18,14 @@
   let {
     onNavigate,
     onDownloads,
+    onProfiles,
     waiting = false,
     bare = false,
   }: {
     onNavigate: (view: "home" | "settings", page?: SettingsPage | null) => void;
     /** Open Downloads (components/Downloads.svelte). */
     onDownloads: () => void;
+    onProfiles: () => void;
     /** Something in Downloads waits: an update that can be had or is under way. */
     waiting?: boolean;
     /** A game's pages: no Afterhours mark and no clock, only the icons. */
@@ -47,6 +51,18 @@
   {/if}
 
   <div class="icons">
+    {#if profiles.active}
+      <button
+        type="button"
+        class="icon"
+        data-nav-top
+        onclick={onProfiles}
+        aria-label={"Switch profile, " + profiles.active.name}
+      >
+        <Avatar name={profiles.active.picture} color={profiles.active.picture} size={30} />
+        <span class="tip" aria-hidden="true">Switch profile · {profiles.active.name}</span>
+      </button>
+    {/if}
     {#if waiting}
       <button
         type="button"

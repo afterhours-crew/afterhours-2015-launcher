@@ -68,6 +68,7 @@ export interface StorySummary {
   /** Intro objectives complete, the terminal stop not counted. */
   done: number;
   total: number;
+  percent: number | null;
   complete: boolean;
   started: boolean;
   /** The saved position's label while the prologue is under way. */
@@ -87,6 +88,7 @@ export function storySummary(story: StoryReport): StorySummary {
   return {
     done,
     total: objectives.length,
+    percent: objectives.length ? Math.round((done / objectives.length) * 100) : null,
     complete,
     started: done > 0 || objectives.some((p) => p.played),
     next,

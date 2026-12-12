@@ -5,8 +5,9 @@
   import { inTauri, pickFolder } from "$lib/api/tauri";
   import { api, preflightFromResult } from "./api/tauri";
   import type { Preflight } from "./api/types";
-  import Avatar from "./components/Avatar.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
+  import { activeProfile } from "$lib/games/profile";
   import ColorPicker from "$lib/console/ColorPicker.svelte";
   import { highlight, navScope } from "$lib/console/focus";
   import InfoRow from "$lib/console/InfoRow.svelte";
@@ -46,8 +47,8 @@
   let step = $state(SERVER);
   let gameDir = $state(session.settings.game_dir ?? "");
   let detected = $state<string[]>([]);
-  let name = $state(session.settings.player_name ?? "Driver");
-  let avatar = $state(session.settings.avatar ?? "style");
+  let name = $state(session.settings.player_name ?? activeProfile()?.name.slice(0, 16) ?? "Driver");
+  let avatar = $state(session.settings.avatar ?? activeProfile()?.picture ?? "style");
   let preflight = $state<Preflight | null>(null);
   let checkError = $state<string | null>(null);
   let checking = $state(false);
@@ -86,7 +87,7 @@
     if (step !== SERVER || !session.loaded) return;
     if (componentsDone || session.serverReady) {
       untrack(() => {
-        void session.refreshInfo();
+        if (inTauri) void session.refreshInfo();
         step = FIND;
       });
     }

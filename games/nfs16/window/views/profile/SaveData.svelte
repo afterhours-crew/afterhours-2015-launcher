@@ -3,7 +3,7 @@
   import IconFolderOpen from "@tabler/icons-svelte/icons/folder-open";
   import IconTable from "@tabler/icons-svelte/icons/table";
   import { api } from "../../api/tauri";
-  import Avatar from "../../components/Avatar.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import PiiBadge from "../../components/PiiBadge.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";

@@ -18,6 +18,8 @@ in the format and with the rules of the server's specs
 
 ```
 specs/README.md                          this guide
+specs/profiles/launcher-profiles.feature local launcher identities (GUI-PRO)
+specs/story/prologue.feature             browsing saved objectives (GUI-STY)
 specs/components/game-components.feature a game's components (GUI-CMP)
 ```
 

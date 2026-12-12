@@ -128,6 +128,10 @@ export class Components {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private started = false;
 
+  get working(): boolean {
+    return this.busy.size > 0;
+  }
+
   /** The games whose hooks the updates use (main.ts, from the registry). */
   use(games: readonly GameModule[]): void {
     this.games = games;

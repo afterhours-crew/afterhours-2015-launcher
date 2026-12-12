@@ -5,7 +5,7 @@
   import IconMap2 from "@tabler/icons-svelte/icons/map-2";
   import IconUserEdit from "@tabler/icons-svelte/icons/user-edit";
   import type { Profile } from "../../api/types";
-  import Avatar from "../../components/Avatar.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import CarImage from "../../components/CarImage.svelte";
   import CountUp from "../../components/CountUp.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";

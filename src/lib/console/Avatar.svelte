@@ -1,8 +1,8 @@
 <script lang="ts">
   import { toSvg } from "jdenticon";
-  import { avatarConfig } from "../state/avatar";
+  import { avatarConfig } from "./avatar";
 
-  // A driver's picture: an identicon of their name (jdenticon) in the hue of
+  // A profile picture: an identicon of their name (jdenticon) in the hue of
   // their chosen colour, round, with no background (state/avatar.ts).
   let {
     name,

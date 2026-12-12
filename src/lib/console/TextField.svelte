@@ -12,12 +12,14 @@
     value = $bindable(""),
     placeholder = "Not set",
     password = false,
+    primary = false,
     maxLength = Infinity,
   }: {
     label: string;
     value?: string;
     placeholder?: string;
     password?: boolean;
+    primary?: boolean;
     maxLength?: number;
   } = $props();
 
@@ -34,6 +36,7 @@
   type="button"
   class="ps-row ps-hl"
   data-nav
+  data-nav-default={primary || undefined}
   aria-haspopup="dialog"
   onclick={() => {
     withKeys = input.mode === "pad";

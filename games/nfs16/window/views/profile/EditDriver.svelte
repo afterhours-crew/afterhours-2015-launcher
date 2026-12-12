@@ -1,7 +1,7 @@
 <script lang="ts">
   import { passive } from "$lib/console/passive";
   import type { Profile } from "../../api/types";
-  import Avatar from "../../components/Avatar.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import Button from "$lib/console/Button.svelte";
   import InfoRow from "$lib/console/InfoRow.svelte";
   import Notice from "$lib/console/Notice.svelte";

@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  let returnToStory = false;
+</script>
+
 <script lang="ts">
   import "$lib/console/console.css";
   import IconCar from "@tabler/icons-svelte/icons/car";
@@ -9,7 +13,7 @@
   import IconServer2 from "@tabler/icons-svelte/icons/server-2";
   import IconStop from "@tabler/icons-svelte/icons/player-stop-filled";
   import type { ModsReport } from "./api/types";
-  import Avatar from "./components/Avatar.svelte";
+  import Avatar from "$lib/console/Avatar.svelte";
   import ModIcon from "./components/ModIcon.svelte";
   import { featureReady } from "./state/capabilities";
   import { carName } from "./state/cars";
@@ -33,6 +37,12 @@
   // driver, the story, the last session, the server, the car). A card opens
   // that section of the game's page; Options (O, the Menu button) opens the
   // page itself. It fades in, and changes with the game selected in the row.
+  const restoreStory = returnToStory;
+  returnToStory = false;
+  function openStory() {
+    returnToStory = true;
+    go("profile", "story");
+  }
   let model = $derived(launch.model);
 
   let profile = $derived(current(records.profile));
@@ -47,8 +57,8 @@
   let storyLine = $derived.by(() => {
     if (!featureReady(session.info?.server, "story")) return "Not read yet";
     if (!summary) return "Reading…";
-    if (summary.complete) return "Prologue complete";
-    return summary.started ? `${summary.done} of ${summary.total} done` : "Not started";
+    if (summary.percent !== null) return `Prologue · ${summary.percent}%`;
+    return summary.complete ? "Prologue complete" : "Prologue";
   });
 
   // Mods, once the game folder has a Frosty pack: the pack the game plays
@@ -134,7 +144,7 @@
       type="button"
       class="play"
       data-nav
-      data-nav-default
+      data-nav-default={!restoreStory || undefined}
       disabled={!model.play.action || model.play.disabled}
       aria-busy={model.play.busy || undefined}
       onclick={play}
@@ -161,11 +171,21 @@
       </span>
       <span class="sub">REP level {card?.level ?? "–"} · {card?.bank ?? "–"}</span>
     </button>
-    <button type="button" class="card" data-nav onclick={open("profile", "story")}>
+    <button
+      type="button"
+      class="card"
+      data-nav
+      data-nav-default={restoreStory || undefined}
+      onclick={openStory}
+    >
       <span class="label"><IconFlag3 size={15} aria-hidden="true" />Story</span>
       <span class="value">{storyLine}</span>
       <span class="sub"
-        >{summary?.next && !summary.complete ? `Next: ${summary.next}` : "The prologue"}</span
+        >{summary?.next && !summary.complete
+          ? `Next: ${summary.next}`
+          : summary?.complete
+            ? "Main story open in game"
+            : "Prologue objectives"}</span
       >
     </button>
     <button type="button" class="card" data-nav onclick={open("logs", "sessions")}>
