@@ -70,7 +70,7 @@ the 1280 × 800 window; the selection ring is `--ring` (app.css).
 
 - **Top row** (`TopBar`, every screen but a setup): the Afterhours mark and
   name on the left, where a console puts its user (the driver belongs to the
-  game); the time on the right, then the window's buttons. The middle is
+  game); the profile avatar and time on the right, then the window's buttons. The middle is
   empty but for the update icon while a launcher update waits; Settings and
   About are reached from the home row's Settings tile.
 - **Home.** No tab row: the tile row (`GameRail`) sits under the top row,
